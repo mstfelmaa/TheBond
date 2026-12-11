@@ -78,6 +78,7 @@ namespace TheBond.Player
 
         private void Update()
         {
+            if (controller == null) return; // e.g. Update invoked via SendMessage before Awake (Edit Mode)
             float dt = Time.deltaTime;
             if (cooldownRemaining > 0f) cooldownRemaining = Mathf.Max(0f, cooldownRemaining - dt);
 

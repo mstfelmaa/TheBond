@@ -17,6 +17,8 @@ namespace TheBond.Player
         [SerializeField] private DamageDomain domain = DamageDomain.Physical;
         [SerializeField, Min(0f)] private float damage = 25f;
         [SerializeField, Min(0.01f)] private float fireInterval = 0.2f;
+        [Tooltip("Aim points closer to the muzzle than this use the body's aim direction instead of converging.")]
+        [SerializeField, Min(0f)] private float minConvergeDistance = 1f;
         [SerializeField] private InputAction fireAction = new InputAction("Fire", InputActionType.Button, "<Mouse>/leftButton");
 
         private float nextFireTime;
@@ -49,8 +51,16 @@ namespace TheBond.Player
             if (projectilePrefab == null || (health != null && health.IsDead) || Time.time < nextFireTime) return null;
             nextFireTime = Time.time + fireInterval;
 
-            Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
+            if (aim != null)
+            {
+                // The muzzle sits off-centre (right hand), so aim from the muzzle at the aim point
+                // instead of firing parallel to the body's aim line. Fall back for very close points.
+                Vector3 toPoint = aim.AimPoint - origin;
+                toPoint.y = 0f;
+                if (toPoint.sqrMagnitude >= minConvergeDistance * minConvergeDistance) dir = toPoint.normalized;
+            }
             PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
             shot.Launch(transform, dir, domain, damage);
             Fired?.Invoke(shot);

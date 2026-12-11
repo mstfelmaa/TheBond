@@ -1,0 +1,172 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using TheBond.Player;
+using TheBond.Shared;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace TheBond.Tests.Core
+{
+    /// <summary>Checks the production Player.prefab: visual swap, weapon socket, muzzle, and feedback cues.</summary>
+    public class PlayerPrefabPlayModeTests
+    {
+        private const string PlayerPrefabPath = "Assets/Prefabs/Player/Player.prefab";
+        private readonly List<GameObject> spawned = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var go in spawned) if (go != null) Object.Destroy(go);
+            spawned.Clear();
+            foreach (var p in Object.FindObjectsByType<PlayerProjectile>(FindObjectsSortMode.None)) Object.Destroy(p.gameObject);
+        }
+
+        private GameObject SpawnPlayer(Vector3 position)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Assert.IsNotNull(prefab, "Player.prefab missing");
+            var go = Object.Instantiate(prefab, position, Quaternion.identity);
+            spawned.Add(go);
+            return go;
+        }
+
+        private Health Target(Vector3 position, DamageDomain domain, Vector3 size)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.transform.position = position;
+            go.transform.localScale = size;
+            var h = go.AddComponent<Health>();
+            JsonUtility.FromJsonOverwrite("{\"maxHealth\":100,\"domain\":" + (int)domain + "}", h);
+            spawned.Add(go);
+            return h;
+        }
+
+        private static string MeshAssetPath(Transform t)
+        {
+            var mf = t.GetComponent<MeshFilter>();
+            return mf != null && mf.sharedMesh != null ? AssetDatabase.GetAssetPath(mf.sharedMesh) : null;
+        }
+
+        [Test]
+        public void Prefab_UsesOperativeAndHandgun_MuzzleAtGunTip()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            var root = prefab.transform;
+            Assert.IsNotNull(prefab.GetComponent<CharacterController>());
+            Assert.IsNotNull(prefab.GetComponent<Health>());
+            Assert.IsNotNull(prefab.GetComponent<PlayerMotor>());
+            Assert.IsNotNull(prefab.GetComponent<PlayerAim>());
+            Assert.IsNotNull(prefab.GetComponent<PlayerShooter>());
+            Assert.IsNull(root.Find("Body"), "graybox Body should be gone");
+            Assert.IsNull(root.Find("FacingIndicator"), "graybox FacingIndicator should be gone");
+
+            Transform visual = root.Find("Visual");
+            Assert.IsNotNull(visual);
+            Transform operative = visual.GetChild(0);
+            Assert.AreEqual("Assets/Models/Characters/CHR_Operative.fbx", MeshAssetPath(operative));
+            Assert.AreEqual(Vector3.zero, operative.localPosition);
+            Assert.AreEqual(Quaternion.identity, operative.localRotation);
+            Assert.AreEqual(Vector3.one, operative.localScale);
+
+            Transform socket = root.Find("WeaponSocket_R");
+            Assert.IsNotNull(socket);
+            Assert.That(Vector3.Distance(socket.localPosition, new Vector3(0.19f, 1.27f, 0.45f)), Is.LessThan(0.001f));
+            Assert.AreEqual(Quaternion.identity, socket.localRotation);
+            Transform gun = null;
+            foreach (Transform c in socket) if (MeshAssetPath(c) == "Assets/Models/Characters/WPN_Handgun.fbx") gun = c;
+            Assert.IsNotNull(gun, "handgun not mounted in socket");
+            Assert.AreEqual(Vector3.zero, gun.localPosition);
+            Assert.AreEqual(Quaternion.identity, gun.localRotation);
+
+            Transform muzzle = socket.Find("Muzzle");
+            Assert.IsNotNull(muzzle);
+            Assert.That(Vector3.Distance(gun.InverseTransformPoint(muzzle.position), new Vector3(0f, 0.05f, 0.185f)), Is.LessThan(0.001f));
+            var shooterMuzzle = new SerializedObject(prefab.GetComponent<PlayerShooter>()).FindProperty("muzzle").objectReferenceValue;
+            Assert.AreSame(muzzle, shooterMuzzle, "PlayerShooter must fire from the handgun muzzle");
+        }
+
+        [UnityTest]
+        public IEnumerator Shot_FromOffsetMuzzle_ConvergesOnAimPoint()
+        {
+            var player = SpawnPlayer(new Vector3(60f, 0f, 0f));
+            var aimPoint = new Vector3(60f, 1.3f, 8f);
+            var target = Target(aimPoint, DamageDomain.Physical, new Vector3(0.4f, 2.6f, 0.4f));
+            yield return null;
+            player.GetComponent<PlayerAim>().SetAimPoint(aimPoint);
+            PlayerProjectile shot = player.GetComponent<PlayerShooter>().TryFire();
+            Assert.IsNotNull(shot);
+            Vector3 toAim = aimPoint - shot.transform.position; toAim.y = 0f;
+            Assert.Less(Vector3.Angle(shot.transform.forward, toAim), 0.5f, "shot must head from the off-centre muzzle to the aim point");
+            Assert.Greater(Vector3.Angle(shot.transform.forward, Vector3.forward), 0.5f, "shot must not fly parallel to the body aim line");
+            yield return new WaitForSeconds(0.6f);
+            Assert.AreEqual(75f, target.CurrentHealth, 0.001f);
+        }
+
+        [UnityTest]
+        public IEnumerator Shot_WhileHuggingWall_DoesNotPassThroughWall()
+        {
+            var player = SpawnPlayer(new Vector3(80f, 0f, 0f));
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = new Vector3(80f, 1.5f, 0.6f);   // inner face at z=0.45: player capsule touches it
+            wall.transform.localScale = new Vector3(6f, 3f, 0.3f);
+            spawned.Add(wall);
+            var behind = Target(new Vector3(80f, 1.3f, 4f), DamageDomain.Physical, new Vector3(2f, 2.6f, 1f));
+            yield return null;
+            player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(80f, 1.3f, 4f));
+            Assert.IsNotNull(player.GetComponent<PlayerShooter>().TryFire());
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(100f, behind.CurrentHealth, 0.001f, "shot must not escape through a wall the player is touching");
+        }
+
+        [UnityTest]
+        public IEnumerator Dash_TriggersBriefTrailCue()
+        {
+            var player = SpawnPlayer(new Vector3(100f, 0f, 0f));
+            var cue = player.GetComponent<PlayerDashCue>();
+            var trail = player.transform.Find("DashTrail").GetComponent<TrailRenderer>();
+            yield return null;
+            Assert.IsFalse(trail.emitting);
+            Assert.IsTrue(player.GetComponent<PlayerMotor>().TryDash(Vector3.right));
+            Assert.IsTrue(cue.IsCueActive);
+            Assert.IsTrue(trail.emitting);
+            Assert.AreEqual(1, cue.CueCount);
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsFalse(cue.IsCueActive);
+            Assert.IsFalse(trail.emitting);
+        }
+
+        [UnityTest]
+        public IEnumerator Damage_TriggersBriefHitFlash_OnlyForAcceptedDamage()
+        {
+            var player = SpawnPlayer(new Vector3(120f, 0f, 0f));
+            var health = player.GetComponent<Health>();
+            var flash = player.GetComponent<PlayerHitFlash>();
+            yield return null;
+            Assert.IsFalse(health.TryDamage(10f, DamageDomain.Digital));
+            yield return null;
+            Assert.AreEqual(0, flash.FlashCount, "rejected digital damage must not flash");
+            Assert.IsTrue(health.TryDamage(10f, DamageDomain.Physical));
+            yield return null;
+            Assert.AreEqual(1, flash.FlashCount);
+            Assert.IsTrue(flash.IsFlashing);
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsFalse(flash.IsFlashing);
+        }
+
+        [Test]
+        public void Motor_UpdateBeforeAwake_DoesNotThrow()
+        {
+            var go = new GameObject("InactiveMotor");
+            go.SetActive(false); // Awake not run, so the CharacterController reference is still null
+            spawned.Add(go);
+            var motor = go.AddComponent<PlayerMotor>();
+            MethodInfo update = typeof(PlayerMotor).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.DoesNotThrow(() => update.Invoke(motor, null));
+        }
+    }
+}
+#endif
