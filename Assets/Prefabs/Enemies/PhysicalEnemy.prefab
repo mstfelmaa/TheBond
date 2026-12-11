@@ -67,6 +67,10 @@ GameObject:
   - component: {fileID: 4103846214526550712}
   - component: {fileID: 6029020523125191065}
   - component: {fileID: 797621383953145161}
+  - component: {fileID: 5506853546190606401}
+  - component: {fileID: 5041872595457427112}
+  - component: {fileID: 3564238367803601182}
+  - component: {fileID: 5232126771801882926}
   m_Layer: 0
   m_Name: PhysicalEnemy
   m_TagString: Untagged
@@ -173,6 +177,152 @@ MonoBehaviour:
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashEmission: {r: 2, g: 2, b: 2, a: 1}
   renderers: []
+--- !u!82 &5506853546190606401
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &5041872595457427112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bdfc31f1897a1fd4f9bdca468c7e4e2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Combat.CombatAudio
+  source: {fileID: 5506853546190606401}
+  volume: 0.6
+  pitchJitter: 0.06
+--- !u!114 &3564238367803601182
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05a6ea1502807f14c8f1d3823b0861ef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyCombatFeedback
+  combatAudio: {fileID: 5041872595457427112}
+  hitSound: 2
+  deathSound: 3
+  deathBurst: {fileID: 5042461559111461043, guid: f0a06f3aad928cd42952b84ebc6be0a2, type: 3}
+  burstOffset: {x: 0, y: 1, z: 0}
+--- !u!114 &5232126771801882926
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ec3a2adb8d07e41a7a394d68691093, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyHealthBar
+  backgroundMaterial: {fileID: 2100000, guid: 03e9363c8ffdd3c4fb0dbd604630227f, type: 2}
+  fillMaterial: {fileID: 2100000, guid: 780508a1ad62ce4479df0d77aa85e6b8, type: 2}
+  fillColor: {r: 1, g: 0.45, b: 0.1, a: 1}
+  offset: {x: 0, y: 2.45, z: 0}
+  size: {x: 1, y: 0.12}
 --- !u!1001 &6878754784857213901
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -236,8 +386,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 62cde0c311a006f4cbf6b589e61a6eaf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8204759840725794366}
   m_SourcePrefab: {fileID: 100100000, guid: 62cde0c311a006f4cbf6b589e61a6eaf, type: 3}
+--- !u!1 &6032385720128370332 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 62cde0c311a006f4cbf6b589e61a6eaf, type: 3}
+  m_PrefabInstance: {fileID: 6878754784857213901}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8204759840725794366
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6032385720128370332}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44e4872cdcb266f4fb63b5edfbcd9237, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Combat.ProceduralModelMotion
+  mode: 1
+  amplitude: 0.06
+  frequency: 1.6
+  baseLift: 0
+  swayDegrees: 2.5
+  fullSpeed: 3
 --- !u!4 &6412147808263187494 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 62cde0c311a006f4cbf6b589e61a6eaf, type: 3}

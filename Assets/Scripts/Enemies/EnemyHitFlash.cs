@@ -35,11 +35,19 @@ namespace TheBond.Enemies
             _health = GetComponent<Health>();
             _block = new MaterialPropertyBlock();
             if (renderers == null || renderers.Length == 0)
-                renderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(true), r => r is MeshRenderer || r is SkinnedMeshRenderer);
+                renderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(true),
+                    r => (r is MeshRenderer || r is SkinnedMeshRenderer) && !IsHealthBarPart(r.transform));
             _lastHealth = _health.CurrentHealth;
             // Subscribed for the object's lifetime: EnemyDeathHandler disables behaviours on death,
             // and the killing hit should still flash.
             _health.Died += OnDied;
+        }
+
+        bool IsHealthBarPart(Transform t)
+        {
+            for (; t != null && t != transform; t = t.parent)
+                if (t.name == EnemyHealthBar.BarObjectName) return true;
+            return false;
         }
 
         void OnDestroy()
