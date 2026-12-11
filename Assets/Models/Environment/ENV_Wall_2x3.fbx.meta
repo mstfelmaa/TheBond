@@ -3,7 +3,22 @@ guid: 45cba6ffe1c932d46b5ea10ab901dc86
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 01 Warm grey concrete
+    second: {fileID: 2100000, guid: 670050edcb4caf04d8867e8736481ed5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 02 Cool graphite
+    second: {fileID: 2100000, guid: 183f196eb1330ac488dcb4b9fa6f6adb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 04 Muted cyan
+    second: {fileID: 2100000, guid: fd1382443efa177489fbad06e18a2573, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

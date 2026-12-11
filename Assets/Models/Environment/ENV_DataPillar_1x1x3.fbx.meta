@@ -3,7 +3,37 @@ guid: 6bb2fba592df8ed4186d9a51077811a1
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 02 Cool graphite
+    second: {fileID: 2100000, guid: 183f196eb1330ac488dcb4b9fa6f6adb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 03 Satin steel
+    second: {fileID: 2100000, guid: 20bb8a53123bbcf46b209520b3d13a59, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 04 Muted cyan
+    second: {fileID: 2100000, guid: fd1382443efa177489fbad06e18a2573, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 06 Dark observation glass
+    second: {fileID: 2100000, guid: 799f7ed14e4721c4aa9e35f1adcd62ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 07 Gunmetal
+    second: {fileID: 2100000, guid: 676fa6f06d5a9dd4fa2ebfe2c7776b37, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 08 Muted purple
+    second: {fileID: 2100000, guid: 2b7f828ae410cb84d91812602faa6c61, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

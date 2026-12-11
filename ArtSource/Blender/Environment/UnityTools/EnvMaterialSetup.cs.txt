@@ -1,0 +1,111 @@
+// TheBond environment material setup (Unity 6000.3.30f1, URP). Reference copy, kept outside Assets so it never compiles.
+// To rerun: copy into an Editor folder as EnvMaterialSetup.cs, run
+//   Unity -batchmode -projectPath <repo> -executeMethod EnvMaterialSetup.Run -quit
+// then delete the copy and its .meta. It (1) sets texture import types, (2) creates/updates the URP Lit materials,
+// (3) remaps every environment FBX material slot via externalObjects (top-level .fbx.meta guid untouched), (4) verifies.
+using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering;
+
+public static class EnvMaterialSetup {
+  const string Root = "Assets/Models/Environment/";
+  const string Tex = Root + "Textures/", MatDir = Root + "Materials/";
+
+  // slot name -> (texture set, base colour, emission colour (linear), emission intensity in stops, bump scale)
+  struct Spec { public string set; public Color baseCol; public Color emis; public float stops; public float bump; }
+  static readonly Dictionary<string, Spec> Mats = new Dictionary<string, Spec> {
+    {"01 Warm grey concrete",      new Spec{set="Concrete",   baseCol=new Color(1f,1f,1f),          bump=1.0f}},
+    {"02 Cool graphite",           new Spec{set="Graphite",   baseCol=new Color(1f,1f,1f),          bump=0.8f}},
+    {"03 Satin steel",             new Spec{set="SatinSteel", baseCol=new Color(1f,1f,1f),          bump=0.5f}},
+    {"04 Muted cyan",              new Spec{set="LightStrip", baseCol=new Color(0.10f,0.62f,0.72f), emis=new Color(0.05f,0.75f,0.95f), stops=2.5f, bump=0.5f}},
+    {"05 Safety amber",            new Spec{set="Hazard",     baseCol=new Color(0.95f,0.52f,0.12f), emis=new Color(1.0f,0.42f,0.05f),  stops=2.0f, bump=0.5f}},
+    {"06 Dark observation glass",  new Spec{set="DarkGlass",  baseCol=new Color(1f,1f,1f),          emis=new Color(0.04f,0.30f,0.38f), stops=0f,   bump=0.3f}},
+    {"07 Gunmetal",                new Spec{set="Gunmetal",   baseCol=new Color(1f,1f,1f),          bump=0.7f}},
+    {"08 Muted purple",            new Spec{set="LightStrip", baseCol=new Color(0.42f,0.18f,0.70f), emis=new Color(0.55f,0.18f,1.0f),  stops=2.5f, bump=0.5f}},
+  };
+  // slot names used by the older crate/rack exports -> kit material
+  static readonly Dictionary<string, string> Alias = new Dictionary<string, string> {
+    {"Graphite powdercoat","02 Cool graphite"}, {"Industrial grey","07 Gunmetal"}, {"Inset dark slate","02 Cool graphite"},
+    {"Safety amber marking","05 Safety amber"}, {"Brushed metal","03 Satin steel"}, {"Dim cyan indicator","04 Muted cyan"},
+  };
+
+  public static void Run() {
+    var log = new StringBuilder();
+    // 1. texture importers
+    foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[]{ Tex.TrimEnd('/') })) {
+      var p = AssetDatabase.GUIDToAssetPath(guid); var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+      bool normal = p.EndsWith("_Normal.png"), data = p.EndsWith("_MetallicSmoothness.png");
+      ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+      ti.sRGBTexture = !(normal || data);
+      ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+      ti.alphaIsTransparency = false; ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 4;
+      ti.mipmapEnabled = true; ti.maxTextureSize = 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+      ti.SaveAndReimport();
+    }
+    // 2. materials
+    if (!AssetDatabase.IsValidFolder(MatDir.TrimEnd('/'))) AssetDatabase.CreateFolder(Root.TrimEnd('/'), "Materials");
+    var lit = Shader.Find("Universal Render Pipeline/Lit");
+    var made = new Dictionary<string, Material>();
+    foreach (var kv in Mats) {
+      var path = MatDir + kv.Key + ".mat"; var s = kv.Value;
+      var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+      if (m == null) { m = new Material(lit); AssetDatabase.CreateAsset(m, path); }
+      m.shader = lit;
+      var tex = (System.Func<string, Texture2D>)(k => AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "T_Env_" + s.set + "_" + k + ".png"));
+      m.SetTexture("_BaseMap", tex("Albedo")); m.SetColor("_BaseColor", s.baseCol);
+      m.SetTexture("_BumpMap", tex("Normal")); m.SetFloat("_BumpScale", s.bump); m.EnableKeyword("_NORMALMAP");
+      m.SetTexture("_MetallicGlossMap", tex("MetallicSmoothness")); m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 1f);
+      m.SetFloat("_SmoothnessTextureChannel", 0f); m.EnableKeyword("_METALLICSPECGLOSSMAP");
+      var em = tex("Emission");
+      if (em != null && s.emis.maxColorComponent > 0f) {
+        m.SetTexture("_EmissionMap", em); m.SetColor("_EmissionColor", s.emis * Mathf.Pow(2f, s.stops));
+        m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+      } else {
+        m.SetTexture("_EmissionMap", null); m.SetColor("_EmissionColor", Color.black);
+        m.DisableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+      }
+      EditorUtility.SetDirty(m); made[kv.Key] = m;
+    }
+    AssetDatabase.SaveAssets();
+    // 3. remap FBX slots
+    foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{ Root.TrimEnd('/') })) {
+      var p = AssetDatabase.GUIDToAssetPath(guid); if (!p.EndsWith(".fbx")) continue;
+      var mi = (ModelImporter)AssetImporter.GetAtPath(p);
+      var slots = AssetDatabase.LoadAllAssetsAtPath(p).OfType<Material>().Select(x => x.name).Distinct().ToList();
+      foreach (var id in mi.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material)).ToList()) slots.Add(id.name);
+      foreach (var n in slots.Distinct()) {
+        var key = Mats.ContainsKey(n) ? n : (Alias.ContainsKey(n) ? Alias[n] : null);
+        if (key == null) { log.AppendLine("UNMAPPED slot '" + n + "' in " + p); continue; }
+        mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), n), made[key]);
+      }
+      mi.SaveAndReimport();
+      log.AppendLine(p + ": " + string.Join(", ", slots.Distinct()));
+    }
+    Verify(log);
+    Debug.Log("ENVMAT>\n" + log);
+  }
+
+  static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
+
+  public static void Verify(StringBuilder log) {
+    int fbxBad = 0, fbxNonKit = 0;
+    foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{ Root.TrimEnd('/') })) {
+      var p = AssetDatabase.GUIDToAssetPath(guid);
+      var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+      foreach (var r in go.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) {
+        if (Bad(m)) fbxBad++; else if (!AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) fbxNonKit++;
+      }
+    }
+    log.AppendLine("FBX renderers: badMaterials=" + fbxBad + " nonKitMaterials=" + fbxNonKit);
+    var scene = EditorSceneManager.OpenScene("Assets/Scenes/Game/FirstArena.unity", OpenSceneMode.Single);
+    int total = 0, bad = 0, env = 0, envKit = 0;
+    foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+      var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(r.gameObject);
+      bool isEnv = src != null && AssetDatabase.GetAssetPath(src).StartsWith(Root);
+      foreach (var m in r.sharedMaterials) {
+        total++; if (Bad(m)) { bad++; log.AppendLine("  BAD material on " + r.name); }
+        if (isEnv) { env++; if (m != null && AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) envKit++; }
+      }
+    }
+    log.AppendLine("FirstArena (not saved): materialSlots=" + total + " missingOrPink=" + bad + " envSlots=" + env + " envSlotsUsingKitMaterials=" + envKit);
+  }
+}
