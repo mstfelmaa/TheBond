@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -35,6 +36,13 @@ namespace TheBond.Combat.Tests
             return go;
         }
 
+        static void Disable(Transform t, string behaviourType)
+        {
+            var b = t.GetComponent(behaviourType) as Behaviour;
+            Assert.IsNotNull(b, $"{t.name} has no {behaviourType}");
+            b.enabled = false;
+        }
+
         static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
         [UnityTest]
@@ -61,7 +69,7 @@ namespace TheBond.Combat.Tests
         {
             Transform player = Find("PlayerFixture").transform;
             Transform partner = Find("DigitalPartner").transform;
-            player.GetComponent<MonoBehaviour>().enabled = false; // freeze fixture mover
+            Disable(player, "FixtureMover");
             yield return null;
 
             player.position = new Vector3(9f, player.position.y, 9f);
@@ -77,7 +85,9 @@ namespace TheBond.Combat.Tests
         {
             Transform player = Find("PlayerFixture").transform;
             Transform partner = Find("DigitalPartner").transform;
-            player.GetComponent<MonoBehaviour>().enabled = false; // hold still for a clean measurement
+            Disable(player, "FixtureMover");
+            Disable(player, "PhysicalDamageFixture"); // let physical enemies live to reach melee range
+            Disable(partner, "PartnerAutoAttack"); // let digital enemies live for the pursuit measurement
             yield return null;
 
             var physical = new[] { Find("PhysicalEnemy_1").transform, Find("PhysicalEnemy_2").transform, Find("PhysicalEnemy_3").transform };
@@ -104,6 +114,72 @@ namespace TheBond.Combat.Tests
                 Assert.Less(Flat(physical[i].position, player.position), 1.6f, $"{physical[i].name} should reach melee range");
                 Assert.GreaterOrEqual(Flat(physical[i].position, player.position), 1.2f, $"{physical[i].name} should stop at its stopping distance");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Damage_DomainsCannotCrossDamage()
+        {
+            var physical = Find("PhysicalEnemy_1").GetComponent<Health>();
+            var digital = Find("DigitalEnemy_1").GetComponent<Health>();
+            var player = Find("PlayerFixture").GetComponent<Health>();
+            var partner = Find("DigitalPartner").GetComponent<Health>();
+            yield return null;
+
+            Assert.AreEqual(DamageDomain.Physical, physical.Domain);
+            Assert.AreEqual(DamageDomain.Digital, digital.Domain);
+            Assert.AreEqual(DamageDomain.Physical, player.Domain);
+            Assert.AreEqual(DamageDomain.Digital, partner.Domain);
+            Assert.IsFalse(physical.TryDamage(5f, DamageDomain.Digital), "digital damage must not hurt a physical enemy");
+            Assert.IsFalse(digital.TryDamage(5f, DamageDomain.Physical), "physical damage must not hurt a digital enemy");
+        }
+
+        [UnityTest]
+        public IEnumerator PhysicalEnemies_DamagePlayer_PartnerNeverHurtsThem()
+        {
+            Transform playerT = Find("PlayerFixture").transform;
+            Disable(playerT, "FixtureMover");
+            Disable(playerT, "PhysicalDamageFixture");
+            var player = playerT.GetComponent<Health>();
+            var physical = new[] { Find("PhysicalEnemy_1").GetComponent<Health>(), Find("PhysicalEnemy_2").GetComponent<Health>(), Find("PhysicalEnemy_3").GetComponent<Health>() };
+            var partner = Find("DigitalPartner").GetComponent<Health>();
+
+            yield return new WaitForSeconds(8f);
+
+            Assert.Less(player.CurrentHealth, player.MaxHealth, "physical enemies should have damaged the player");
+            foreach (Health h in physical)
+                Assert.AreEqual(h.MaxHealth, h.CurrentHealth, $"{h.name} must not take damage from the digital partner");
+            Assert.AreEqual(partner.MaxHealth, partner.CurrentHealth, "first slice: nothing damages the partner");
+        }
+
+        [UnityTest]
+        public IEnumerator Partner_ClearsDigitalEnemies_AndDeadEnemiesAreRemoved()
+        {
+            Transform playerT = Find("PlayerFixture").transform;
+            Disable(playerT, "PhysicalDamageFixture");
+            var digital = Find("DigitalEnemy_1").GetComponent<Health>();
+            bool died = false;
+            digital.Died += _ => died = true;
+
+            for (float t = 0f; t < 20f && GameObject.Find("DigitalEnemy_1") != null | GameObject.Find("DigitalEnemy_2") != null | GameObject.Find("DigitalEnemy_3") != null; t += Time.deltaTime)
+                yield return null;
+
+            Assert.IsTrue(died, "DigitalEnemy_1 should have died");
+            for (int i = 1; i <= 3; i++)
+                Assert.IsNull(GameObject.Find($"DigitalEnemy_{i}"), $"DigitalEnemy_{i} should be killed by the partner and removed");
+            for (int i = 1; i <= 3; i++)
+                Assert.IsNotNull(GameObject.Find($"PhysicalEnemy_{i}"), "partner must not kill physical enemies");
+            Assert.IsNotNull(GameObject.Find("DigitalPartner"), "partner must remain available");
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_CanBeFullyCleared()
+        {
+            for (float t = 0f; t < 30f && GameObject.Find("Enemies").transform.childCount > 0; t += Time.deltaTime)
+                yield return null;
+
+            Assert.AreEqual(0, GameObject.Find("Enemies").transform.childCount, "all physical and digital enemies should be dead and removed");
+            Assert.IsFalse(Find("PlayerFixture").GetComponent<Health>().IsDead);
+            Assert.IsNotNull(GameObject.Find("DigitalPartner"));
         }
     }
 }

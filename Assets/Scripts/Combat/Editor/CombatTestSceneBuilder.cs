@@ -2,6 +2,7 @@ using System.IO;
 using TheBond.Combat.Fixtures;
 using TheBond.Enemies;
 using TheBond.Partner;
+using TheBond.Shared;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -48,26 +49,50 @@ namespace TheBond.Combat.EditorTools
 
             GameObject physicalEnemy = BuildActorPrefab(PhysicalEnemyPath, "PhysicalEnemy", PrimitiveType.Cube, new Vector3(0.9f, 1.6f, 0.9f), red, go =>
             {
+                AddHealth(go, 30f, DamageDomain.Physical);
                 var pursuer = go.AddComponent<EnemyPursuer>();
                 SetFloat(pursuer, "moveSpeed", 3.2f);
                 SetFloat(pursuer, "stoppingDistance", 1.3f);
+                var attack = go.AddComponent<EnemyContactAttack>();
+                SetFloat(attack, "damage", 10f);
+                SetFloat(attack, "attackInterval", 1f);
+                go.AddComponent<EnemyDeathHandler>();
             });
 
             GameObject digitalEnemy = BuildActorPrefab(DigitalEnemyPath, "DigitalEnemy", PrimitiveType.Sphere, new Vector3(1f, 1f, 1f), purple, go =>
             {
+                AddHealth(go, 50f, DamageDomain.Digital);
                 var pursuer = go.AddComponent<EnemyPursuer>();
                 SetFloat(pursuer, "moveSpeed", 2.6f);
                 SetFloat(pursuer, "stoppingDistance", 1.4f);
+                // First demo: digital enemies pursue the partner but do not damage it (AGENTS.md section 4).
+                var attack = go.AddComponent<EnemyContactAttack>();
+                SetBool(attack, "dealsDamage", false);
+                go.AddComponent<EnemyDeathHandler>();
             });
 
             GameObject partner = BuildActorPrefab(PartnerPath, "DigitalPartner", PrimitiveType.Capsule, new Vector3(0.7f, 0.9f, 0.7f), cyan, go =>
             {
-                go.AddComponent<PartnerFollower>();
+                AddHealth(go, 100f, DamageDomain.Digital);
+                var follower = go.AddComponent<PartnerFollower>();
+                var beam = go.AddComponent<LineRenderer>();
+                beam.sharedMaterial = cyan;
+                beam.startWidth = beam.endWidth = 0.08f;
+                beam.useWorldSpace = true;
+                beam.positionCount = 2;
+                beam.shadowCastingMode = ShadowCastingMode.Off;
+                beam.enabled = false;
+                var auto = go.AddComponent<PartnerAutoAttack>();
+                SetReference(auto, "ownHealth", go.GetComponent<Health>());
+                SetReference(auto, "follower", follower);
+                SetReference(auto, "beam", beam);
             });
 
             GameObject playerFixture = BuildActorPrefab(PlayerFixturePath, "PlayerFixture", PrimitiveType.Capsule, new Vector3(0.8f, 0.9f, 0.8f), gray, go =>
             {
+                AddHealth(go, 1000f, DamageDomain.Physical);
                 go.AddComponent<FixtureMover>();
+                go.AddComponent<PhysicalDamageFixture>();
             });
 
             BuildScene(floor, physicalEnemy, digitalEnemy, partner, playerFixture);
@@ -193,6 +218,22 @@ namespace TheBond.Combat.EditorTools
         {
             var so = new SerializedObject(target);
             so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void AddHealth(GameObject go, float max, DamageDomain domain)
+        {
+            var health = go.AddComponent<Health>();
+            var so = new SerializedObject(health);
+            so.FindProperty("maxHealth").floatValue = max;
+            so.FindProperty("domain").enumValueIndex = (int)domain;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void SetBool(Object target, string field, bool value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).boolValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

@@ -123,7 +123,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3668554248290838372}
+  - component: {fileID: 6261533220184534782}
   - component: {fileID: 5989379316855887684}
+  - component: {fileID: 946935887969858357}
   m_Layer: 0
   m_Name: PlayerFixture
   m_TagString: Untagged
@@ -148,6 +150,20 @@ Transform:
   - {fileID: 5099132922355594547}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6261533220184534782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6205295093068674640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efe8c49b6e64da446823210c1f7cd598, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Shared::TheBond.Shared.Health
+  maxHealth: 1000
+  domain: 0
 --- !u!114 &5989379316855887684
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -166,6 +182,23 @@ MonoBehaviour:
   orbitRadius: 5
   orbitDegreesPerSecond: 25
   arenaHalfExtent: 9.5
+--- !u!114 &946935887969858357
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6205295093068674640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbd6b02935c80f045a37255ce0a588a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Combat.Fixtures.PhysicalDamageFixture
+  ownHealth: {fileID: 0}
+  autoFire: 1
+  range: 8
+  damage: 10
+  interval: 0.4
 --- !u!1 &9099810658415282329
 GameObject:
   m_ObjectHideFlags: 0

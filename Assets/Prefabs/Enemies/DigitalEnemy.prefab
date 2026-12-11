@@ -99,7 +99,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3067457765868492343}
+  - component: {fileID: 3549458227690524413}
   - component: {fileID: 6492354298330057997}
+  - component: {fileID: 2696941795846435422}
+  - component: {fileID: 1809868341907433298}
   m_Layer: 0
   m_Name: DigitalEnemy
   m_TagString: Untagged
@@ -124,6 +127,20 @@ Transform:
   - {fileID: 259647893309532723}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3549458227690524413
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3962539670970775134}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efe8c49b6e64da446823210c1f7cd598, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Shared::TheBond.Shared.Health
+  maxHealth: 50
+  domain: 1
 --- !u!114 &6492354298330057997
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -140,6 +157,37 @@ MonoBehaviour:
   moveSpeed: 2.6
   stoppingDistance: 1.4
   turnSpeed: 540
+--- !u!114 &2696941795846435422
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3962539670970775134}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a2d42dbff21dbc4789bd2bc644f36b7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyContactAttack
+  targetHealth: {fileID: 0}
+  ownHealth: {fileID: 0}
+  dealsDamage: 0
+  damage: 10
+  attackInterval: 1
+--- !u!114 &1809868341907433298
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3962539670970775134}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34afcb83a08429742b0f5d4892fcf915, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyDeathHandler
+  removeDelay: 0.2
+  disableOnDeath: []
 --- !u!1 &4548643981304513828
 GameObject:
   m_ObjectHideFlags: 0

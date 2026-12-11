@@ -3,7 +3,8 @@
     "rootNamespace": "TheBond.Combat.Tests",
     "references": [
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "TheBond.Shared"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
