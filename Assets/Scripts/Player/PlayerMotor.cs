@@ -1,0 +1,159 @@
+using System;
+using TheBond.Shared;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TheBond.Player
+{
+    /// <summary>
+    /// Camera-relative WASD movement on the XZ plane plus a Space dash with cooldown.
+    /// Movement stops when the attached Health dies.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class PlayerMotor : MonoBehaviour
+    {
+        [Header("References")]
+        [Tooltip("Camera whose yaw defines 'forward' for WASD. Falls back to Camera.main.")]
+        [SerializeField] private Transform cameraTransform;
+        [SerializeField] private Health health;
+
+        [Header("Movement")]
+        [SerializeField, Min(0f)] private float moveSpeed = 6f;
+        [SerializeField, Min(0f)] private float gravity = 20f;
+
+        [Header("Dash")]
+        [SerializeField, Min(0f)] private float dashSpeed = 20f;
+        [SerializeField, Min(0.01f)] private float dashDuration = 0.15f;
+        [SerializeField, Min(0f)] private float dashCooldown = 0.8f;
+
+        [Header("Input")]
+        [SerializeField] private InputAction moveAction = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
+        [SerializeField] private InputAction dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/space");
+
+        private CharacterController controller;
+        private Vector3 dashDirection;
+        private float dashTimeRemaining;
+        private float cooldownRemaining;
+        private float verticalVelocity;
+
+        public bool IsDashing => dashTimeRemaining > 0f;
+        /// <summary>Nominal dash distance in meters (dashSpeed * dashDuration).</summary>
+        public float DashDistance => dashSpeed * dashDuration;
+        public float DashCooldownRemaining => cooldownRemaining;
+        public float DashCooldown => dashCooldown;
+        public bool CanDash => enabled && !IsDashing && cooldownRemaining <= 0f;
+        public Vector3 Velocity { get; private set; }
+
+        /// <summary>Raised with the dash direction when a dash starts.</summary>
+        public event Action<Vector3> DashStarted;
+
+        public Transform CameraTransform { get => cameraTransform; set => cameraTransform = value; }
+
+        private void Reset()
+        {
+            health = GetComponent<Health>();
+            EnsureDefaultBindings();
+        }
+
+        private void Awake()
+        {
+            controller = GetComponent<CharacterController>();
+            if (health == null) health = GetComponent<Health>();
+            EnsureDefaultBindings();
+        }
+
+        private void OnEnable()
+        {
+            moveAction.Enable();
+            dashAction.Enable();
+            if (health != null) health.Died += HandleDied;
+        }
+
+        private void OnDisable()
+        {
+            moveAction.Disable();
+            dashAction.Disable();
+            if (health != null) health.Died -= HandleDied;
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (cooldownRemaining > 0f) cooldownRemaining = Mathf.Max(0f, cooldownRemaining - dt);
+
+            Vector3 moveDir = ToWorldDirection(moveAction.ReadValue<Vector2>());
+
+            if (dashAction.WasPressedThisFrame()) TryDash(moveDir);
+
+            Vector3 displacement;
+            if (IsDashing)
+            {
+                // Clamp to the remaining dash time so dash distance is dashSpeed * dashDuration regardless of frame rate.
+                float dashDt = Mathf.Min(dt, dashTimeRemaining);
+                dashTimeRemaining -= dashDt;
+                displacement = dashDirection * (dashSpeed * dashDt);
+                Velocity = dashDirection * dashSpeed;
+            }
+            else
+            {
+                displacement = moveDir * (moveSpeed * dt);
+                Velocity = moveDir * moveSpeed;
+            }
+
+            verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - gravity * dt;
+            controller.Move(displacement + Vector3.up * (verticalVelocity * dt));
+        }
+
+        /// <summary>
+        /// Starts a dash in the given world direction (XZ). With no direction, dashes where the player faces.
+        /// Returns false while dashing or on cooldown.
+        /// </summary>
+        public bool TryDash(Vector3 worldDirection)
+        {
+            if (!CanDash) return false;
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude < 0.0001f) worldDirection = transform.forward;
+            worldDirection.y = 0f;
+            dashDirection = worldDirection.normalized;
+            dashTimeRemaining = dashDuration;
+            cooldownRemaining = dashCooldown;
+            DashStarted?.Invoke(dashDirection);
+            return true;
+        }
+
+        /// <summary>Converts a 2D input vector to a camera-relative world direction on XZ.</summary>
+        public Vector3 ToWorldDirection(Vector2 input)
+        {
+            if (input.sqrMagnitude < 0.0001f) return Vector3.zero;
+            Transform cam = cameraTransform != null ? cameraTransform : (Camera.main != null ? Camera.main.transform : null);
+            Vector3 forward = cam != null ? cam.forward : Vector3.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.0001f) forward = cam != null ? cam.up : Vector3.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            Vector3 right = new Vector3(forward.z, 0f, -forward.x);
+            Vector3 dir = right * input.x + forward * input.y;
+            return Vector3.ClampMagnitude(dir, 1f);
+        }
+
+        private void HandleDied(Health _)
+        {
+            dashTimeRemaining = 0f;
+            Velocity = Vector3.zero;
+            enabled = false;
+        }
+
+        private void EnsureDefaultBindings()
+        {
+            if (moveAction.bindings.Count == 0)
+            {
+                moveAction.AddCompositeBinding("2DVector")
+                    .With("Up", "<Keyboard>/w")
+                    .With("Down", "<Keyboard>/s")
+                    .With("Left", "<Keyboard>/a")
+                    .With("Right", "<Keyboard>/d");
+            }
+            if (dashAction.bindings.Count == 0) dashAction.AddBinding("<Keyboard>/space");
+        }
+    }
+}
