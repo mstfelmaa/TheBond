@@ -66,6 +66,7 @@ GameObject:
   - component: {fileID: 5794935654353955374}
   - component: {fileID: 4103846214526550712}
   - component: {fileID: 6029020523125191065}
+  - component: {fileID: 797621383953145161}
   m_Layer: 0
   m_Name: PhysicalEnemy
   m_TagString: Untagged
@@ -120,6 +121,11 @@ MonoBehaviour:
   moveSpeed: 3.2
   stoppingDistance: 1.3
   turnSpeed: 540
+  separationRadius: 1.1
+  separationSpeed: 2.5
+  bodyRadius: 0.45
+  probeHeight: 0.8
+  lookAhead: 1.2
 --- !u!114 &4103846214526550712
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -151,6 +157,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyDeathHandler
   removeDelay: 0.2
   disableOnDeath: []
+--- !u!114 &797621383953145161
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 048cdc69db278cd4eb9b71717084ff15, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyHitFlash
+  flashDuration: 0.1
+  flashColor: {r: 1, g: 1, b: 1, a: 1}
+  flashEmission: {r: 2, g: 2, b: 2, a: 1}
+  renderers: []
 --- !u!1001 &6878754784857213901
 PrefabInstance:
   m_ObjectHideFlags: 0

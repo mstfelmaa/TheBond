@@ -17,13 +17,19 @@ namespace TheBond.Partner
         [SerializeField] Health ownHealth;
         [SerializeField] PartnerFollower follower;
         [SerializeField] LineRenderer beam;
-        [SerializeField, Min(0f)] float beamDuration = 0.08f;
+        [Tooltip("How long the beam stays visible. It tracks the target and thins out over this time.")]
+        [SerializeField, Min(0f)] float beamDuration = 0.18f;
+        [Tooltip("Beam width multiplier at the moment of the hit; shrinks to 0 by the end of beamDuration.")]
+        [SerializeField, Min(0f)] float beamStartWidth = 1.6f;
+        [SerializeField] Vector3 beamTargetOffset = new Vector3(0f, 0.9f, 0f);
         [SerializeField] Vector3 beamOriginOffset = new Vector3(0f, 1.2f, 0f);
 
         const DamageDomain AttackDomain = DamageDomain.Digital;
         readonly Collider[] _buffer = new Collider[32];
         float _nextAttackTime;
         float _beamOffTime;
+        Transform _beamTarget;
+        Vector3 _beamEndPoint;
 
         public Health CurrentTarget { get; private set; }
 
@@ -37,8 +43,7 @@ namespace TheBond.Partner
 
         void Update()
         {
-            if (beam != null && beam.enabled && Time.time >= _beamOffTime)
-                beam.enabled = false;
+            UpdateBeam();
 
             if (CurrentTarget == null || !IsValidTarget(CurrentTarget) ||
                 FlatMotion.FlatDistance(transform.position, CurrentTarget.transform.position) > range)
@@ -53,19 +58,41 @@ namespace TheBond.Partner
                 return;
 
             _nextAttackTime = Time.time + attackInterval;
-            Vector3 targetPoint = CurrentTarget.transform.position + Vector3.up * 0.6f;
-            CurrentTarget.TryDamage(damage, AttackDomain);
-            ShowBeam(targetPoint);
+            Transform hitTarget = CurrentTarget.transform;
+            if (CurrentTarget.TryDamage(damage, AttackDomain))
+                ShowBeam(hitTarget);
         }
 
-        void ShowBeam(Vector3 targetPoint)
+        /// <summary>True while the attack beam is visible (for tests and debugging).</summary>
+        public bool IsBeamVisible => beam != null && beam.enabled;
+
+        void ShowBeam(Transform target)
         {
             if (beam == null) return;
-            beam.positionCount = 2;
-            beam.SetPosition(0, transform.position + beamOriginOffset);
-            beam.SetPosition(1, targetPoint);
-            beam.enabled = true;
+            _beamTarget = target;
+            _beamEndPoint = target.position + beamTargetOffset;
             _beamOffTime = Time.time + beamDuration;
+            beam.positionCount = 2;
+            beam.enabled = true;
+            UpdateBeam();
+        }
+
+        void UpdateBeam()
+        {
+            if (beam == null || !beam.enabled)
+                return;
+            float remaining = _beamOffTime - Time.time;
+            if (remaining <= 0f || beamDuration <= 0f)
+            {
+                beam.enabled = false;
+                _beamTarget = null;
+                return;
+            }
+            if (_beamTarget != null) // follow the target while it lives; keep the last point if it was removed
+                _beamEndPoint = _beamTarget.position + beamTargetOffset;
+            beam.SetPosition(0, transform.position + beamOriginOffset);
+            beam.SetPosition(1, _beamEndPoint);
+            beam.widthMultiplier = beamStartWidth * Mathf.Clamp01(remaining / beamDuration);
         }
 
         void OnDrawGizmosSelected()
