@@ -1,0 +1,60 @@
+using System;
+using TheBond.Shared;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TheBond.Player
+{
+    /// <summary>
+    /// Left-click (hold) fires physical projectiles along PlayerAim's direction.
+    /// </summary>
+    public class PlayerShooter : MonoBehaviour
+    {
+        [SerializeField] private PlayerProjectile projectilePrefab;
+        [SerializeField] private Transform muzzle;
+        [SerializeField] private PlayerAim aim;
+        [SerializeField] private Health health;
+        [SerializeField] private DamageDomain domain = DamageDomain.Physical;
+        [SerializeField, Min(0f)] private float damage = 25f;
+        [SerializeField, Min(0.01f)] private float fireInterval = 0.2f;
+        [SerializeField] private InputAction fireAction = new InputAction("Fire", InputActionType.Button, "<Mouse>/leftButton");
+
+        private float nextFireTime;
+
+        public DamageDomain Domain => domain;
+        public float Damage => damage;
+        public float FireInterval => fireInterval;
+
+        /// <summary>Raised with the spawned projectile after each shot.</summary>
+        public event Action<PlayerProjectile> Fired;
+
+        private void Awake()
+        {
+            if (aim == null) aim = GetComponent<PlayerAim>();
+            if (health == null) health = GetComponent<Health>();
+            if (fireAction.bindings.Count == 0) fireAction.AddBinding("<Mouse>/leftButton");
+        }
+
+        private void OnEnable() => fireAction.Enable();
+        private void OnDisable() => fireAction.Disable();
+
+        private void Update()
+        {
+            if (fireAction.IsPressed()) TryFire();
+        }
+
+        /// <summary>Fires one shot if alive and off cooldown. Returns the projectile, or null.</summary>
+        public PlayerProjectile TryFire()
+        {
+            if (projectilePrefab == null || (health != null && health.IsDead) || Time.time < nextFireTime) return null;
+            nextFireTime = Time.time + fireInterval;
+
+            Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
+            Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
+            shot.Launch(transform, dir, domain, damage);
+            Fired?.Invoke(shot);
+            return shot;
+        }
+    }
+}
