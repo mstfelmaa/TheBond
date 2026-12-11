@@ -155,7 +155,7 @@ LineRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: feff6ad0e7d167e468cc8fe4272154c2, type: 2}
+  - {fileID: 2100000, guid: f6c60e8031e11e14d8b0c7cacd0a9e54, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -189,22 +189,22 @@ LineRenderer:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.08
+        value: 0.1
         inSlope: 0
         outSlope: 0
         tangentMode: 0
         weightedMode: 0
-        inWeight: 0.33333334
-        outWeight: 0.33333334
+        inWeight: 0
+        outWeight: 0
       - serializedVersion: 3
         time: 1
-        value: 0.08
+        value: 0.05
         inSlope: 0
         outSlope: 0
         tangentMode: 0
         weightedMode: 0
-        inWeight: 0.33333334
-        outWeight: 0.33333334
+        inWeight: 0
+        outWeight: 0
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
@@ -239,7 +239,7 @@ LineRenderer:
       m_NumColorKeys: 2
       m_NumAlphaKeys: 2
     numCornerVertices: 0
-    numCapVertices: 0
+    numCapVertices: 2
     alignment: 0
     textureMode: 0
     textureScale: {x: 1, y: 1}
@@ -266,7 +266,9 @@ MonoBehaviour:
   ownHealth: {fileID: 7356259023670499905}
   follower: {fileID: 4123018069803018168}
   beam: {fileID: 577309486714002290}
-  beamDuration: 0.08
+  beamDuration: 0.18
+  beamStartWidth: 1.6
+  beamTargetOffset: {x: 0, y: 0.9, z: 0}
   beamOriginOffset: {x: 0, y: 1.2, z: 0}
 --- !u!1001 &3510589283610371636
 PrefabInstance:
