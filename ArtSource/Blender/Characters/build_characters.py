@@ -35,6 +35,7 @@ PALETTE = {
     "M_RedGlow": ((1.0, 0.05, 0.02), 0.0, 0.3, 4.0),
     "M_PurpleDark": ((0.08, 0.03, 0.14), 0.4, 0.4, 0.0),
     "M_PurpleGlow": ((0.55, 0.10, 1.0), 0.0, 0.3, 4.0),
+    "M_WeaponGlow": ((0.85, 0.95, 1.0), 0.0, 0.3, 2.0),
 }
 
 
@@ -224,11 +225,34 @@ def build_digital_enemy():
               "M_PurpleGlow")
 
 
+def build_handgun():
+    """Futuristic handgun for the operative, ~0.23 m long.
+
+    Pivot (0,0,0) = centre of the grip where the palm sits.
+    Muzzle points -Y in Blender (= +Z forward in Unity), top of slide is +Z (= +Y up).
+    """
+    box("Slide", (0.032, 0.20, 0.038), (0, -0.065, 0.047), "M_Gunmetal")
+    box("SlideTop", (0.022, 0.15, 0.010), (0, -0.07, 0.069), "M_Graphite")
+    box("Frame", (0.028, 0.17, 0.024), (0, -0.05, 0.018), "M_Graphite")
+    box("Grip", (0.030, 0.042, 0.105), (0, 0.006, -0.030), "M_Graphite", rot=(math.radians(-16), 0, 0))
+    box("GripPlate", (0.034, 0.030, 0.070), (0, 0.008, -0.030), "M_Gunmetal", rot=(math.radians(-16), 0, 0))
+    box("TriggerGuard", (0.010, 0.050, 0.008), (0, -0.045, -0.012), "M_Graphite")
+    box("GuardFront", (0.010, 0.008, 0.025), (0, -0.068, 0.000), "M_Graphite")
+    box("Trigger", (0.006, 0.008, 0.020), (0, -0.033, 0.000), "M_SteelTrim")
+    limb("Muzzle", (0, -0.165, 0.050), (0, -0.185, 0.050), 0.011, 0.009, "M_SteelTrim", verts=8)
+    limb("EnergyCell", (0.019, -0.01, 0.045), (0.019, -0.06, 0.045), 0.009, 0.009, "M_SteelTrim", verts=6)
+    box("GlowStrip_L", (0.003, 0.10, 0.006), (0.0165, -0.105, 0.052), "M_WeaponGlow")
+    box("GlowStrip_R", (0.003, 0.10, 0.006), (-0.0165, -0.105, 0.052), "M_WeaponGlow")
+    box("RearSight", (0.020, 0.008, 0.010), (0, 0.028, 0.078), "M_Graphite")
+    box("FrontSight", (0.006, 0.008, 0.008), (0, -0.155, 0.077), "M_WeaponGlow")
+
+
 CHARACTERS = {
     "CHR_Operative": build_operative,
     "CHR_Companion": build_companion,
     "CHR_EnemyRobot": build_robot,
     "CHR_EnemyDigital": build_digital_enemy,
+    "WPN_Handgun": build_handgun,
 }
 
 
