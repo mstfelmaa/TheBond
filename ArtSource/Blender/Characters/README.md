@@ -9,6 +9,16 @@ Four simple stylized low-poly characters. Each one is a single joined, flat-shad
 | Physical security robot | `CHR_EnemyRobot.blend` | `Assets/Models/Characters/CHR_EnemyRobot.fbx` | 1.25 × 0.57 × 2.12 | 324 | M_Gunmetal, M_Graphite, M_AmberPaint, M_RedGlow |
 | Digital security entity | `CHR_EnemyDigital.blend` | `Assets/Models/Characters/CHR_EnemyDigital.fbx` | 1.18 × 1.18 × 2.00 | 480 | M_PurpleDark, M_PurpleGlow |
 
+## Weapon
+
+| Model | Source | Export | X × Depth × Height (m) | Tris | Materials |
+| --- | --- | --- | --- | --- | --- |
+| Operative handgun | `WPN_Handgun.blend` | `Assets/Models/Characters/WPN_Handgun.fbx` | 0.045 × 0.226 × 0.169 | 192 | M_Gunmetal, M_Graphite, M_SteelTrim, M_WeaponGlow |
+
+- Pivot: centre of the grip, where the palm sits. Parent the gun to a hand socket at (0, 0, 0) with no offset.
+- Forward: the muzzle points along Unity +Z (Blender −Y). The muzzle tip is at Unity (0, 0.05, 0.185). Up is Unity +Y (Blender +Z).
+- Unity bounds: min (−0.027, −0.086, −0.041) and max (0.018, 0.083, 0.185). Rotation 0, scale 1.
+
 ## Conventions
 
 - Metric units: 1 Blender unit = 1 m = 1 Unity unit.
