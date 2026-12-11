@@ -1,5 +1,7 @@
 # TheBond modular research facility kit
 
+> Blender versions: `Facility_Kit.blend` and the crate/rack props were authored in Blender 4.3.2. `ENV_Terminal.blend` and `ENV_ContainmentCapsule.blend` were built in Blender 5.3 and do not open in 4.3; see `PROPS.md`.
+
 AI-assisted procedural mesh construction in Blender 4.3.2; no external assets or textures. Source: `Facility_Kit.blend`. One FBX per collection in `Assets/Models/Environment/`.
 
 Metric units, scale 1. X is width/right, Y is depth, Z is height/up in Blender. All mesh transforms are applied (location 0, rotation 0, scale 1). Geometry is authored in world coordinates relative to the **local grid pivot (0,0,0)** for each exported collection, and every kit object's origin sits on that pivot. Place the imported FBX model root at the desired grid position.
