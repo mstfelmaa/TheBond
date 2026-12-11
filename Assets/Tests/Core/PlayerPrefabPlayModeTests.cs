@@ -66,14 +66,18 @@ namespace TheBond.Tests.Core
 
             Transform visual = root.Find("Visual");
             Assert.IsNotNull(visual);
-            Transform operative = visual.GetChild(0);
+            Transform operative = visual.Find("CHR_Operative");
+            Assert.IsNotNull(operative, "Visual/CHR_Operative missing");
             Assert.AreEqual("Assets/Models/Characters/CHR_Operative.fbx", MeshAssetPath(operative));
             Assert.AreEqual(Vector3.zero, operative.localPosition);
             Assert.AreEqual(Quaternion.identity, operative.localRotation);
             Assert.AreEqual(Vector3.one, operative.localScale);
 
-            Transform socket = root.Find("WeaponSocket_R");
+            // Socket lives under Visual so the gun follows the walk bob; Visual rests at the root origin.
+            Transform socket = visual.Find("WeaponSocket_R");
             Assert.IsNotNull(socket);
+            Assert.AreEqual(Vector3.zero, visual.localPosition);
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
             Assert.That(Vector3.Distance(socket.localPosition, new Vector3(0.19f, 1.27f, 0.45f)), Is.LessThan(0.001f));
             Assert.AreEqual(Quaternion.identity, socket.localRotation);
             Transform gun = null;
