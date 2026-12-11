@@ -1,9 +1,14 @@
+using System;
 using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace TheBond.Managers
 {
+    /// <summary>
+    /// Arena win/lose state. The arena is clear when every listed enemy is dead or removed;
+    /// the game is over when the player dies. Presentation lives in ArenaHud and ArenaAudio.
+    /// </summary>
     public class ArenaFlow : MonoBehaviour
     {
         [SerializeField] Health player;
@@ -13,11 +18,27 @@ namespace TheBond.Managers
 
         public bool IsGameOver => gameOver;
         public bool IsClear => clear;
+        public Health Player => player;
+
+        /// <summary>Raised once when every enemy is down.</summary>
+        public event Action Cleared;
+        /// <summary>Raised once when the player dies.</summary>
+        public event Action GameOver;
 
         public void Configure(Health playerHealth, Health[] enemyHealth)
         {
             player = playerHealth;
             enemies = enemyHealth;
+        }
+
+        /// <summary>Living enemies of the given domain (destroyed enemies count as dead).</summary>
+        public int RemainingEnemies(DamageDomain domain)
+        {
+            if (enemies == null) return 0;
+            int count = 0;
+            foreach (Health enemy in enemies)
+                if (enemy != null && !enemy.IsDead && enemy.Domain == domain) count++;
+            return count;
         }
 
         void Update()
@@ -26,24 +47,14 @@ namespace TheBond.Managers
             if (player == null || player.IsDead)
             {
                 gameOver = true;
+                GameOver?.Invoke();
                 return;
             }
             if (enemies == null || enemies.Length == 0) return;
             foreach (Health enemy in enemies)
                 if (enemy != null && !enemy.IsDead) return;
             clear = true;
-        }
-
-        void OnGUI()
-        {
-            if (player != null)
-                GUI.Label(new Rect(16, 16, 260, 28), $"Health: {Mathf.CeilToInt(player.CurrentHealth)} / {Mathf.CeilToInt(player.MaxHealth)}");
-            if (!gameOver && !clear) return;
-            string message = gameOver ? "Game Over" : "Clear";
-            var box = new Rect(Screen.width / 2f - 120, Screen.height / 2f - 48, 240, 96);
-            GUI.Box(box, message);
-            if (GUI.Button(new Rect(box.x + 70, box.y + 48, 100, 32), "Restart"))
-                Restart();
+            Cleared?.Invoke();
         }
 
         /// <summary>Reloads the active scene.</summary>

@@ -8,6 +8,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace TheBond.Managers.EditorTools
@@ -15,20 +16,24 @@ namespace TheBond.Managers.EditorTools
     public static class ArenaSceneBuilder
     {
         const string ScenePath = "Assets/Scenes/Game/FirstArena.unity";
+        const string VolumeProfilePath = "Assets/Scenes/Game/FirstArenaVolumeProfile.asset";
 
         [MenuItem("TheBond/Integration/Build First Arena")]
         public static void Build()
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // Moody facility lighting: dark cool ambient, angled cool key light, focal point lights below.
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.35f, 0.38f, 0.45f);
+            RenderSettings.ambientLight = new Color(0.12f, 0.15f, 0.22f);
 
             var lightObject = new GameObject("Directional Light");
             Light light = lightObject.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.25f;
+            light.color = new Color(0.72f, 0.82f, 1f);
+            light.intensity = 0.95f;
             light.shadows = LightShadows.Soft;
-            lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            light.shadowStrength = 0.85f;
+            lightObject.transform.rotation = Quaternion.Euler(58f, -35f, 0f);
 
             var floor = new GameObject("Arena Floor");
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -97,6 +102,13 @@ namespace TheBond.Managers.EditorTools
             PlaceProp(barricadeModel, "Barricade", new Vector3(3.5f, 0f, -4.5f), dressing.transform, 90f);
             PlaceProp(barricadeModel, "Barricade", new Vector3(-5.5f, 0f, -5.5f), dressing.transform);
 
+            var accentLights = new GameObject("Accent Lights");
+            PointLight(accentLights.transform, "Capsule Glow", new Vector3(2.6f, 1.6f, 8.6f), new Color(0.2f, 0.9f, 1f), 3.2f, 5.5f);
+            PointLight(accentLights.transform, "Terminal Glow", new Vector3(5f, 1.3f, 8.7f), new Color(0.3f, 0.85f, 1f), 1.4f, 3f);
+            PointLight(accentLights.transform, "Data Pillar Glow", new Vector3(-2.6f, 2.2f, 8.5f), new Color(0.3f, 0.85f, 1f), 1.2f, 3.5f);
+            PointLight(accentLights.transform, "Data Pillar Glow", new Vector3(6.8f, 2.2f, 8.5f), new Color(0.3f, 0.85f, 1f), 1.2f, 3.5f);
+            PointLight(accentLights.transform, "Security Door Glow", new Vector3(1f, 2.4f, 9.2f), new Color(1f, 0.6f, 0.2f), 1.8f, 4f);
+
             GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", new Vector3(0f, 0f, -2f), null);
             GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", new Vector3(-1.5f, 0f, -3f), null);
             partner.GetComponent<PartnerFollower>().SetFollowTarget(player.transform);
@@ -107,6 +119,12 @@ namespace TheBond.Managers.EditorTools
             camera.orthographic = true;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.045f, 0.055f, 0.075f);
+            cameraObject.AddComponent<AudioListener>();
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var volume = new GameObject("Global Volume").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.sharedProfile = BuildVolumeProfile();
             var rig = cameraObject.AddComponent<TopDownCameraRig>();
             rig.Target = player.transform;
             rig.SnapToTarget();
@@ -134,9 +152,70 @@ namespace TheBond.Managers.EditorTools
 
             var flow = new GameObject("Arena Flow").AddComponent<ArenaFlow>();
             flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
+            flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
+            flow.gameObject.AddComponent<ArenaHud>().Configure(flow);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
-            Debug.Log("[ArenaSceneBuilder] Built FirstArena with player, partner, six enemies, dressed environment kit and rescue capsule.");
+            Debug.Log("[ArenaSceneBuilder] Built FirstArena with player, partner, six enemies, dressed environment kit, lighting, post-processing, audio and HUD.");
+        }
+
+        static VolumeProfile BuildVolumeProfile()
+        {
+            // Reuse the saved profile (keeps its GUID) and overwrite its settings on every rebuild.
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, VolumeProfilePath);
+            }
+
+            var bloom = Override<Bloom>(profile);
+            bloom.threshold.Override(0.95f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.65f);
+            bloom.tint.Override(new Color(0.75f, 0.92f, 1f));
+
+            Override<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
+
+            var vignette = Override<Vignette>(profile);
+            vignette.intensity.Override(0.25f);
+            vignette.smoothness.Override(0.45f);
+            vignette.color.Override(new Color(0.01f, 0.02f, 0.04f));
+
+            var color = Override<ColorAdjustments>(profile);
+            color.contrast.Override(12f);
+            color.saturation.Override(-6f);
+            color.postExposure.Override(0.15f);
+            color.colorFilter.Override(new Color(0.92f, 0.97f, 1f));
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
+        static T Override<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (!profile.TryGet(out T component))
+            {
+                component = profile.Add<T>();
+                component.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(component, profile);
+            }
+            component.active = true;
+            return component;
+        }
+
+        static void PointLight(Transform parent, string name, Vector3 position, Color color, float intensity, float range)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent);
+            go.transform.position = position;
+            Light l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = color;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
         }
 
         static GameObject Load(string path)
