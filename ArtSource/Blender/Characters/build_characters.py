@@ -36,6 +36,7 @@ PALETTE = {
     "M_PurpleDark": ((0.08, 0.03, 0.14), 0.4, 0.4, 0.0),
     "M_PurpleGlow": ((0.55, 0.10, 1.0), 0.0, 0.3, 4.0),
     "M_WeaponGlow": ((0.85, 0.95, 1.0), 0.0, 0.3, 2.0),
+    "M_AmberGlow": ((1.0, 0.55, 0.10), 0.0, 0.3, 3.0),
 }
 
 
@@ -142,87 +143,141 @@ def shard(name, r, h, loc, material, rot=(0, 0, 0)):
 # Characters (all face -Y)
 # --------------------------------------------------------------------------
 def build_operative():
-    """Female corporate operative, ~1.75 m. Long coat silhouette, ponytail."""
+    """Female corporate operative, pass 2, ~1.76 m.
+
+    Sharp 6-sided long coat, high collar, angled shoulder pads, glowing visor.
+    Right arm (-X in Blender = +X in Unity) is raised in a one-handed aim pose.
+    Right-hand weapon socket: Blender (-0.19, -0.45, 1.27) = Unity (0.19, 1.27, 0.45).
+    Place WPN_Handgun's pivot there with zero rotation; its muzzle then points +Z.
+    """
     for s, x in (("L", 0.1), ("R", -0.1)):
-        box(f"Boot_{s}", (0.11, 0.24, 0.12), (x, -0.03, 0.06), "M_Gunmetal")
-        cone(f"Leg_{s}", 0.055, 0.08, 0.12, 0.90, "M_Graphite", xy=(x, 0))
-        box(f"KneePad_{s}", (0.09, 0.04, 0.10), (x, -0.07, 0.50), "M_Gunmetal")
-    cone("Coat", 0.27, 0.17, 0.52, 1.02, "M_Graphite", sy=0.72)
-    box("Belt", (0.34, 0.24, 0.05), (0, 0, 1.0), "M_SteelTrim")
-    cone("Torso", 0.15, 0.19, 1.0, 1.40, "M_Graphite", sy=0.68)
-    box("ChestPlate", (0.28, 0.06, 0.17), (0, -0.115, 1.25), "M_Gunmetal")
+        box(f"Boot_{s}", (0.11, 0.25, 0.16), (x, -0.03, 0.08), "M_Gunmetal")
+        cone(f"Leg_{s}", 0.055, 0.08, 0.16, 0.92, "M_Graphite", xy=(x, 0), verts=6)
+        box(f"KneePad_{s}", (0.09, 0.04, 0.09), (x, -0.075, 0.50), "M_Gunmetal")
+    cone("Coat", 0.30, 0.18, 0.40, 1.04, "M_Graphite", verts=6, sy=0.70)
+    box("Belt", (0.36, 0.25, 0.05), (0, 0, 1.0), "M_SteelTrim")
+    cone("Torso", 0.15, 0.20, 1.0, 1.40, "M_Graphite", verts=6, sy=0.68)
+    box("ChestPlate", (0.26, 0.06, 0.16), (0, -0.115, 1.26), "M_Gunmetal")
     for s, x in (("L", 1), ("R", -1)):
-        box(f"Shoulder_{s}", (0.12, 0.17, 0.08), (0.2 * x, 0, 1.40), "M_Gunmetal")
-        limb(f"UpperArm_{s}", (0.22 * x, 0, 1.38), (0.27 * x, 0.0, 1.10), 0.05, 0.043, "M_Graphite")
-        limb(f"Forearm_{s}", (0.27 * x, 0.0, 1.10), (0.29 * x, -0.04, 0.84), 0.043, 0.036, "M_Graphite")
-        box(f"Glove_{s}", (0.06, 0.08, 0.09), (0.295 * x, -0.045, 0.79), "M_Gunmetal")
-    cone("Collar", 0.09, 0.07, 1.39, 1.48, "M_Gunmetal")
-    cone("Neck", 0.045, 0.045, 1.44, 1.53, "M_Skin")
-    ball("Head", 0.105, (0, 0, 1.61), "M_Skin", scale=(0.9, 1.0, 1.15))
-    ball("Hair", 0.115, (0, 0.02, 1.64), "M_Hair", scale=(0.95, 0.95, 1.0))
-    box("Visor", (0.15, 0.03, 0.03), (0, -0.095, 1.62), "M_SteelTrim")
-    limb("Ponytail", (0, 0.09, 1.66), (0, 0.17, 1.40), 0.045, 0.015, "M_Hair", verts=6)
+        box(f"ShoulderPad_{s}", (0.15, 0.20, 0.06), (0.215 * x, 0, 1.42), "M_Gunmetal",
+            rot=(0, math.radians(18) * x, 0))
+    cone("Collar", 0.10, 0.125, 1.38, 1.52, "M_Gunmetal", verts=6)
+    cone("Neck", 0.045, 0.045, 1.44, 1.54, "M_Skin")
+    ball("Head", 0.105, (0, 0, 1.62), "M_Skin", scale=(0.9, 1.0, 1.15))
+    ball("Hair", 0.115, (0, 0.02, 1.65), "M_Hair", scale=(0.95, 0.95, 1.0))
+    box("Visor", (0.20, 0.035, 0.032), (0, -0.09, 1.625), "M_WeaponGlow")
+    limb("Ponytail", (0, 0.09, 1.67), (0, 0.18, 1.40), 0.045, 0.015, "M_Hair", verts=6)
+    # right arm: aim pose, hand forward at chest height
+    limb("UpperArm_R", (-0.22, 0, 1.38), (-0.21, -0.22, 1.33), 0.05, 0.043, "M_Graphite")
+    limb("Forearm_R", (-0.21, -0.22, 1.33), (-0.19, -0.42, 1.28), 0.043, 0.036, "M_Graphite")
+    box("Glove_R", (0.06, 0.09, 0.08), (-0.19, -0.45, 1.27), "M_Gunmetal")
+    # left arm: relaxed at the side
+    limb("UpperArm_L", (0.22, 0, 1.38), (0.27, 0.01, 1.10), 0.05, 0.043, "M_Graphite")
+    limb("Forearm_L", (0.27, 0.01, 1.10), (0.29, -0.03, 0.85), 0.043, 0.036, "M_Graphite")
+    box("Glove_L", (0.06, 0.08, 0.09), (0.295, -0.035, 0.80), "M_Gunmetal")
 
 
 def build_companion():
-    """Male digital companion, ~1.82 m. Broad, angular, cyan circuit lines."""
-    for s, x in (("L", 0.12), ("R", -0.12)):
-        box(f"Foot_{s}", (0.12, 0.26, 0.10), (x, -0.03, 0.05), "M_CompanionShell")
-        cone(f"Leg_{s}", 0.065, 0.09, 0.10, 0.92, "M_CompanionShell", xy=(x, 0), verts=6)
-        box(f"LegLine_{s}", (0.02, 0.02, 0.6), (x, -0.075, 0.5), "M_CyanGlow")
-    box("Pelvis", (0.36, 0.22, 0.14), (0, 0, 0.95), "M_CompanionShell")
-    cone("Torso", 0.16, 0.25, 1.0, 1.46, "M_CompanionShell", verts=6, sy=0.62)
-    box("ChestLine", (0.03, 0.03, 0.34), (0, -0.14, 1.22), "M_CyanGlow")
-    box("CoreNode", (0.10, 0.03, 0.10), (0, -0.145, 1.34), "M_CyanGlow", rot=(0, math.radians(45), 0))
+    """Male digital companion, pass 2, ~1.87 m incl. halo.
+
+    Square tapered limbs, V-shaped torso outlined in cyan, floating shoulder
+    plates and a vertical halo ring behind the head (reads from above).
+    """
+    sq = math.radians(45)
+    for s, x in (("L", 0.11), ("R", -0.11)):
+        cone(f"Leg_{s}", 0.03, 0.085, 0.06, 0.92, "M_CompanionShell", xy=(x, 0), verts=4, rot_z=sq)
+        box(f"Foot_{s}", (0.08, 0.18, 0.06), (x, -0.03, 0.03), "M_CompanionShell")
+        box(f"LegLine_{s}", (0.015, 0.015, 0.55), (x, -0.042, 0.55), "M_CyanGlow")
+    box("Pelvis", (0.30, 0.20, 0.12), (0, 0, 0.96), "M_CompanionShell")
+    cone("Torso", 0.19, 0.34, 1.0, 1.47, "M_CompanionShell", verts=4, sy=0.55, rot_z=sq)
     for s, x in (("L", 1), ("R", -1)):
-        box(f"Shoulder_{s}", (0.14, 0.18, 0.09), (0.25 * x, 0, 1.45), "M_Graphite")
-        limb(f"UpperArm_{s}", (0.27 * x, 0, 1.42), (0.32 * x, 0, 1.12), 0.058, 0.05, "M_CompanionShell", verts=6)
-        limb(f"Forearm_{s}", (0.32 * x, 0, 1.12), (0.34 * x, -0.05, 0.85), 0.05, 0.042, "M_CompanionShell", verts=6)
-        box(f"ArmLine_{s}", (0.02, 0.02, 0.22), (0.33 * x, -0.07, 0.98), "M_CyanGlow")
-        box(f"Hand_{s}", (0.07, 0.09, 0.10), (0.345 * x, -0.055, 0.79), "M_Graphite")
-    cone("Neck", 0.055, 0.05, 1.46, 1.56, "M_Graphite", verts=6)
-    ico("Head", 0.12, (0, 0, 1.66), "M_CompanionShell", sub=1, scale=(0.92, 1.0, 1.12))
-    box("VisorBand", (0.2, 0.05, 0.035), (0, -0.09, 1.67), "M_CyanGlow")
-    box("CrestLine", (0.02, 0.2, 0.02), (0, 0.0, 1.795), "M_CyanGlow")
+        limb(f"TorsoEdge_{s}", (0.134 * x, -0.074, 1.0), (0.24 * x, -0.132, 1.47), 0.012, 0.012,
+             "M_CyanGlow", verts=4)
+    box("CoreNode", (0.10, 0.03, 0.10), (0, -0.115, 1.32), "M_CyanGlow", rot=(0, math.radians(45), 0))
+    ring("CollarRing", 0.10, 0.012, (0, 0, 1.49), "M_CyanGlow", seg=12)
+    for s, x in (("L", 1), ("R", -1)):
+        box(f"ShoulderPlate_{s}", (0.12, 0.16, 0.07), (0.31 * x, 0, 1.46), "M_Graphite",
+            rot=(0, math.radians(12) * x, 0))
+        limb(f"UpperArm_{s}", (0.29 * x, 0, 1.40), (0.33 * x, 0, 1.12), 0.055, 0.048, "M_CompanionShell", verts=4)
+        limb(f"Forearm_{s}", (0.33 * x, 0, 1.12), (0.35 * x, -0.05, 0.86), 0.048, 0.04, "M_CompanionShell", verts=4)
+        box(f"ArmLine_{s}", (0.015, 0.015, 0.22), (0.34 * x, -0.06, 0.99), "M_CyanGlow")
+        box(f"Hand_{s}", (0.06, 0.08, 0.09), (0.355 * x, -0.055, 0.80), "M_Graphite")
+    cone("Neck", 0.05, 0.045, 1.47, 1.57, "M_Graphite", verts=6)
+    ico("Head", 0.12, (0, 0, 1.67), "M_CompanionShell", sub=1, scale=(0.9, 1.0, 1.12))
+    box("VisorBand", (0.21, 0.05, 0.035), (0, -0.09, 1.68), "M_CyanGlow")
+    ring("Halo", 0.17, 0.01, (0, 0.07, 1.70), "M_CyanGlow", rot=(math.radians(90), 0, 0), seg=16)
 
 
 def build_robot():
-    """Physical corporate security robot, ~2.05 m. Bulky, hunched, amber/red."""
+    """Physical corporate security robot, pass 2, ~2.0 m, 1.4 m wide.
+
+    Wide diamond torso, big tilted amber pauldrons, head sunk between them,
+    wide red visor, amber forearm bands, twin exhaust stacks on the back.
+    """
+    sq = math.radians(45)
     for s, x in (("L", 1), ("R", -1)):
-        box(f"Foot_{s}", (0.22, 0.36, 0.12), (0.2 * x, -0.04, 0.06), "M_Gunmetal")
-        box(f"Shin_{s}", (0.16, 0.18, 0.46), (0.2 * x, 0, 0.35), "M_Graphite")
-        box(f"KneeGuard_{s}", (0.18, 0.08, 0.16), (0.2 * x, -0.11, 0.56), "M_AmberPaint")
-        box(f"Thigh_{s}", (0.18, 0.2, 0.36), (0.19 * x, 0, 0.78), "M_Gunmetal")
-    box("Pelvis", (0.52, 0.30, 0.18), (0, 0, 1.0), "M_Graphite")
-    cone("Torso", 0.37, 0.54, 1.08, 1.72, "M_Gunmetal", verts=4, sy=0.62, rot_z=math.radians(45))
-    box("ChestStripe", (0.50, 0.04, 0.07), (0, -0.215, 1.52), "M_AmberPaint")
-    box("ChestLight", (0.10, 0.04, 0.10), (0, -0.195, 1.33), "M_RedGlow")
-    box("Backpack", (0.40, 0.18, 0.38), (0, 0.24, 1.48), "M_Graphite")
+        box(f"Foot_{s}", (0.24, 0.38, 0.13), (0.21 * x, -0.05, 0.065), "M_Gunmetal")
+        box(f"Shin_{s}", (0.18, 0.20, 0.46), (0.21 * x, 0, 0.36), "M_Graphite")
+        box(f"KneeGuard_{s}", (0.20, 0.09, 0.18), (0.21 * x, -0.12, 0.58), "M_AmberPaint")
+        box(f"Thigh_{s}", (0.20, 0.22, 0.34), (0.20 * x, 0, 0.78), "M_Gunmetal")
+    box("Pelvis", (0.56, 0.32, 0.18), (0, 0, 1.0), "M_Graphite")
+    cone("Torso", 0.40, 0.62, 1.08, 1.76, "M_Gunmetal", verts=4, sy=0.60, rot_z=sq)
+    box("ChestStripe", (0.62, 0.04, 0.08), (0, -0.24, 1.55), "M_AmberPaint")
+    box("ChestLight", (0.16, 0.04, 0.08), (0, -0.215, 1.33), "M_RedGlow")
+    box("Backpack", (0.44, 0.20, 0.40), (0, 0.28, 1.50), "M_Graphite")
     for s, x in (("L", 1), ("R", -1)):
-        box(f"ShoulderPad_{s}", (0.26, 0.36, 0.20), (0.48 * x, 0, 1.70), "M_AmberPaint")
-        box(f"UpperArm_{s}", (0.15, 0.16, 0.36), (0.50 * x, 0, 1.40), "M_Graphite")
-        box(f"Forearm_{s}", (0.21, 0.24, 0.38), (0.52 * x, -0.03, 1.03), "M_Gunmetal")
-        box(f"ForearmLight_{s}", (0.03, 0.02, 0.18), (0.52 * x, -0.16, 1.05), "M_RedGlow")
-        box(f"Fist_{s}", (0.17, 0.18, 0.16), (0.52 * x, -0.04, 0.76), "M_Graphite")
-    box("Neck", (0.16, 0.14, 0.10), (0, -0.04, 1.77), "M_Graphite")
-    box("Head", (0.30, 0.26, 0.20), (0, -0.07, 1.90), "M_Gunmetal")
-    box("SensorBar", (0.24, 0.03, 0.05), (0, -0.205, 1.91), "M_RedGlow")
-    box("Antenna", (0.02, 0.02, 0.14), (0.1, 0.0, 2.05), "M_AmberPaint")
+        limb(f"Exhaust_{s}", (0.14 * x, 0.33, 1.55), (0.14 * x, 0.33, 1.95), 0.045, 0.045, "M_Gunmetal", verts=6)
+        box(f"ExhaustCap_{s}", (0.10, 0.10, 0.03), (0.14 * x, 0.33, 1.965), "M_AmberPaint")
+        box(f"ShoulderPad_{s}", (0.32, 0.42, 0.22), (0.53 * x, 0, 1.74), "M_AmberPaint",
+            rot=(0, math.radians(10) * x, 0))
+        box(f"ShoulderLight_{s}", (0.05, 0.03, 0.10), (0.53 * x, -0.215, 1.74), "M_RedGlow")
+        box(f"UpperArm_{s}", (0.16, 0.17, 0.34), (0.55 * x, 0, 1.44), "M_Graphite")
+        box(f"Forearm_{s}", (0.24, 0.27, 0.40), (0.57 * x, -0.03, 1.06), "M_Gunmetal")
+        box(f"ForearmBand_{s}", (0.25, 0.28, 0.05), (0.57 * x, -0.03, 1.20), "M_AmberPaint")
+        box(f"ForearmLight_{s}", (0.03, 0.02, 0.18), (0.57 * x, -0.175, 1.03), "M_RedGlow")
+        box(f"Fist_{s}", (0.20, 0.21, 0.18), (0.57 * x, -0.04, 0.77), "M_Graphite")
+    box("Head", (0.32, 0.28, 0.20), (0, -0.09, 1.86), "M_Gunmetal")
+    box("Visor", (0.28, 0.03, 0.06), (0, -0.235, 1.87), "M_RedGlow")
+    box("HeadCrest", (0.06, 0.24, 0.04), (0, -0.08, 1.98), "M_AmberPaint")
 
 
 def build_digital_enemy():
-    """Abstract digital security entity, ~2.0 m. Floating core, rings, shards."""
-    ring("GroundRing", 0.42, 0.02, (0, 0, 0.03), "M_PurpleGlow", seg=12)
-    cone("Spike", 0.0, 0.22, 0.28, 0.95, "M_PurpleDark", verts=6)
-    ico("Core", 0.30, (0, 0, 1.20), "M_PurpleDark", sub=1)
-    ball("Eye", 0.09, (0, -0.25, 1.22), "M_PurpleGlow", scale=(1.0, 0.5, 0.7), seg=8, rings=4)
-    cone("Crown", 0.22, 0.0, 1.42, 2.0, "M_PurpleDark", verts=6)
-    ring("OrbitA", 0.55, 0.025, (0, 0, 1.20), "M_PurpleGlow", rot=(math.radians(70), 0, math.radians(20)))
-    ring("OrbitB", 0.55, 0.025, (0, 0, 1.20), "M_PurpleGlow", rot=(math.radians(70), 0, math.radians(-50)))
-    for i in range(4):
-        a = math.radians(45 + i * 90)
-        shard(f"Shard_{i}", 0.08, 0.32, (0.72 * math.cos(a), 0.72 * math.sin(a), 1.05 + 0.12 * (i % 2)),
+    """Abstract digital security entity, pass 2, ~2.1 m. Floats above a ground glyph.
+
+    Tall crown spike and two swept horns give a claw/V silhouette; three orbit
+    rings and six shards widen it; large glowing eye on the core.
+    """
+    sq = math.radians(45)
+    ring("GroundRing", 0.45, 0.02, (0, 0, 0.03), "M_PurpleGlow", seg=12)
+    ring("GroundRingInner", 0.26, 0.015, (0, 0, 0.03), "M_PurpleGlow", seg=8)
+    cone("Spike", 0.0, 0.24, 0.35, 1.0, "M_PurpleDark", verts=4, rot_z=sq)
+    ico("Core", 0.30, (0, 0, 1.22), "M_PurpleDark", sub=1)
+    ball("Eye", 0.12, (0, -0.26, 1.24), "M_PurpleGlow", scale=(1.0, 0.5, 0.7), seg=8, rings=4)
+    cone("Crown", 0.24, 0.0, 1.44, 2.10, "M_PurpleDark", verts=4, rot_z=sq)
+    for s, x in (("L", 1), ("R", -1)):
+        limb(f"Horn_{s}", (0.22 * x, 0, 1.35), (0.55 * x, 0.02, 1.85), 0.06, 0.0, "M_PurpleDark", verts=4)
+    ring("OrbitA", 0.60, 0.025, (0, 0, 1.22), "M_PurpleGlow", rot=(math.radians(70), 0, math.radians(20)))
+    ring("OrbitB", 0.60, 0.025, (0, 0, 1.22), "M_PurpleGlow", rot=(math.radians(70), 0, math.radians(-50)))
+    ring("OrbitC", 0.72, 0.02, (0, 0, 1.15), "M_PurpleGlow", seg=20)
+    for i in range(6):
+        a = math.radians(30 + i * 60)
+        shard(f"Shard_{i}", 0.09, 0.34, (0.82 * math.cos(a), 0.82 * math.sin(a), 1.0 + 0.18 * (i % 2)),
               "M_PurpleGlow")
+
+
+def build_physical_bolt():
+    """Player projectile, ~0.16 m. Centred pivot, nose points -Y (Unity +Z)."""
+    limb("Tail", (0, 0.08, 0), (0, 0.05, 0), 0.004, 0.018, "M_AmberGlow", verts=6)
+    limb("Body", (0, 0.05, 0), (0, -0.04, 0), 0.018, 0.022, "M_AmberGlow", verts=6)
+    limb("Tip", (0, -0.04, 0), (0, -0.08, 0), 0.022, 0.0, "M_WeaponGlow", verts=6)
+
+
+def build_digital_shard():
+    """Partner auto-attack projectile, ~0.23 m. Centred pivot, nose points -Y (Unity +Z)."""
+    limb("Front", (0, 0, 0), (0, -0.115, 0), 0.035, 0.0, "M_CyanGlow", verts=4)
+    limb("Back", (0, 0, 0), (0, 0.07, 0), 0.035, 0.0, "M_CyanGlow", verts=4)
+    limb("FragA", (0, 0.095, 0), (0, 0.075, 0), 0.015, 0.0, "M_CyanGlow", verts=4)
+    limb("FragB", (0, 0.095, 0), (0, 0.115, 0), 0.015, 0.0, "M_CyanGlow", verts=4)
 
 
 def build_handgun():
@@ -253,6 +308,8 @@ CHARACTERS = {
     "CHR_EnemyRobot": build_robot,
     "CHR_EnemyDigital": build_digital_enemy,
     "WPN_Handgun": build_handgun,
+    "VFX_PhysicalBolt": build_physical_bolt,
+    "VFX_DigitalShard": build_digital_shard,
 }
 
 
