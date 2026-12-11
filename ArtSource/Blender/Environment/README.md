@@ -1,6 +1,6 @@
 # TheBond modular research facility kit
 
-Original procedural mesh construction in Blender 4.3.2; no external assets, textures, or AI generated geometry. Source: `Facility_Kit.blend`. One FBX per collection in `Assets/Models/Environment/`.
+AI-assisted procedural mesh construction in Blender 4.3.2; no external assets or textures. Source: `Facility_Kit.blend`. One FBX per collection in `Assets/Models/Environment/`.
 
 Metric units, scale 1. X is width/right, Y is depth, Z is height/up in Blender. All mesh transforms are applied (scale 1, rotation 0). Geometry is authored in world coordinates relative to the **local grid pivot (0,0,0)** for each exported collection; object origins are individually at their mesh centers. Place the imported FBX model root at the desired grid position; do not treat a child mesh origin as the kit pivot.
 
@@ -14,3 +14,4 @@ Metric units, scale 1. X is width/right, Y is depth, Z is height/up in Blender. 
 Wall and door use the same 2 m bay and 3 m height. Wall thickness is 0.18 m; additional surface details extend beyond it. Door is a static closed prop with frame and leaf, no animation or collision setup. Floor's slab occupies -0.18 to 0 m so adjacent floor tiles share a flat top. Corner combines two perpendicular 2 m wall bays; overlap at its intersection is intentional. The floor is quiet grey with recessed seams; muted cyan denotes service/status, amber denotes security.
 
 For Unity: FBX uses Blender's `-Z forward, Y up` export mapping and unit scale 1. Use the imported model root as the placement anchor and verify one unit equals one meter. Unity level placement, colliders, door interaction, and material remapping belong to integration. No Unity editor was connected in this checkout, so Unity-generated `.meta` files are pending creation by the integrator before scene references.
+
