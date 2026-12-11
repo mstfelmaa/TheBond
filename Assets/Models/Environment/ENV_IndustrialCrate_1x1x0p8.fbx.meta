@@ -3,7 +3,27 @@ guid: 5d0a4514401b2a94ebb4f13fb2629e29
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Graphite powdercoat
+    second: {fileID: 2100000, guid: 183f196eb1330ac488dcb4b9fa6f6adb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Industrial grey
+    second: {fileID: 2100000, guid: 676fa6f06d5a9dd4fa2ebfe2c7776b37, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Inset dark slate
+    second: {fileID: 2100000, guid: 183f196eb1330ac488dcb4b9fa6f6adb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Safety amber marking
+    second: {fileID: 2100000, guid: 4b2d1fb380427bd49beb59ed20b7f430, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
