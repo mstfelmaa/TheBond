@@ -22,6 +22,8 @@ namespace TheBond.Partner
         [Tooltip("Beam width multiplier at the moment of the hit; shrinks to 0 by the end of beamDuration.")]
         [SerializeField, Min(0f)] float beamStartWidth = 1.6f;
         [SerializeField] Vector3 beamTargetOffset = new Vector3(0f, 0.9f, 0f);
+        [Tooltip("Optional: plays the digital zap when an attack lands.")]
+        [SerializeField] CombatAudio combatAudio;
         [SerializeField] Vector3 beamOriginOffset = new Vector3(0f, 1.2f, 0f);
 
         const DamageDomain AttackDomain = DamageDomain.Digital;
@@ -36,6 +38,7 @@ namespace TheBond.Partner
         void Awake()
         {
             if (follower == null) follower = GetComponent<PartnerFollower>();
+            if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
             if (beam != null) beam.enabled = false;
         }
 
@@ -60,7 +63,10 @@ namespace TheBond.Partner
             _nextAttackTime = Time.time + attackInterval;
             Transform hitTarget = CurrentTarget.transform;
             if (CurrentTarget.TryDamage(damage, AttackDomain))
+            {
                 ShowBeam(hitTarget);
+                if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
+            }
         }
 
         /// <summary>True while the attack beam is visible (for tests and debugging).</summary>

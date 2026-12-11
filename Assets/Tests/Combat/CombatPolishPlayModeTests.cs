@@ -48,7 +48,7 @@ namespace TheBond.Combat.Tests
         static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
         static bool AnyFlashing(GameObject enemy) =>
-            enemy.GetComponentsInChildren<MeshRenderer>().Any(r => r.HasPropertyBlock());
+            enemy.transform.Find("Model").GetComponentsInChildren<MeshRenderer>().Any(r => r.HasPropertyBlock()); // health bar uses its own block
 
         static void FreezePlayerFixture(GameObject player)
         {
