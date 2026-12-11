@@ -1,5 +1,6 @@
 using TheBond.Shared;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TheBond.Managers
 {
@@ -39,7 +40,25 @@ namespace TheBond.Managers
                 GUI.Label(new Rect(16, 16, 260, 28), $"Health: {Mathf.CeilToInt(player.CurrentHealth)} / {Mathf.CeilToInt(player.MaxHealth)}");
             if (!gameOver && !clear) return;
             string message = gameOver ? "Game Over" : "Clear";
-            GUI.Box(new Rect(Screen.width / 2f - 120, Screen.height / 2f - 32, 240, 64), message);
+            var box = new Rect(Screen.width / 2f - 120, Screen.height / 2f - 48, 240, 96);
+            GUI.Box(box, message);
+            if (GUI.Button(new Rect(box.x + 70, box.y + 48, 100, 32), "Restart"))
+                Restart();
+        }
+
+        /// <summary>Reloads the active scene.</summary>
+        public void Restart()
+        {
+            Scene active = SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+            // Scenes outside Build Settings (FirstArena for now) can only be reloaded by path in the editor.
+            if (active.buildIndex < 0)
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(active.path, new LoadSceneParameters(LoadSceneMode.Single));
+                return;
+            }
+#endif
+            SceneManager.LoadScene(active.buildIndex);
         }
     }
 }

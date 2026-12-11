@@ -37,29 +37,65 @@ namespace TheBond.Managers.EditorTools
             ground.transform.localScale = new Vector3(2f, 1f, 2f);
             Object.DestroyImmediate(ground.GetComponent<MeshRenderer>());
             var floorModel = Load("Assets/Models/Environment/ENV_Floor_2x2.fbx");
+            var floorDetailModel = Load("Assets/Models/Environment/ENV_FloorDetail_2x2.fbx");
+            // Detail tiles share ENV_Floor_2x2's pivot and flat Z 0 top; a fixed scatter breaks repetition.
+            var detailTiles = new HashSet<Vector2Int>
+            {
+                new Vector2Int(-6, 4), new Vector2Int(-4, -2), new Vector2Int(-2, -6), new Vector2Int(2, 2),
+                new Vector2Int(4, -6), new Vector2Int(6, 6), new Vector2Int(8, -2), new Vector2Int(0, 8),
+            };
             for (int x = -8; x <= 10; x += 2)
                 for (int z = -8; z <= 10; z += 2)
-                    Place(floorModel, "Floor", new Vector3(x, 0f, z), floor.transform);
+                {
+                    bool detail = detailTiles.Contains(new Vector2Int(x, z));
+                    Place(detail ? floorDetailModel : floorModel, detail ? "Floor Detail" : "Floor", new Vector3(x, 0f, z), floor.transform);
+                }
 
+            // Kit models extend toward Unity -X/-Z from their root, so each edge uses the yaw that keeps
+            // the 0.18 m wall inside the 20 x 20 m footprint with its detail side facing the arena.
             var walls = new GameObject("Perimeter");
             var wallModel = Load("Assets/Models/Environment/ENV_Wall_2x3.fbx");
             var cornerModel = Load("Assets/Models/Environment/ENV_Corner_2x2x3.fbx");
             var doorModel = Load("Assets/Models/Environment/ENV_SecurityDoor_2x3.fbx");
-            for (int x = -8; x <= 10; x += 2)
+            for (int i = -6; i <= 8; i += 2)
             {
-                Place(x == 2 ? doorModel : wallModel, "North Wall", new Vector3(x, 0f, 10f), walls.transform);
-                Place(wallModel, "South Wall", new Vector3(x, 0f, -10f), walls.transform);
+                Place(i == 2 ? doorModel : wallModel, i == 2 ? "North Security Door" : "North Wall", new Vector3(i, 0f, 10f), walls.transform);
+                Place(wallModel, "South Wall", new Vector3(i - 2, 0f, -10f), walls.transform, 180f);
+                Place(wallModel, "West Wall", new Vector3(-10f, 0f, i), walls.transform, -90f);
+                Place(wallModel, "East Wall", new Vector3(10f, 0f, i - 2), walls.transform, 90f);
             }
-            for (int z = -8; z <= 10; z += 2)
-            {
-                Place(wallModel, "West Wall", new Vector3(-10f, 0f, z), walls.transform, 90f);
-                Place(wallModel, "East Wall", new Vector3(10f, 0f, z), walls.transform, 90f);
-            }
-            Place(cornerModel, "Corner", new Vector3(10f, 0f, 10f), walls.transform);
+            Place(cornerModel, "Corner NE", new Vector3(10f, 0f, 10f), walls.transform);
+            Place(cornerModel, "Corner NW", new Vector3(-10f, 0f, 10f), walls.transform, -90f);
+            Place(cornerModel, "Corner SE", new Vector3(10f, 0f, -10f), walls.transform, 90f);
+            Place(cornerModel, "Corner SW", new Vector3(-10f, 0f, -10f), walls.transform, 180f);
             Barrier(walls.transform, "North Collider", new Vector3(0f, 1.5f, 10f), new Vector3(20f, 3f, 0.3f));
             Barrier(walls.transform, "South Collider", new Vector3(0f, 1.5f, -10f), new Vector3(20f, 3f, 0.3f));
             Barrier(walls.transform, "West Collider", new Vector3(-10f, 1.5f, 0f), new Vector3(0.3f, 3f, 20f));
             Barrier(walls.transform, "East Collider", new Vector3(10f, 1.5f, 0f), new Vector3(0.3f, 3f, 20f));
+
+            // Rescue objective and set dressing. Tall props stay on the north/east (camera background)
+            // edges; spawn points, the centre lanes and the west/south foreground stay clear.
+            var dressing = new GameObject("Set Dressing");
+            PlaceProp(Load("Assets/Models/Environment/ENV_ContainmentCapsule.fbx"), "Containment Capsule (Rescue Objective)", new Vector3(2.6f, 0f, 9.05f), dressing.transform);
+            PlaceProp(Load("Assets/Models/Environment/ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(5f, 0f, 9.2f), dressing.transform, 180f);
+            var pillarModel = Load("Assets/Models/Environment/ENV_DataPillar_1x1x3.fbx");
+            PlaceProp(pillarModel, "Data Pillar", new Vector3(-2.6f, 0f, 9.2f), dressing.transform);
+            PlaceProp(pillarModel, "Data Pillar", new Vector3(6.8f, 0f, 9.2f), dressing.transform);
+            var rackModel = Load("Assets/Models/Environment/ENV_ServerRack_1x0p7x2p2.fbx");
+            PlaceProp(rackModel, "Server Rack", new Vector3(-4.2f, 0f, 9.35f), dressing.transform);
+            PlaceProp(rackModel, "Server Rack", new Vector3(-5.3f, 0f, 9.35f), dressing.transform);
+            PlaceProp(rackModel, "Server Rack", new Vector3(9.35f, 0f, 4.2f), dressing.transform, 90f);
+            PlaceProp(rackModel, "Server Rack", new Vector3(9.35f, 0f, -3.2f), dressing.transform, 90f);
+            var crateModel = Load("Assets/Models/Environment/ENV_IndustrialCrate_1x1x0p8.fbx");
+            PlaceProp(crateModel, "Industrial Crate", new Vector3(9.2f, 0f, 7.6f), dressing.transform);
+            PlaceProp(crateModel, "Industrial Crate", new Vector3(9.2f, 0f, -5.6f), dressing.transform, 15f);
+            PlaceProp(crateModel, "Industrial Crate", new Vector3(-8.9f, 0f, -3.4f), dressing.transform, -10f);
+            PlaceProp(crateModel, "Industrial Crate", new Vector3(3.6f, 0f, -9f), dressing.transform);
+            var barricadeModel = Load("Assets/Models/Environment/ENV_Barricade_2x1.fbx");
+            PlaceProp(barricadeModel, "Barricade", new Vector3(-4f, 0f, 2.5f), dressing.transform);
+            PlaceProp(barricadeModel, "Barricade", new Vector3(4.5f, 0f, 3f), dressing.transform);
+            PlaceProp(barricadeModel, "Barricade", new Vector3(3.5f, 0f, -4.5f), dressing.transform, 90f);
+            PlaceProp(barricadeModel, "Barricade", new Vector3(-5.5f, 0f, -5.5f), dressing.transform);
 
             GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", new Vector3(0f, 0f, -2f), null);
             GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", new Vector3(-1.5f, 0f, -3f), null);
@@ -100,7 +136,7 @@ namespace TheBond.Managers.EditorTools
             flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
-            Debug.Log("[ArenaSceneBuilder] Built FirstArena with player, partner, six enemies and environment kit.");
+            Debug.Log("[ArenaSceneBuilder] Built FirstArena with player, partner, six enemies, dressed environment kit and rescue capsule.");
         }
 
         static GameObject Load(string path)
@@ -114,8 +150,27 @@ namespace TheBond.Managers.EditorTools
         {
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = name;
-            instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            // Keep the prefab root's own import rotation (the Blender 4.3 props carry an axis-correction root).
+            instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.rotation);
             if (parent != null) instance.transform.SetParent(parent, true);
+            return instance;
+        }
+
+        static GameObject PlaceProp(GameObject prefab, string name, Vector3 position, Transform parent, float yaw = 0f)
+        {
+            GameObject instance = Place(prefab, name, Vector3.zero, null);
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) throw new System.InvalidOperationException("Prop has no renderers: " + name);
+            Bounds bounds = renderers[0].bounds;
+            foreach (Renderer r in renderers) bounds.Encapsulate(r.bounds);
+            // Bounds are in world space with the root at the origin; convert them to the root's local space.
+            Transform root = instance.transform;
+            Vector3 localSize = root.InverseTransformVector(bounds.size);
+            var collider = instance.AddComponent<BoxCollider>();
+            collider.center = root.InverseTransformPoint(bounds.center);
+            collider.size = new Vector3(Mathf.Abs(localSize.x), Mathf.Abs(localSize.y), Mathf.Abs(localSize.z));
+            instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.rotation);
+            instance.transform.SetParent(parent, true);
             return instance;
         }
 
