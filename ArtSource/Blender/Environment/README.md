@@ -1,6 +1,6 @@
 # TheBond modular research facility kit
 
-> Blender versions: `Facility_Kit.blend` and the crate/rack props were authored in Blender 4.3.2. `ENV_Terminal.blend` and `ENV_ContainmentCapsule.blend` were built in Blender 5.3 and do not open in 4.3; see `PROPS.md`.
+> Blender versions: `Facility_Kit.blend` and the crate/rack props were authored in Blender 4.3.2. `ENV_Terminal.blend`, `ENV_ContainmentCapsule.blend` and the kit 2 props (barricade, data pillar, detail floor) were built in Blender 5.3 and do not open in 4.3; see `PROPS.md`.
 
 AI-assisted procedural mesh construction in Blender 4.3.2; no external assets or textures. Source: `Facility_Kit.blend`. One FBX per collection in `Assets/Models/Environment/`.
 
