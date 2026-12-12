@@ -121,19 +121,19 @@ namespace TheBond.Tests.Core
             yield return null;
             yield return null;
             float baseSpeed = motor.Velocity.magnitude;
-            Assert.AreEqual(6f, baseSpeed, 0.01f);
+            Assert.AreEqual(4.5f, baseSpeed, 0.01f, "director balance pass: base move speed 4.5 m/s");
 
             stats.AddStatus(new StatusEffect("haste", "HASTE", false, Color.cyan, moveSpeed: 1.5f));
             yield return null;
-            Assert.AreEqual(9f, motor.Velocity.magnitude, 0.01f, "Velocity uses MoveSpeedMultiplier");
+            Assert.AreEqual(6.75f, motor.Velocity.magnitude, 0.01f, "Velocity uses MoveSpeedMultiplier");
             Vector3 a = player.transform.position;
             yield return new WaitForSeconds(0.3f);
             Vector3 d = player.transform.position - a; d.y = 0f;
-            Assert.Greater(d.magnitude / 0.3f, 7.5f, "actually moves faster");
+            Assert.Greater(d.magnitude / 0.3f, 5.6f, "actually moves faster");
 
             stats.AddStatus(PlayerStatusPresets.StaticDrift);
             yield return null;
-            Assert.AreEqual(6f * 1.5f * 0.8f, motor.Velocity.magnitude, 0.01f, "statuses stack multiplicatively");
+            Assert.AreEqual(4.5f * 1.5f * 0.8f, motor.Velocity.magnitude, 0.01f, "statuses stack multiplicatively");
             motor.MoveInputOverride = null;
         }
 

@@ -92,6 +92,9 @@ namespace TheBond.Tests.Core
             spawned.Add(go);
             yield return null;
 
+            Assert.AreEqual(2.4f, motor.DashDistance, 1e-4f, "16 m/s x 0.15 s dash");
+            Assert.AreEqual(0.8f, motor.DashCooldown, 1e-4f);
+
             Vector3 start = go.transform.position;
             Assert.IsTrue(motor.TryDash(Vector3.right));
             Assert.IsFalse(motor.TryDash(Vector3.right), "Second dash must be blocked while dashing/cooling down");
