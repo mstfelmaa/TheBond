@@ -81,7 +81,7 @@ namespace TheBond.Combat.Tests
             GameObject node = Spawn(NodePath, Vector3.zero);
             Health nodeHealth = node.GetComponent<Health>();
             Assert.AreEqual(DamageDomain.Physical, nodeHealth.Domain);
-            Assert.AreEqual(20f, nodeHealth.MaxHealth, 0.01f);
+            Assert.AreEqual(15f, nodeHealth.MaxHealth, 0.01f);
             Bounds vis = new Bounds(node.transform.position + Vector3.up * 0.65f, Vector3.zero);
             foreach (var rend in node.transform.Find("Visual").GetComponentsInChildren<Renderer>()) vis.Encapsulate(rend.bounds);
             Assert.AreEqual(1.3f, vis.size.y, 0.05f, "canister mesh ~1.3 m tall");

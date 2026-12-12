@@ -911,7 +911,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: efe8c49b6e64da446823210c1f7cd598, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TheBond.Shared::TheBond.Shared.Health
-  maxHealth: 20
+  maxHealth: 15
   domain: 0
 --- !u!114 &2747959371930319781
 MonoBehaviour:
