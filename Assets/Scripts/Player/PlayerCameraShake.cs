@@ -19,6 +19,13 @@ namespace TheBond.Player
         [Header("Fire")]
         [SerializeField, Min(0f)] private float fireIntensity = 0.04f;
         [SerializeField, Min(0f)] private float fireDuration = 0.05f;
+        [Header("Shotgun")]
+        [SerializeField, Min(0f)] private float shotgunIntensity = 0.17f;
+        [SerializeField, Min(0f)] private float shotgunDuration = 0.12f;
+        [Header("Melee Blade")]
+        [SerializeField, Min(0f)] private float slashIntensity = 0.06f;
+        [SerializeField, Min(0f)] private float slashHitIntensity = 0.11f;
+        [SerializeField, Min(0f)] private float slashDuration = 0.07f;
         [Header("Damage")]
         [SerializeField, Min(0f)] private float damageIntensity = 0.18f;
         [SerializeField, Min(0f)] private float damageDuration = 0.16f;
@@ -67,7 +74,7 @@ namespace TheBond.Player
         private void OnEnable()
         {
             Active = this;
-            if (shooter != null) shooter.Fired += HandleFired;
+            if (shooter != null) { shooter.Fired += HandleFired; shooter.Slashed += HandleSlash; }
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleDamaged;
             if (altFire != null) altFire.Fired += HandleRail;
@@ -77,14 +84,19 @@ namespace TheBond.Player
         private void OnDisable()
         {
             if (Active == this) Active = null;
-            if (shooter != null) shooter.Fired -= HandleFired;
+            if (shooter != null) { shooter.Fired -= HandleFired; shooter.Slashed -= HandleSlash; }
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleDamaged;
             if (altFire != null) altFire.Fired -= HandleRail;
             if (bondSync != null) bondSync.SyncTriggered -= HandleSync;
         }
 
-        private void HandleFired(PlayerProjectile _) => Shake(fireIntensity, fireDuration);
+        private void HandleFired(PlayerProjectile _)
+        {
+            if (shooter != null && shooter.CurrentWeapon == TheBond.Shared.WeaponId.Shotgun) Shake(shotgunIntensity, shotgunDuration);
+            else Shake(fireIntensity, fireDuration);
+        }
+        private void HandleSlash(MeleeSlash s) => Shake(s.TargetsHit > 0 ? slashHitIntensity : slashIntensity, slashDuration);
         private void HandleDash(Vector3 _) => Shake(dashIntensity, dashDuration);
         private void HandleDamaged(float _) => Shake(damageIntensity, damageDuration);
         private void HandleRail(RailShot _) => Shake(railIntensity, railDuration);
