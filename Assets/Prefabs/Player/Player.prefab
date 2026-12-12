@@ -166,6 +166,7 @@ GameObject:
   - component: {fileID: 1026857786882483025}
   - component: {fileID: 4817651960107955320}
   - component: {fileID: 9121223862458306237}
+  - component: {fileID: 9001631670697890849}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -384,6 +385,7 @@ MonoBehaviour:
   pelletCount: 5
   spreadDegrees: 40
   pelletDamage: 10
+  shotgunRange: 8
   shotgunInterval: 0.62
   bladeReach: 2.9
   bladeArcDegrees: 110
@@ -397,6 +399,8 @@ MonoBehaviour:
   slashCoreColor: {r: 4.2, g: 4.4, b: 4.6, a: 1}
   staggerFlareColor: {r: 7, g: 5.6, b: 2.2, a: 1}
   staggerFlareCoreColor: {r: 7.5, g: 7.2, b: 6.4, a: 1}
+  pistolSparkColor: {r: 7.5, g: 5.8, b: 2.6, a: 1}
+  pistolSparkCount: 5
   shotgunSparkColor: {r: 6.5, g: 3.8, b: 1.1, a: 1}
   shotgunSparkCount: 9
   fireAction:
@@ -614,6 +618,8 @@ MonoBehaviour:
   comboClip: {fileID: 0}
   crunchClip: {fileID: 0}
   dryFireClip: {fileID: 0}
+  concussionClip: {fileID: 0}
+  whirlwindClip: {fileID: 0}
   shotVolume: 0.45
   dashVolume: 0.5
   hitVolume: 0.7
@@ -625,6 +631,8 @@ MonoBehaviour:
   comboVolume: 0.75
   crunchVolume: 0.85
   dryFireVolume: 0.5
+  concussionVolume: 0.95
+  whirlwindVolume: 0.75
   dryFireRepeat: 0.16
   pitchJitter: 0.06
 --- !u!114 &5645347150460955687
@@ -658,6 +666,10 @@ MonoBehaviour:
   dashDuration: 0.08
   railIntensity: 0.24
   railDuration: 0.2
+  concussionIntensity: 0.38
+  concussionDuration: 0.3
+  whirlIntensity: 0.16
+  whirlDuration: 0.16
   syncIntensity: 0.14
   syncDuration: 0.25
 --- !u!114 &6154587792517061602
@@ -782,13 +794,34 @@ MonoBehaviour:
   health: {fileID: 6443333103607557257}
   stats: {fileID: 3957859338661685488}
   recoil: {fileID: 6154587792517061602}
+  shooter: {fileID: 0}
+  energy: {fileID: 0}
+  soulLink: {fileID: 0}
   domain: 0
-  damage: 45
   cooldown: 3.2
+  damage: 45
   range: 30
   radius: 0.3
   maxTargets: 6
   minConvergeDistance: 1
+  blastDamage: 40
+  blastReach: 6.5
+  blastConeDegrees: 60
+  knockbackDistance: 3.2
+  knockbackDuration: 0.22
+  staggerImpulseMultiplier: 2
+  staggerReferenceDamage: 70
+  mobileComponentNames:
+  - EnemyPursuer
+  blastColor: {r: 7, g: 3.4, b: 0.9, a: 1}
+  blastCoreColor: {r: 8, g: 6.4, b: 3.6, a: 1}
+  blastWhiteColor: {r: 9, g: 8.6, b: 7.8, a: 1}
+  whirlDamage: 50
+  whirlRadius: 3.4
+  whirlHeight: 1.1
+  whirlCyan: {r: 0.9, g: 5, b: 6.2, a: 1}
+  whirlGold: {r: 6.5, g: 4.6, b: 1.4, a: 1}
+  whirlSpinSpeed: 1080
   recoilKick: 0.16
   beamLife: 0.22
   beamMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
@@ -991,6 +1024,8 @@ MonoBehaviour:
   handgunCost: 2
   shotgunCost: 5
   bladeCost: 0
+  altFireCost: 4
+  bladeAltFireCost: 2
   regenNear: 8
   regenFar: 2
   nearRadius: 4.5
@@ -1062,6 +1097,35 @@ MonoBehaviour:
   fadeSpeed: 6
   drySparkColor: {r: 2.2, g: 3.4, b: 4, a: 1}
   dryRepeat: 0.16
+--- !u!114 &9001631670697890849
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34e4cdf9a039d954d91017d456c7bef2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerAimReticle
+  aim: {fileID: 3196221393241332746}
+  shooter: {fileID: 7236240541892571142}
+  health: {fileID: 6443333103607557257}
+  reticleMaterial: {fileID: 2100000, guid: 1102568e14443e8449c135111ebdd32b, type: 2}
+  handgunColor: {r: 0.9, g: 2.6, b: 3.2, a: 0.9}
+  shotgunColor: {r: 2.6, g: 1.9, b: 0.9, a: 0.75}
+  bladeColor: {r: 0.8, g: 2.8, b: 3.4, a: 0.75}
+  hoverColor: {r: 5.5, g: 1.15, b: 0.35, a: 1}
+  tintSpeed: 22
+  precisionRadius: 0.32
+  lineWidth: 0.045
+  coneStart: 0.9
+  cursorRadius: 0.45
+  rayRadius: 0.2
+  hoverComponentNames:
+  - ExplosiveNode
+  - LootCache
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0
