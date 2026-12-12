@@ -162,6 +162,7 @@ namespace TheBond.Managers
         {
             if (string.IsNullOrEmpty(nextScene)) return;
             if (finalSector) NarrativeRun.ResetRun();
+            Time.timeScale = 1f;
             SceneManager.LoadScene(nextScene);
         }
 
@@ -169,6 +170,7 @@ namespace TheBond.Managers
         public void RetryRun()
         {
             NarrativeRun.BeginRetry();
+            Time.timeScale = 1f;
             SceneManager.LoadScene(firstScene);
         }
 
@@ -179,6 +181,7 @@ namespace TheBond.Managers
         public void Restart()
         {
             if (gameOver && sectorNumber == 1) NarrativeRun.BeginRetry();
+            Time.timeScale = 1f;
             Scene active = SceneManager.GetActiveScene();
 #if UNITY_EDITOR
             // Scenes outside Build Settings (FirstArena for now) can only be reloaded by path in the editor.
