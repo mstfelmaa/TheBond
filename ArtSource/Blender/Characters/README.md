@@ -99,3 +99,75 @@ Metallic is moderate (LightPlate 0.55, ArmorPlate 0.45). Fully metallic armour t
 **Remap:** `CHR_Operative`, `CHR_EnemyRobot` and `WPN_Handgun` `.fbx.meta` list these materials under `externalObjects`. Nothing else in those files changed, and every top-level `guid:` is unchanged. Companion, Digital entity and VFX keep their imported materials, because COMBAT/PLAYER override them on the prefabs. The reference editor script is `UnityTools/ChrMaterialSetup.cs.txt`; it is kept outside `Assets`, so it never compiles.
 
 **UVs:** Operative, Robot and Handgun now have one clean world-space box-projected `UVMap`, applied with `build_characters.py -- <repo> --uv-only <names>`. One UV tile covers 0.5 m on the Operative, 0.6 m on the Robot and 0.25 m on the Handgun. Geometry, object names, mesh names, material slot order, dimensions, pivots and the handgun socket did not change.
+
+## Animated characters (Option A, CC0)
+
+These are rigged, animated third-party models in `Assets/Models/Characters/Animated/`. They are additive: the static `CHR_*` blockouts, their GUIDs and every prefab and scene stay unchanged. `CHR_EnemyDigital.fbx` stays the digital enemy.
+
+### Sources and licence
+
+All four sources are by **Quaternius** ([quaternius.com](https://quaternius.com), [Patreon](https://www.patreon.com/quaternius)). Each is licensed **CC0 1.0 Universal** (public domain, [creativecommons.org/publicdomain/zero/1.0](https://creativecommons.org/publicdomain/zero/1.0/)). I verified the licence on each OpenGameArt page and in the `License.txt` inside each download. No sign-in was needed and Mixamo was not used. Credit is optional under CC0, and we give it here.
+
+| Pack (download, date read) | Exact source file | Used as |
+| --- | --- | --- |
+| Ultimate Animated Character Pack, Nov 2019, [OGA](https://opengameart.org/content/animated-characters-pack) (`ultimate_animated_character_pack_by_quaternius.zip`, 2026-12-12) | `FBX/Soldier_Female.fbx` | `CHR_Anim_Operative.fbx` |
+| (same pack) | `FBX/Suit_Male.fbx` | `CHR_Anim_Partner.fbx` |
+| Sci-Fi Essentials Kit, Standard, [OGA](https://opengameart.org/content/sci-fi-essentials-kit) (`sci-fi_essentials_kit_models.zip` + `_textures.zip`, 2026-12-12) | `FBX (Unity)/Enemy_QuadShell.fbx`; `Textures/T_Enemies_BaseColor.png`, `T_Enemies_Normal.png`, `T_Enemies_Emissive.png` | `CHR_Anim_SecurityRobot.fbx` + `Textures/` |
+| Universal Animation Library, Standard, [OGA](https://opengameart.org/content/universal-animation-library) (`universal_animation_librarystandard.zip`, 2026-12-12) | `Unity/AnimationLibrary_Unity_Standard.fbx` | the same file name, used **unmodified** |
+
+### What was changed
+
+- **Operative and Partner** (Blender 5.3, script kept outside the repo):
+  - Removed the UACP takes. They had no run or death clip, and the shared library below replaces them.
+  - Reset the armature to its rest T-pose.
+  - Moved `Foot.L/R` (IK controls under the root bone) under `LowerLeg.L/R`.
+  - Deleted the unweighted `PoleTarget.*` bones.
+  - Renamed the mesh object `Body` to `<file>_Mesh`, because Unity Humanoid needs unique names and the hip bone is also called `Body`.
+  - Scaled to 1.80 m (Operative) and 1.85 m (Partner), and set the soles to 0.
+  - Applied transforms and exported mesh and armature only, with Forward -Z and Up Y.
+  - Geometry, UVs, weights and the six flat-colour materials of each model are untouched.
+- **Security Robot, textures and Animation Library:** the files are byte-for-byte as downloaded. Only the robot FBX was renamed.
+- **Not imported:** the `ORM` maps (not used by URP Lit), demo scenes, Blend sources, scripts and every other model.
+
+### Unity setup (stored in the `.meta` files)
+
+| Asset | Rig | Scale and pivot | Facing | Materials |
+| --- | --- | --- | --- | --- |
+| `CHR_Anim_Operative.fbx` | Humanoid, own avatar; map: Hips=`Body`, Spine=`Hips`, Chest=`Abdomen`, UpperChest=`Torso`, Neck, Head, Shoulder/UpperArm/LowerArm/`Fist` (hand), UpperLeg/LowerLeg/Foot | 1.800 m, soles at Y = 0, scale 1 | +Z | 6 embedded, URP Lit |
+| `CHR_Anim_Partner.fbx` | same map | 1.850 m, soles at Y = 0 | +Z | 7 embedded, URP Lit (COMBAT applies the cyan hologram) |
+| `CHR_Anim_SecurityRobot.fbx` | Generic, own avatar | 2.01 × 1.37 × 1.97 m quadruped, feet at Y = 0 | +Z (sensor head) | `MI_Enemies` remapped to `Materials/M_Anim_SecurityRobot.mat` (URP Lit: BaseColor, Normal, Emission) |
+| `AnimationLibrary_Unity_Standard.fbx` | Humanoid, Unity automatic mapping | grey mannequin, unused in game | — | `M_Main`, `M_Joints` URP Lit |
+
+Library clips are in place: root rotation, Y and XZ are baked into the pose, rotation is based on body orientation, and Y stays original. The library holds 45 takes; only the 11 below are imported as clips.
+
+### Clip names (exact)
+
+| Character | Clips to use |
+| --- | --- |
+| Operative | `Idle`, `Run`, `Walk`, `Sprint`, `Pistol_Idle`, `Shoot`, `Hit`, `Death` from `AnimationLibrary_Unity_Standard.fbx`, retargeted on the Operative avatar |
+| Partner | `Idle`, `Run`, `Walk`, `Cast_Idle`, `Attack_Cast`, `Attack_Punch`, `Hit` from the same library |
+| Security Robot | in `CHR_Anim_SecurityRobot.fbx`: `Idle`, `Walk`, `Run`, `Attack`, `Hit`, `Death`, `Charge`, `Look` |
+
+| Library clip | UAL take | Loop |
+| --- | --- | --- |
+| Idle | Idle_Loop | yes |
+| Walk | Walk_Loop | yes |
+| Run | Jog_Fwd_Loop | yes |
+| Sprint | Sprint_Loop | yes |
+| Pistol_Idle | Pistol_Idle_Loop | yes |
+| Shoot | Pistol_Shoot | no |
+| Hit | Hit_Chest | no |
+| Death | Death01 | no |
+| Cast_Idle | Spell_Simple_Idle_Loop | yes |
+| Attack_Cast | Spell_Simple_Shoot | no |
+| Attack_Punch | Punch_Jab | no |
+
+The robot's `Death` is the source take `TurnOff`. Its other clips keep their take names.
+
+### Verified in Unity 6000.3.30f1 (batch mode)
+
+- All three characters and the library: 0 compile errors, avatars valid, both humanoid avatars `isHuman`, and every material URP Lit (0 pink).
+- Bind-pose heights: Operative 1.800 m, Partner 1.850 m, Robot 1.367 m. Lowest vertex at Y = 0.000, and left and right arms on -X and +X, so each model faces +Z.
+- I sampled Idle, Run, Walk, Sprint, Pistol_Idle, Shoot, Hit, Attack_Cast and Cast_Idle on both humanoids through an Animator playable graph. Every clip faced +Z with feet near the ground, and I checked them on rendered previews.
+- **Known limit:** at the end of `Death`, the big head of these stylised characters dips about 0.33 m below the floor. The UAL `Roll` clip had the same issue, so it is not imported.
+- No scene, prefab or ProjectSettings file was touched. Wiring Animator Controllers and prefabs is a COMBAT/CORE task.
