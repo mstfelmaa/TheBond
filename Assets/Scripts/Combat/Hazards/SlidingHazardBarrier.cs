@@ -33,6 +33,8 @@ namespace TheBond.Combat.Hazards
         public Vector3 PointB => pointB;
         public float Damage => damage;
         public int Hits { get; private set; }
+        /// <summary>Contacts found by the swept test (includes i-frame dodges).</summary>
+        public int SweptHits { get; private set; }
         public Transform Block => block;
         public Vector3 BlockPosition => block != null ? block.position : transform.position;
         public Vector3 Velocity { get; private set; }
@@ -51,23 +53,30 @@ namespace TheBond.Combat.Hazards
             if (dt <= 0f) return;
             _phase += dt;
             float k = 0.5f - 0.5f * Mathf.Cos(_phase / period * Mathf.PI * 2f); // smooth ease at both ends
+            Vector3 lastGatePosition = block.position;
             block.localPosition = Vector3.Lerp(pointA, pointB, k);
-            Velocity = (block.position - _lastBlockPos) / dt;
+            Velocity = (block.position - lastGatePosition) / dt;
             _lastBlockPos = block.position;
-            Crush();
+            Crush(lastGatePosition);
         }
 
-        void Crush()
+        void Crush(Vector3 lastGatePosition)
         {
             if (Time.time < _nextHit) return;
             Health player = HazardTargets.Player;
             if (player == null) return;
-            Vector3 local = block.InverseTransformPoint(player.transform.position);
             Vector3 scale = block.lossyScale;
-            // Contact test in block space (scale-aware), with the player's radius.
+            // Swept contact test in block space (scale-aware), with the player's radius: the block's travel this
+            // frame (lastGatePosition -> now) is the player moving the opposite way relative to the block, so we
+            // test that segment against the footprint grown by the player's radius (a capsule-vs-box sweep).
+            // A slow frame can never step the gate past the player.
+            Vector3 now = block.InverseTransformPoint(player.transform.position);
+            Vector3 before = now + block.InverseTransformVector(block.position - lastGatePosition);
             float hx = blockHalfSize.x + PlayerRadius / Mathf.Max(0.01f, scale.x);
             float hz = blockHalfSize.y + PlayerRadius / Mathf.Max(0.01f, scale.z);
-            if (Mathf.Abs(local.x - blockCenter.x) > hx || Mathf.Abs(local.z - blockCenter.y) > hz) return;
+            if (!SegmentHitsRect(new Vector2(before.x - blockCenter.x, before.z - blockCenter.y),
+                                 new Vector2(now.x - blockCenter.x, now.z - blockCenter.y), hx, hz)) return;
+            SweptHits++;
 
             _nextHit = Time.time + hitCooldown;
             if (player.TryDamage(damage, DamageDomain.Physical))
@@ -76,6 +85,28 @@ namespace TheBond.Combat.Hazards
                 if (combatAudio != null) combatAudio.Play(CombatSfx.MetalHit);
             }
             Shove(player.transform);
+        }
+
+        /// <summary>Slab test: does the segment a->b touch the axis-aligned rectangle |x| <= hx, |y| <= hy?</summary>
+        static bool SegmentHitsRect(Vector2 a, Vector2 b, float hx, float hy)
+        {
+            float t0 = 0f, t1 = 1f;
+            Vector2 d = b - a;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float p = axis == 0 ? a.x : a.y, v = axis == 0 ? d.x : d.y, h = axis == 0 ? hx : hy;
+                if (Mathf.Abs(v) < 1e-6f)
+                {
+                    if (p < -h || p > h) return false;
+                    continue;
+                }
+                float ta = (-h - p) / v, tb = (h - p) / v;
+                if (ta > tb) { float tmp = ta; ta = tb; tb = tmp; }
+                t0 = Mathf.Max(t0, ta);
+                t1 = Mathf.Min(t1, tb);
+                if (t0 > t1) return false;
+            }
+            return true;
         }
 
         void Shove(Transform player)

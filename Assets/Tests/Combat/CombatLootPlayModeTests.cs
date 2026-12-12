@@ -288,7 +288,7 @@ namespace TheBond.Combat.Tests
             Assert.IsNotNull(model);
             Component motion = model.GetComponent(MotionType);
             Assert.IsNotNull(motion, "Model keeps ProceduralModelMotion");
-            Assert.AreEqual("HoverLean", MotionType.GetField("mode", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(motion).ToString());
+            Assert.AreEqual("MechStomp", MotionType.GetField("mode", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(motion).ToString());
 
             foreach (string other in new[] { "SectorBossEnemy", "PhysicalEnemy" })
             {
