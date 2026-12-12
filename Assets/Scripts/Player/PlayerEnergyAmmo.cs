@@ -5,8 +5,9 @@ using UnityEngine;
 namespace TheBond.Player
 {
     /// <summary>
-    /// Soul Energy ammo: a regenerating pool PlayerShooter spends per attack (Handgun 1, Shotgun 3, Melee Blade 0, so
-    /// the blade always works and the player can never be soft-locked). It refills faster near the Digital Partner
+    /// Soul Energy ammo: a regenerating pool PlayerShooter spends per attack (Handgun 2, Shotgun 5, Melee Blade 0, so
+    /// the blade always works and the player can never be soft-locked) and PlayerAltFire spends per right-click skill
+    /// (4, or 2 for the blade's Whirlwind). It refills faster near the Digital Partner
     /// (PlayerSoulLink distance). Exposes HUD values only; it never fires.
     /// </summary>
     [DisallowMultipleComponent]
@@ -16,9 +17,15 @@ namespace TheBond.Player
         [SerializeField] private Health health;
 
         [SerializeField, Min(1f)] private float maxAmmo = 16f;
-        [SerializeField, Min(0f)] private float handgunCost = 1f;
-        [SerializeField, Min(0f)] private float shotgunCost = 3f;
+        [SerializeField, Min(0f)] private float handgunCost = 2f;
+        [SerializeField, Min(0f)] private float shotgunCost = 5f;
         [SerializeField, Min(0f)] private float bladeCost = 0f;
+
+        [Header("Right-click skills")]
+        [Tooltip("Rail Piercer (Handgun) and Concussion Blast (Shotgun).")]
+        [SerializeField, Min(0f)] private float altFireCost = 4f;
+        [Tooltip("Whirlwind Plasma Slash (Melee Blade): cheaper so melee stays fluid.")]
+        [SerializeField, Min(0f)] private float bladeAltFireCost = 2f;
 
         [Header("Regeneration (per second)")]
         [SerializeField, Min(0f)] private float regenNear = 8f;
@@ -67,14 +74,24 @@ namespace TheBond.Player
         public float CostFor(WeaponId weapon) =>
             weapon == WeaponId.Shotgun ? shotgunCost : weapon == WeaponId.MeleeBlade ? bladeCost : handgunCost;
 
+        /// <summary>Energy the right-click skill of this weapon costs.</summary>
+        public float AltFireCostFor(WeaponId weapon) => weapon == WeaponId.MeleeBlade ? bladeAltFireCost : altFireCost;
+
         /// <summary>True when the pool holds enough for one attack.</summary>
         public bool CanAfford(WeaponId weapon) => CurrentAmmo + 0.0001f >= CostFor(weapon);
 
+        /// <summary>True when the pool holds enough for this weapon's right-click skill.</summary>
+        public bool CanAffordAltFire(WeaponId weapon) => CurrentAmmo + 0.0001f >= AltFireCostFor(weapon);
+
         /// <summary>Spends the cost of one attack. Returns false (and raises DryFired) when there is not enough.</summary>
-        public bool TryConsume(WeaponId weapon)
+        public bool TryConsume(WeaponId weapon) => TrySpend(weapon, CostFor(weapon));
+
+        /// <summary>Spends the cost of this weapon's right-click skill. Returns false (and raises DryFired) when there is not enough.</summary>
+        public bool TryConsumeAltFire(WeaponId weapon) => TrySpend(weapon, AltFireCostFor(weapon));
+
+        private bool TrySpend(WeaponId weapon, float cost)
         {
             EnsureInitialized();
-            float cost = CostFor(weapon);
             if (cost <= 0f) return true;
             if (currentAmmo + 0.0001f < cost)
             {

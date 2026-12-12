@@ -208,7 +208,7 @@ namespace TheBond.Tests.Core
             yield return null;
 
             Assert.IsTrue(shooter.TryAttack());
-            Assert.AreEqual(1000f - 48f * 2.5f, boss.CurrentHealth, 1e-3f);
+            Assert.AreEqual(1000f - 36f * 2.5f, boss.CurrentHealth, 1e-3f);
             Assert.AreEqual(2.5f, last.MaxBonusMultiplier, 1e-5f);
             Assert.IsTrue(last.IsStaggerStrike);
             Assert.AreEqual(1, struck);

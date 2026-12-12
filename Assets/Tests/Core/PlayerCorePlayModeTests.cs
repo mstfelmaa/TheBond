@@ -93,7 +93,7 @@ namespace TheBond.Tests.Core
             yield return null;
 
             Assert.AreEqual(2.4f, motor.DashDistance, 1e-4f, "16 m/s x 0.15 s dash");
-            Assert.AreEqual(0.8f, motor.DashCooldown, 1e-4f);
+            Assert.AreEqual(1.25f, motor.DashCooldown, 1e-4f);
 
             Vector3 start = go.transform.position;
             Assert.IsTrue(motor.TryDash(Vector3.right));

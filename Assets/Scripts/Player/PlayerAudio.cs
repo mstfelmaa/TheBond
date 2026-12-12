@@ -3,7 +3,8 @@ using UnityEngine;
 namespace TheBond.Player
 {
     /// <summary>
-    /// Player one-shot SFX: pistol or shotgun blast on PlayerShooter.Fired, blade slice on PlayerShooter.Slashed, rail boom on PlayerAltFire.Fired, whoosh on
+    /// Player one-shot SFX: pistol or shotgun blast on PlayerShooter.Fired, blade slice on PlayerShooter.Slashed, rail boom on PlayerAltFire.Fired, a deep concussion boom on
+    /// PlayerAltFire.Concussed, a spinning blade whoosh on PlayerAltFire.Whirled, whoosh on
     /// PlayerMotor.DashStarted, surge on PlayerBondSync.SyncTriggered, ricochet ping on PlayerCombatEvents.Ricocheted
     /// and an impact on PlayerHitFlash.Damaged. Assign clips in the Inspector, or leave them empty to use layered
     /// foley-style clips synthesized at startup (deterministic, no external audio assets).
@@ -35,6 +36,8 @@ namespace TheBond.Player
         [SerializeField] private AudioClip comboClip;
         [SerializeField] private AudioClip crunchClip;
         [SerializeField] private AudioClip dryFireClip;
+        [SerializeField] private AudioClip concussionClip;
+        [SerializeField] private AudioClip whirlwindClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -48,6 +51,8 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float comboVolume = 0.75f;
         [SerializeField, Range(0f, 1f)] private float crunchVolume = 0.85f;
         [SerializeField, Range(0f, 1f)] private float dryFireVolume = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float concussionVolume = 0.95f;
+        [SerializeField, Range(0f, 1f)] private float whirlwindVolume = 0.75f;
         [Tooltip("Minimum real seconds between dry-fire clicks while the trigger is held on an empty pool.")]
         [SerializeField, Min(0f)] private float dryFireRepeat = 0.16f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
@@ -69,6 +74,10 @@ namespace TheBond.Player
         /// <summary>Stagger strike impact crunches.</summary>
         public int CrunchPlays { get; private set; }
         public int DryFirePlays { get; private set; }
+        public AudioClip ConcussionClip => concussionClip;
+        public AudioClip WhirlwindClip => whirlwindClip;
+        public int ConcussionPlays { get; private set; }
+        public int WhirlwindPlays { get; private set; }
         private float nextDryFireTime = float.NegativeInfinity;
         public int ShotgunPlays { get; private set; }
         public int SlashPlays { get; private set; }
@@ -108,6 +117,8 @@ namespace TheBond.Player
             if (comboClip == null) comboClip = SynthComboChime();
             if (crunchClip == null) crunchClip = SynthStaggerCrunch();
             if (dryFireClip == null) dryFireClip = SynthDryFire();
+            if (concussionClip == null) concussionClip = SynthConcussion();
+            if (whirlwindClip == null) whirlwindClip = SynthWhirlwind();
         }
 
         private void OnEnable()
@@ -116,7 +127,7 @@ namespace TheBond.Player
             if (energy != null) energy.DryFired += HandleDryFire;
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
-            if (altFire != null) altFire.Fired += HandleRail;
+            if (altFire != null) { altFire.Fired += HandleRail; altFire.Concussed += HandleConcussion; altFire.Whirled += HandleWhirlwind; }
             if (bondSync != null) bondSync.SyncTriggered += HandleSync;
             if (combat != null) combat.Ricocheted += HandleRicochet;
             PlayerCombatEvents.BondComboTriggered += HandleCombo;
@@ -128,7 +139,7 @@ namespace TheBond.Player
             if (energy != null) energy.DryFired -= HandleDryFire;
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
-            if (altFire != null) altFire.Fired -= HandleRail;
+            if (altFire != null) { altFire.Fired -= HandleRail; altFire.Concussed -= HandleConcussion; altFire.Whirled -= HandleWhirlwind; }
             if (bondSync != null) bondSync.SyncTriggered -= HandleSync;
             if (combat != null) combat.Ricocheted -= HandleRicochet;
             PlayerCombatEvents.BondComboTriggered -= HandleCombo;
@@ -149,6 +160,8 @@ namespace TheBond.Player
         private void HandleDash(Vector3 _) { DashPlays++; Play(dashClip, dashVolume, pitchJitter); }
         private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume, pitchJitter); }
         private void HandleRail(RailShot _) { RailPlays++; Play(railClip, railVolume, pitchJitter * 0.4f); }
+        private void HandleConcussion(ConcussionBlast _) { ConcussionPlays++; Play(concussionClip, concussionVolume, pitchJitter * 0.3f); }
+        private void HandleWhirlwind(WhirlwindSlash _) { WhirlwindPlays++; Play(whirlwindClip, whirlwindVolume, pitchJitter); }
         private void HandleSync(BondSyncTier _) { SyncPlays++; Play(syncClip, syncVolume, 0f); }
         private void HandleStagger(MeleeSlash _) { CrunchPlays++; Play(crunchClip, crunchVolume, pitchJitter * 0.5f); }
         private void HandleDryFire(TheBond.Shared.WeaponId _)
@@ -408,6 +421,54 @@ namespace TheBond.Player
             });
             Room(d, 0.3f, 0.55f, 0.3f, 29f, 43f, 57f);
             return Finish("SFX_PlayerSync_Synth", d, 0.9f, 1.05f);
+        }
+
+        /// <summary>
+        /// Concussion Blast: a dull compressed-air thud, a falling sub-bass boom with a long low rumble and a brief
+        /// high air rip, in a big damped room.
+        /// </summary>
+        public static AudioClip SynthConcussion()
+        {
+            float boom = 0f, lp = 0f, lp2 = 0f, hpLp = 0f, rumble = 0f, rumble2 = 0f;
+            float aLp = Lp(900f), aHp = Lp(3000f), aRumble = Lp(90f);
+            float[] d = Render("SFX_PlayerConcussion", 1.25f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                lp += (n - lp) * aLp;
+                lp2 += (lp - lp2) * aLp;
+                float thud = lp2 * Mathf.Exp(-t * 26f) * 5f;
+                hpLp += (n - hpLp) * aHp;
+                float rip = (n - hpLp) * Mathf.Exp(-t * 60f) * 0.5f;
+                boom += Mathf.Lerp(78f, 26f, Mathf.Clamp01(t / 0.5f)) / SampleRate;
+                float sub = (Sin(boom) + Sin(boom * 0.5f) * 0.6f) * Mathf.Exp(-t * 3.6f) * Mathf.Clamp01(t * 400f) * 1.5f;
+                rumble += (n - rumble) * aRumble;
+                rumble2 += (rumble - rumble2) * aRumble;
+                float rum = rumble2 * Mathf.Exp(-t * 2.6f) * 9f;
+                return thud + rip + sub + rum;
+            });
+            Room(d, 0.42f, 0.66f, 0.3f, 41f, 57f, 71f, 89f);
+            return Finish("SFX_PlayerConcussion_Synth", d, 0.98f, 1.5f);
+        }
+
+        /// <summary>
+        /// Whirlwind: band-passed air spun around by a fast tremolo (three quick passes) with a rising plasma hum.
+        /// </summary>
+        public static AudioClip SynthWhirlwind()
+        {
+            float lp = 0f, hp = 0f, hum = 0f;
+            float[] d = Render("SFX_PlayerWhirlwind", 0.55f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                float cutoff = Mathf.Lerp(900f, 3800f, Mathf.Sin(u * Mathf.PI));
+                lp += (n - lp) * Lp(cutoff);
+                hp += (lp - hp) * Lp(350f);
+                float air = (lp - hp) * (0.55f + 0.45f * Mathf.Sin(t * 2f * Mathf.PI * 11f)) * Mathf.Sin(u * Mathf.PI) * 2.2f;
+                hum += Mathf.Lerp(180f, 420f, u) / SampleRate;
+                float plasma = (Sin(hum) + Sin(hum * 2.01f) * 0.4f) * Mathf.Sin(u * Mathf.PI) * 0.25f;
+                return air + plasma;
+            });
+            Room(d, 0.2f, 0.45f, 0.4f, 23f, 37f);
+            return Finish("SFX_PlayerWhirlwind_Synth", d, 0.9f, 1.15f);
         }
 
         /// <summary>

@@ -41,7 +41,7 @@ namespace TheBond.Player
         private void OnEnable()
         {
             if (shooter != null) { shooter.Fired += HandleFired; shooter.Slashed += HandleSlash; }
-            if (altFire != null) altFire.Fired += HandleRail;
+            if (altFire != null) altFire.SkillUsed += HandleSkill;
             if (hitFlash != null) hitFlash.Damaged += HandleDamaged;
             if (health != null) health.Died += HandleDied;
         }
@@ -49,7 +49,7 @@ namespace TheBond.Player
         private void OnDisable()
         {
             if (shooter != null) { shooter.Fired -= HandleFired; shooter.Slashed -= HandleSlash; }
-            if (altFire != null) altFire.Fired -= HandleRail;
+            if (altFire != null) altFire.SkillUsed -= HandleSkill;
             if (hitFlash != null) hitFlash.Damaged -= HandleDamaged;
             if (health != null) health.Died -= HandleDied;
         }
@@ -63,7 +63,7 @@ namespace TheBond.Player
             animator.SetFloat(SpeedId, speed, speedDampTime, Time.deltaTime);
         }
 
-        private void HandleRail(RailShot _) => HandleFired(null);
+        private void HandleSkill(AltSkill _) => HandleFired(null);
         private void HandleSlash(MeleeSlash _) => HandleFired(null);
 
         private void HandleFired(PlayerProjectile _)
