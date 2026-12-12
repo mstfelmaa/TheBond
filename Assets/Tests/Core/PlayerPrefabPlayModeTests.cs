@@ -73,20 +73,36 @@ namespace TheBond.Tests.Core
 
             Transform visual = root.Find("Visual");
             Assert.IsNotNull(visual);
-            Transform operative = visual.Find("CHR_Operative");
-            Assert.IsNotNull(operative, "Visual/CHR_Operative missing");
-            Assert.AreEqual("Assets/Models/Characters/CHR_Operative.fbx", MeshAssetPath(operative));
+            Assert.IsNull(visual.Find("CHR_Operative"), "static operative replaced by the animated one");
+            Transform operative = visual.Find("CHR_Anim_Operative");
+            Assert.IsNotNull(operative, "Visual/CHR_Anim_Operative missing");
+            var skinned = operative.GetComponentInChildren<SkinnedMeshRenderer>();
+            Assert.IsNotNull(skinned);
+            Assert.AreEqual("Assets/Models/Characters/Animated/CHR_Anim_Operative.fbx", AssetDatabase.GetAssetPath(skinned.sharedMesh));
             Assert.AreEqual(Vector3.zero, operative.localPosition);
             Assert.AreEqual(Quaternion.identity, operative.localRotation);
             Assert.AreEqual(Vector3.one, operative.localScale);
+            var animator = operative.GetComponent<Animator>();
+            Assert.IsNotNull(animator);
+            Assert.IsFalse(animator.applyRootMotion, "CharacterController owns movement");
+            Assert.IsTrue(animator.avatar != null && animator.avatar.isHuman);
+            Assert.AreEqual("AC_Operative", animator.runtimeAnimatorController.name);
 
-            // Socket lives under Visual so the gun follows the walk bob; Visual rests at the root origin.
+            // Socket lives under Visual so the gun follows the walk bob; PlayerWeaponMount places it on the
+            // animated right hand at runtime with rotation locked to the body (+Z).
             Transform socket = visual.Find("WeaponSocket_R");
             Assert.IsNotNull(socket);
             Assert.AreEqual(Vector3.zero, visual.localPosition);
             Assert.AreEqual(Quaternion.identity, visual.localRotation);
-            Assert.That(Vector3.Distance(socket.localPosition, new Vector3(0.19f, 1.27f, 0.45f)), Is.LessThan(0.001f));
             Assert.AreEqual(Quaternion.identity, socket.localRotation);
+            var mount = prefab.GetComponent<PlayerWeaponMount>();
+            Assert.IsNotNull(mount);
+            Assert.AreSame(socket, new SerializedObject(mount).FindProperty("weaponSocket").objectReferenceValue);
+
+            var flashList = new SerializedObject(prefab.GetComponent<PlayerHitFlash>()).FindProperty("renderers");
+            bool flashesSkinned = false;
+            for (int i = 0; i < flashList.arraySize; i++) flashesSkinned |= flashList.GetArrayElementAtIndex(i).objectReferenceValue == skinned;
+            Assert.IsTrue(flashesSkinned, "PlayerHitFlash tints the animated operative's SkinnedMeshRenderer");
             Transform gun = null;
             foreach (Transform c in socket) if (MeshAssetPath(c) == "Assets/Models/Characters/WPN_Handgun.fbx") gun = c;
             Assert.IsNotNull(gun, "handgun not mounted in socket");
@@ -112,7 +128,8 @@ namespace TheBond.Tests.Core
             Assert.IsNotNull(shot);
             Vector3 toAim = aimPoint - shot.transform.position; toAim.y = 0f;
             Assert.Less(Vector3.Angle(shot.transform.forward, toAim), 0.5f, "shot must head from the off-centre muzzle to the aim point");
-            Assert.Greater(Vector3.Angle(shot.transform.forward, Vector3.forward), 0.5f, "shot must not fly parallel to the body aim line");
+            // the animated right-hand muzzle sits ~8 cm off the body centre line, so converging is a small but real angle
+            Assert.Greater(Vector3.Angle(shot.transform.forward, Vector3.forward), 0.25f, "shot must not fly parallel to the body aim line");
             yield return new WaitForSeconds(0.6f);
             Assert.AreEqual(75f, target.CurrentHealth, 0.001f);
         }

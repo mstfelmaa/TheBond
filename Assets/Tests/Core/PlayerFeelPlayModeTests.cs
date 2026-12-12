@@ -152,25 +152,29 @@ namespace TheBond.Tests.Core
             spawned.Add(player);
             Transform socket = player.transform.Find("Visual/WeaponSocket_R");
             var recoil = player.GetComponent<PlayerGunRecoil>();
-            var rest = new Vector3(0.19f, 1.27f, 0.45f);
             yield return null;
-            Assert.That(Vector3.Distance(socket.localPosition, rest), Is.LessThan(1e-4f));
-            Assert.That(Vector3.Distance(recoil.RestLocalPosition, rest), Is.LessThan(1e-4f));
+            yield return new WaitForEndOfFrame();
+            // The socket rests wherever PlayerWeaponMount put it on the animated hand this frame.
+            Vector3 rest = recoil.RestLocalPosition;
+            Assert.That(Vector3.Distance(socket.localPosition, rest), Is.LessThan(1e-4f), "socket at the mount position before firing");
 
             player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(540f, 1f, 10f));
             Assert.IsNotNull(player.GetComponent<PlayerShooter>().TryFire());
-            Assert.AreEqual(rest.z - 0.06f, socket.localPosition.z, 1e-4f, "kicks back 0.06 m along -Z");
-            Assert.AreEqual(rest.x, socket.localPosition.x, 1e-4f);
-            Assert.AreEqual(rest.y, socket.localPosition.y, 1e-4f);
+            Vector3 kicked = socket.localPosition - recoil.RestLocalPosition;
+            Assert.AreEqual(-0.06f, kicked.z, 1e-4f, "kicks back 0.06 m along -Z");
+            Assert.AreEqual(0f, kicked.x, 1e-4f);
+            Assert.AreEqual(0f, kicked.y, 1e-4f);
 
             yield return null;
             yield return null;
-            Assert.Greater(socket.localPosition.z, rest.z - 0.06f, "springs back");
-            Assert.Less(socket.localPosition.z, rest.z, "smoothly, not instantly");
+            yield return new WaitForEndOfFrame();
+            Assert.That(recoil.CurrentKick, Is.GreaterThan(0f).And.LessThan(0.06f), "springs back smoothly, not instantly");
+            Assert.AreEqual(-recoil.CurrentKick, (socket.localPosition - recoil.RestLocalPosition).z, 1e-4f, "kick is applied on top of the mount");
 
             yield return new WaitForSeconds(0.5f);
+            yield return new WaitForEndOfFrame();
             Assert.AreEqual(0f, recoil.CurrentKick);
-            Assert.That(Vector3.Distance(socket.localPosition, rest), Is.LessThan(1e-4f), "back at rest");
+            Assert.That(Vector3.Distance(socket.localPosition, recoil.RestLocalPosition), Is.LessThan(1e-4f), "back at rest on the hand");
         }
     }
 }
