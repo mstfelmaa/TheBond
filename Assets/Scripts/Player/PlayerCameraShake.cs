@@ -34,6 +34,27 @@ namespace TheBond.Player
 
         public TopDownCameraRig Rig { get => ResolveRig(); set => rig = value; }
 
+        /// <summary>The most recently enabled PlayerCameraShake, or null.</summary>
+        public static PlayerCameraShake Active { get; private set; }
+
+        /// <summary>
+        /// Shakes the camera from anywhere (e.g. Integration's ExplosiveNode blasts, HackZone events). Forwards to the
+        /// active PlayerCameraShake's rig; with no player, falls back to a TopDownCameraRig on Camera.main.
+        /// Returns false when there is no rig to shake. Non-positive values do nothing.
+        /// </summary>
+        public static bool TriggerGlobalShake(float amplitude, float duration)
+        {
+            if (!(amplitude > 0f) || !(duration > 0f)) return false;
+            TopDownCameraRig r = Active != null ? Active.ResolveRig() : null;
+            if (r == null && Camera.main != null) r = Camera.main.GetComponent<TopDownCameraRig>();
+            if (r == null) return false;
+            r.AddShake(amplitude, duration);
+            return true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Active = null;
+
         private void Awake()
         {
             if (shooter == null) shooter = GetComponentInParent<PlayerShooter>();
@@ -45,6 +66,7 @@ namespace TheBond.Player
 
         private void OnEnable()
         {
+            Active = this;
             if (shooter != null) shooter.Fired += HandleFired;
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleDamaged;
@@ -54,6 +76,7 @@ namespace TheBond.Player
 
         private void OnDisable()
         {
+            if (Active == this) Active = null;
             if (shooter != null) shooter.Fired -= HandleFired;
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleDamaged;

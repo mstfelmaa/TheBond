@@ -168,7 +168,8 @@ namespace TheBond.Tests.Core
 
             Vector3 local = player.transform.InverseTransformPoint(socket.position);
             Assert.That(Vector3.Distance(socket.position, hand.position), Is.LessThan(0.12f), "gun sits in the right hand");
-            Assert.That(local.y, Is.InRange(0.8f, 1.3f), "gun at hand height in the pistol pose");
+            // PR #40's 1.87 m Corpo Operative holds the pistol at chest height (measured ~1.51 m).
+            Assert.That(local.y, Is.InRange(1.3f, 1.7f), "gun at hand height in the pistol pose");
             Assert.Greater(local.z, 0.25f, "gun held in front of the body");
             Assert.That(Vector3.Angle(socket.forward, player.transform.forward), Is.LessThan(0.5f), "socket faces +Z");
             Assert.That(Vector3.Angle(muzzle.forward, player.transform.forward), Is.LessThan(0.5f), "muzzle faces +Z");

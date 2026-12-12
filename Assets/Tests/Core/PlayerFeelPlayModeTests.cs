@@ -114,6 +114,37 @@ namespace TheBond.Tests.Core
         }
 
         [UnityTest]
+        public IEnumerator TriggerGlobalShake_ForwardsToActivePlayerRig_OrMainCamera()
+        {
+            // No player and no rig: nothing to shake.
+            Assert.IsNull(PlayerCameraShake.Active);
+            Assert.IsFalse(PlayerCameraShake.TriggerGlobalShake(0.2f, 0.1f));
+
+            var player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), new Vector3(580f, 0f, 0f), Quaternion.identity);
+            spawned.Add(player);
+            var rig = MakeRig(player.transform, true);
+            yield return null;
+            Assert.AreSame(player.GetComponent<PlayerCameraShake>(), PlayerCameraShake.Active);
+
+            Assert.IsFalse(PlayerCameraShake.TriggerGlobalShake(0f, 0.1f), "zero amplitude ignored");
+            Assert.IsFalse(PlayerCameraShake.TriggerGlobalShake(0.2f, -1f), "negative duration ignored");
+            Assert.IsFalse(rig.IsShaking);
+
+            Assert.IsTrue(PlayerCameraShake.TriggerGlobalShake(0.3f, 0.12f));
+            Assert.IsTrue(rig.IsShaking);
+            Assert.AreEqual(0.3f, rig.ShakeIntensity, 1e-4f, "blast shake forwarded to the player's rig");
+            yield return new WaitForSeconds(0.25f);
+            Assert.IsFalse(rig.IsShaking, "shake lasts the given duration");
+
+            // Player gone: falls back to the TopDownCameraRig on Camera.main.
+            Object.Destroy(player);
+            yield return null;
+            Assert.IsNull(PlayerCameraShake.Active);
+            Assert.IsTrue(PlayerCameraShake.TriggerGlobalShake(0.15f, 0.1f));
+            Assert.AreEqual(0.15f, rig.ShakeIntensity, 1e-4f);
+        }
+
+        [UnityTest]
         public IEnumerator PlayerEvents_DriveCameraShake()
         {
             var player = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath), new Vector3(500f, 0f, 0f), Quaternion.identity);
