@@ -93,11 +93,11 @@ namespace TheBond.Managers.EditorTools
         {
             // Golden-amber dust haze, deep brown-slate shadows (#1E0F06), warm low sun through the window bays.
             ProfilePath = GameSceneFolder + "FirstArenaVolumeProfile.asset",
-            Ambient = new Color(0.3f, 0.19f, 0.11f), Exposure = 0.5f, Lift = 0.03f, BarFill = 7f,
+            Ambient = new Color(0.3f, 0.19f, 0.11f), Exposure = 0.6f, Lift = 0.03f, BarFill = 7f,
             KeyColor = new Color(1f, 0.66f, 0.3f), KeyIntensity = 1.9f, KeyRotation = Quaternion.Euler(30f, 205f, 0f),
             FillColor = new Color(0.35f, 0.62f, 0.75f), FillIntensity = 0.4f,
             Fog = new Color(0.47f, 0.27f, 0.08f), FogStart = 40f, FogEnd = 230f,
-            ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 16f,
+            ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 14f,
             Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
 
@@ -109,7 +109,7 @@ namespace TheBond.Managers.EditorTools
             KeyColor = new Color(0.6f, 0.48f, 1f), KeyIntensity = 0.85f, KeyRotation = Quaternion.Euler(55f, 215f, 0f),
             FillColor = new Color(0.2f, 0.75f, 1f), FillIntensity = 0.45f,
             Fog = new Color(0.075f, 0.035f, 0.15f), FogStart = 55f, FogEnd = 300f,
-            ColorFilter = new Color(0.95f, 0.9f, 1f), BloomTint = new Color(1f, 0.55f, 0.85f), Saturation = 18f,
+            ColorFilter = new Color(0.95f, 0.9f, 1f), BloomTint = new Color(1f, 0.55f, 0.85f), Saturation = 15f,
             Shadow = new Color(0.03f, 0.015f, 0.07f),
         };
 
@@ -129,7 +129,7 @@ namespace TheBond.Managers.EditorTools
         {
             // Red-amber industrial alarm deck: hot sodium key, oxblood shadows, ember bloom.
             ProfilePath = GameSceneFolder + "ThirdArenaVolumeProfile.asset",
-            Ambient = new Color(0.26f, 0.12f, 0.08f), Exposure = 0.5f, Lift = 0.03f, BarFill = 8f,
+            Ambient = new Color(0.26f, 0.12f, 0.08f), Exposure = 0.6f, Lift = 0.03f, BarFill = 8f,
             KeyColor = new Color(1f, 0.5f, 0.28f), KeyIntensity = 1.5f, KeyRotation = Quaternion.Euler(40f, 210f, 0f),
             FillColor = new Color(1f, 0.62f, 0.3f), FillIntensity = 0.4f,
             Fog = new Color(0.2f, 0.06f, 0.035f), FogStart = 50f, FogEnd = 260f,
@@ -145,14 +145,14 @@ namespace TheBond.Managers.EditorTools
             KeyColor = new Color(0.78f, 0.8f, 1f), KeyIntensity = 0.95f, KeyRotation = Quaternion.Euler(52f, 215f, 0f),
             FillColor = new Color(0.45f, 0.35f, 1f), FillIntensity = 0.45f,
             Fog = new Color(0.045f, 0.045f, 0.11f), FogStart = 55f, FogEnd = 300f,
-            ColorFilter = new Color(0.92f, 0.94f, 1f), BloomTint = new Color(0.7f, 0.75f, 1f), Saturation = 6f,
+            ColorFilter = new Color(0.92f, 0.94f, 1f), BloomTint = new Color(0.7f, 0.75f, 1f), Saturation = 10f,
             Shadow = new Color(0.03f, 0.03f, 0.08f),
         };
 
         static readonly SectorLook MenuLook = new SectorLook
         {
             ProfilePath = GameSceneFolder + "MainMenuVolumeProfile.asset",
-            Ambient = new Color(0.32f, 0.2f, 0.11f), Exposure = 0.45f, Lift = 0.03f, BarFill = 6f,
+            Ambient = new Color(0.32f, 0.2f, 0.11f), Exposure = 0.55f, Lift = 0.03f, BarFill = 6f,
             KeyColor = new Color(1f, 0.64f, 0.28f), KeyIntensity = 1.8f, KeyRotation = Quaternion.Euler(14f, 195f, 0f),
             FillColor = new Color(0.3f, 0.55f, 0.7f), FillIntensity = 0.2f,
             Fog = new Color(0.55f, 0.32f, 0.1f), FogStart = 30f, FogEnd = 420f,
@@ -518,7 +518,7 @@ namespace TheBond.Managers.EditorTools
             }
             Overpass(b, 30f, WindowBandY(30f, 4.8f), -8f, 190f, 3.5f);
 
-            arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.38f));
+            arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.2f));
             arena.AddExplosives((11f, -4.6f), (12f, -4.2f), (28f, 4.5f), (36f, -4.6f), (50f, 4.6f), (63f, -4.6f), (74f, -4.5f), (79f, 4.6f));
             arena.AddHackZone();
             arena.AddMemory(25f, -4.4f);
@@ -581,7 +581,7 @@ namespace TheBond.Managers.EditorTools
             camera.fieldOfView = 46f;
             camera.farClipPlane = 600f;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = MenuLook.Fog;
+            camera.backgroundColor = Color.Lerp(MenuLook.Fog, MenuLook.Shadow, 0.5f);
             cameraObject.transform.SetPositionAndRotation(new Vector3(4f, 1.7f, -4.5f), Quaternion.LookRotation(new Vector3(0f, 3.4f, 34f)));
             cameraObject.AddComponent<AudioListener>();
             ConfigureCameraData(camera);
@@ -608,18 +608,24 @@ namespace TheBond.Managers.EditorTools
             public Quaternion KeyRotation;
         }
 
+        /// <summary>Clarity pass 2 scalars: flat ambient, fill light, local point accents and emissive signage.</summary>
+        const float AmbientScale = 0.4f, FillScale = 0.6f, AccentIntensityScale = 0.7f, AccentRangeScale = 0.7f, SignEmission = 1.6f;
+
         static void ApplyLighting(SectorLook look)
         {
+            // Clarity pass 2: no global veil. Fog is off (the corridor is only ~30 m deep on screen), and the flat
+            // ambient is cut so shadows stay dark and the key / fill / local accents carry the image.
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = look.Ambient;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.ambientLight = look.Ambient * AmbientScale;
+            RenderSettings.ambientIntensity = 1f;
+            RenderSettings.fog = false;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = look.Fog;
+            RenderSettings.fogDensity = 0.001f;
             RenderSettings.fogStartDistance = look.FogStart;
             RenderSettings.fogEndDistance = look.FogEnd;
-            RenderSettings.fogDensity = 0.004f;   // 60% below Unity's 0.01 default (used if the mode is switched to exponential)
             Directional("Key Light", look.KeyColor, look.KeyIntensity, look.KeyRotation, true);
-            Directional("Fill Light", look.FillColor, look.FillIntensity, Quaternion.Euler(35f, look.KeyRotation.eulerAngles.y + 180f, 0f), false);
+            Directional("Fill Light", look.FillColor, look.FillIntensity * FillScale, Quaternion.Euler(35f, look.KeyRotation.eulerAngles.y + 180f, 0f), false);
         }
 
         static void ConfigureCameraData(Camera camera)
@@ -915,7 +921,7 @@ namespace TheBond.Managers.EditorTools
                 camera.orthographic = true;
                 camera.farClipPlane = 400f;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = look.Fog;
+                camera.backgroundColor = look.Shadow;
                 cameraObject.AddComponent<AudioListener>();
                 ConfigureCameraData(camera);
                 AddVolume(look);
@@ -1157,7 +1163,7 @@ namespace TheBond.Managers.EditorTools
             else material.CopyPropertiesFromMaterial(source);
             material.SetColor("_BaseColor", tint);
             material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", tint * 3f);
+            material.SetColor("_EmissionColor", tint * SignEmission);
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -1181,7 +1187,7 @@ namespace TheBond.Managers.EditorTools
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.scalingMode = ParticleSystemScalingMode.Shape;
             ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 2200f;
+            emission.rateOverTime = 1400f;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
             shape.scale = new Vector3(34f, 0.5f, 34f);
@@ -1289,41 +1295,47 @@ namespace TheBond.Managers.EditorTools
             }
 
             var bloom = Override<Bloom>(profile);
-            // Tight bloom: only real emitters glow, so light never washes over characters or floors.
-            bloom.threshold.Override(1.05f);
-            bloom.intensity.Override(0.38f);
-            bloom.scatter.Override(0.5f);
+            // Tight, clamped bloom: only real emitters glow, so light never bleeds over characters or floors.
+            bloom.threshold.Override(1.1f);
+            bloom.intensity.Override(0.3f);
+            bloom.scatter.Override(0.45f);
+            bloom.clamp.Override(8f);
+            bloom.highQualityFiltering.Override(true);
             bloom.tint.Override(look.BloomTint);
 
             Override<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
 
             var vignette = Override<Vignette>(profile);
-            vignette.intensity.Override(0.24f);
+            vignette.intensity.Override(0.2f);
             vignette.smoothness.Override(0.45f);
             vignette.color.Override(look.Shadow);
 
-            Override<ChromaticAberration>(profile).intensity.Override(0.06f);
+            // Removed: chromatic aberration softens edges.
+            Disable<ChromaticAberration>(profile);
 
             var color = Override<ColorAdjustments>(profile);
-            color.contrast.Override(26f);
+            color.contrast.Override(24f);
             color.saturation.Override(look.Saturation);
             color.postExposure.Override(look.Exposure);
             color.colorFilter.Override(look.ColorFilter);
 
-            // Shadows pushed toward the sector's shadow hue, highlights toward its bloom tint.
-            var split = Override<SplitToning>(profile);
-            split.shadows.Override(Color.Lerp(Color.grey, look.Shadow * 4f, 0.6f));
-            split.highlights.Override(Color.Lerp(Color.grey, look.BloomTint, 0.35f));
-            split.balance.Override(-15f);
-
-            // Lift the shadows so cover, enemies and the Operative read in the darker corners.
-            var lgg = Override<LiftGammaGain>(profile);
-            lgg.lift.Override(new Vector4(1f, 1f, 1f, look.Lift));
-            lgg.gamma.Override(new Vector4(1f, 1f, 1f, look.Lift * 0.5f));
+            // Removed: SplitToning and LiftGammaGain lifted the blacks into a global veil. Grain, depth of field and
+            // motion blur are pinned off so nothing from the project's default volume can soften the image.
+            Disable<SplitToning>(profile);
+            Disable<LiftGammaGain>(profile);
+            Disable<ShadowsMidtonesHighlights>(profile);
+            Override<FilmGrain>(profile).intensity.Override(0f);
+            Override<DepthOfField>(profile).mode.Override(DepthOfFieldMode.Off);
+            Override<MotionBlur>(profile).intensity.Override(0f);
 
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
             return profile;
+        }
+
+        static void Disable<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (profile.TryGet(out T component)) component.active = false;
         }
 
         static T Override<T>(VolumeProfile profile) where T : VolumeComponent
@@ -1361,8 +1373,9 @@ namespace TheBond.Managers.EditorTools
             Light l = go.AddComponent<Light>();
             l.type = LightType.Point;
             l.color = color;
-            l.intensity = intensity;
-            l.range = range;
+            // Local colour accents stay tight so overlapping pools don't flatten the floor.
+            l.intensity = intensity * AccentIntensityScale;
+            l.range = range * AccentRangeScale;
             l.shadows = LightShadows.None;
         }
 

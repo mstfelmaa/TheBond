@@ -31,9 +31,9 @@ namespace TheBond.Managers
         }
 
         static readonly Color Ivory = new Color(0.93f, 0.91f, 0.86f);
-        static readonly Color IvoryDim = new Color(0.93f, 0.91f, 0.86f, 0.62f);
-        static readonly Color Hairline = new Color(0.93f, 0.91f, 0.86f, 0.75f);
-        static readonly Color Obsidian = new Color(0.025f, 0.03f, 0.038f, 0.88f);
+        static readonly Color IvoryDim = new Color(0.93f, 0.91f, 0.86f, 0.85f);
+        static readonly Color Hairline = new Color(0.95f, 0.93f, 0.88f, 1f);   // pearl-ivory 2 px border
+        static readonly Color Obsidian = new Color(0.016f, 0.018f, 0.024f, 0.91f);   // 91% opaque near-black
         static readonly Color ObsidianSolid = new Color(0.025f, 0.03f, 0.038f, 0.96f);
         static readonly Color Cyan = new Color(0.35f, 0.93f, 1f);
         static readonly Color Amber = new Color(1f, 0.66f, 0.25f);
@@ -44,8 +44,13 @@ namespace TheBond.Managers
         static readonly Color ButtonIdle = new Color(0.93f, 0.91f, 0.86f, 0.08f);
         static readonly Color ButtonReady = new Color(0.35f, 0.93f, 1f, 0.35f);
         static readonly Color DebuffRed = new Color(1f, 0.25f, 0.42f);
+        static readonly Color MemoryText = new Color(1f, 0.86f, 0.62f);
+        /// <summary>Panel border thickness (px at 1080p), ability slot size and the badge row width.</summary>
+        const float Border = 2f, SlotWidth = 300f, SlotHeight = 90f, SlotGap = 16f, BadgeRowWidth = 640f;
+        /// <summary>Smallest font any HUD label uses at the 1920x1080 reference (secondary labels).</summary>
+        public const int MinFontSize = 22;
         const float CardWidth = 940f, CardHeight = 560f;
-        const float PickWidth = 320f, PickHeight = 480f, PickBand = 0.3f;
+        const float PickWidth = 340f, PickHeight = 500f, PickBand = 0.3f;
         /// <summary>Seconds each radio comms line stays on the banner.</summary>
         public const float CommsSeconds = 4f;
 
@@ -90,7 +95,8 @@ namespace TheBond.Managers
         Text[] pickTitles, pickEffects, pickCategories;
         BuffTerminal openTerminal;
         // Sync Breach meter and comms banner
-        GameObject breachGroup, commsGroup;
+        GameObject breachGroup, commsGroup, memoryPrompt;
+        Text memoryPromptText;
         Text breachText, commsText, commsChannel;
         RectTransform breachFill;
         HackZone[] hackZones = Array.Empty<HackZone>();
@@ -137,6 +143,7 @@ namespace TheBond.Managers
         public string SyncStateText => syncState != null ? syncState.text : null;
         public bool TerminalPickerVisible => picker != null && picker.activeSelf;
         public BuffTerminal OpenTerminal => TerminalPickerVisible ? openTerminal : null;
+        public bool MemoryPromptVisible => memoryPrompt != null && memoryPrompt.activeSelf;
         public bool BreachVisible => breachGroup != null && breachGroup.activeSelf;
         public string BreachLabel => breachText != null ? breachText.text : null;
         public bool CommsVisible => commsGroup != null && commsGroup.activeSelf;
@@ -271,7 +278,7 @@ namespace TheBond.Managers
             void Add(string text, Color accent, bool debuff)
             {
                 float width = MeasureBadge(text);
-                if (x > 0f && x + width > 560f) { x = 0f; y -= 34f; }
+                if (x > 0f && x + width > BadgeRowWidth) { x = 0f; y -= 40f; }
                 Badge(text, accent, debuff, x, y, width);
                 x += width + 6f;
             }
@@ -294,7 +301,7 @@ namespace TheBond.Managers
         {
             var settings = new TextGenerationSettings
             {
-                font = font, fontSize = 15, fontStyle = FontStyle.Bold, scaleFactor = 1f, richText = false,
+                font = font, fontSize = MinFontSize, fontStyle = FontStyle.Bold, scaleFactor = 1f, richText = false,
                 horizontalOverflow = HorizontalWrapMode.Overflow, verticalOverflow = VerticalWrapMode.Overflow,
                 generateOutOfBounds = true, pivot = Vector2.zero, color = Color.white,
             };
@@ -304,9 +311,9 @@ namespace TheBond.Managers
         void Badge(string text, Color accent, bool debuff, float x, float y, float width)
         {
             accent.a = 1f;
-            RectTransform badge = Box("Badge", badgeRow, new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, 28f));
-            Frame(badge, debuff ? new Color(0.2f, 0.03f, 0.07f, 0.92f) : Obsidian, new Color(accent.r, accent.g, accent.b, 0.95f), 1.5f);
-            Text label = Crisp(Label("Label", badge, text, 15, Color.Lerp(accent, Color.white, 0.45f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
+            RectTransform badge = Box("Badge", badgeRow, new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, 34f));
+            Frame(badge, debuff ? new Color(0.2f, 0.03f, 0.07f, 0.92f) : Obsidian, new Color(accent.r, accent.g, accent.b, 1f), Border);
+            Text label = Crisp(Label("Label", badge, text, MinFontSize, Color.Lerp(accent, Color.white, 0.45f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
             Stretch(label.rectTransform, badge);
             badgeLabels.Add(text);
         }
@@ -355,6 +362,14 @@ namespace TheBond.Managers
         void OnBreachStarted(HackZone _) => ShowComms("PARTNER  //  SYNC BREACH", CampaignScript.GetComms(CampaignScript.CommsCue.BreachStarted));
         void OnBreachCompleted(HackZone _) => ShowComms("PARTNER  //  SYNC BREACH", CampaignScript.GetComms(CampaignScript.CommsCue.BreachComplete));
         void OnMemoryRead(MemoryNode memory) => ShowComms("MEMORY FRAGMENT", memory.Line);
+
+        void UpdateMemoryPrompt()
+        {
+            bool show = false;
+            foreach (MemoryNode memory in memoryNodes)
+                if (memory != null && !memory.IsRead && memory.PlayerInRange) { show = true; break; }
+            if (memoryPrompt.activeSelf != show) memoryPrompt.SetActive(show);
+        }
 
         void UpdateBreach()
         {
@@ -448,6 +463,7 @@ namespace TheBond.Managers
             digitalText.text = $"DIGITAL  {flow.RemainingEnemies(DamageDomain.Digital)}";
             UpdateBoss();
             UpdateBreach();
+            UpdateMemoryPrompt();
             UpdateAbilities();
             if (commsGroup.activeSelf && Time.unscaledTime >= commsEnds) NextComms();
 
@@ -648,74 +664,75 @@ namespace TheBond.Managers
             canvasObject.AddComponent<GraphicRaycaster>();
             var root = (RectTransform)canvasObject.transform;
 
-            // Top-left: operative status (opaque obsidian, ivory hairlines, large bold outlined type).
-            RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(520f, 176f));
-            Frame(status, Obsidian, Hairline, 1.5f);
+            // Top-left: operative status (91% obsidian, 2 px pearl-ivory border, 22-32 px bold outlined type).
+            RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(560f, 222f));
+            Frame(status, Obsidian, Hairline, Border);
             Corner(status, Cyan);
-            zoneText = Crisp(Label("Zone", status, "", 19, Ivory, TextAnchor.MiddleLeft, new Vector2(20f, -10f), new Vector2(420f, 26f)));
-            Crisp(Label("HP Title", status, "OPERATIVE", 16, IvoryDim, TextAnchor.MiddleLeft, new Vector2(20f, -44f), new Vector2(200f, 22f)));
-            healthText = Crisp(Label("HP Value", status, "", 26, Ivory, TextAnchor.MiddleRight, new Vector2(-20f, -40f), new Vector2(220f, 30f), right: true));
-            healthFill = Bar(status, "HP Bar", new Vector2(20f, -76f), 480f, 11f, Ivory, out healthFillImage);
-            Crisp(Label("Bond Title", status, "BOND", 16, IvoryDim, TextAnchor.MiddleLeft, new Vector2(20f, -98f), new Vector2(120f, 22f)));
-            tierText = Crisp(Label("Bond Tier", status, "BALANCED", 16, Ivory, TextAnchor.MiddleLeft, new Vector2(92f, -98f), new Vector2(260f, 22f)));
-            bondText = Crisp(Label("Bond Value", status, NarrativeRun.Bond.Value.ToString(), 26, Cyan, TextAnchor.MiddleRight, new Vector2(-20f, -94f), new Vector2(120f, 30f), right: true));
-            bondFill = Bar(status, "Bond Bar", new Vector2(20f, -132f), 480f, 9f, Cyan, out bondFillImage);
+            zoneText = Crisp(Label("Zone", status, "", 28, Color.white, TextAnchor.MiddleLeft, new Vector2(20f, -10f), new Vector2(520f, 36f)));
+            Crisp(Label("HP Title", status, "OPERATIVE", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(20f, -54f), new Vector2(220f, 28f)));
+            healthText = Crisp(Label("HP Value", status, "", 30, Color.white, TextAnchor.MiddleRight, new Vector2(-20f, -50f), new Vector2(240f, 36f), right: true));
+            healthFill = Bar(status, "HP Bar", new Vector2(20f, -92f), 520f, 14f, Ivory, out healthFillImage);
+            Crisp(Label("Bond Title", status, "BOND", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(20f, -116f), new Vector2(90f, 28f)));
+            tierText = Crisp(Label("Bond Tier", status, "BALANCED", 22, Color.white, TextAnchor.MiddleLeft, new Vector2(104f, -116f), new Vector2(300f, 28f)));
+            bondText = Crisp(Label("Bond Value", status, NarrativeRun.Bond.Value.ToString(), 32, Cyan, TextAnchor.MiddleRight, new Vector2(-20f, -110f), new Vector2(120f, 38f), right: true));
+            bondFill = Bar(status, "Bond Bar", new Vector2(20f, -154f), 520f, 12f, Cyan, out bondFillImage);
             foreach (float tick in new[] { 0.35f, 0.65f })
             {
-                RectTransform t = Box("Tier Tick", status, new Vector2(0f, 1f), new Vector2(20f + 480f * tick, -127f), new Vector2(2f, 18f));
+                RectTransform t = Box("Tier Tick", status, new Vector2(0f, 1f), new Vector2(20f + 520f * tick, -149f), new Vector2(2f, 22f));
                 AddImage(t.gameObject, Ivory).raycastTarget = false;
             }
-            Crisp(Label("Bond Low", status, "COLD", 12, IvoryDim, TextAnchor.MiddleLeft, new Vector2(20f, -150f), new Vector2(80f, 16f)));
-            Crisp(Label("Bond High", status, "SYNC", 12, IvoryDim, TextAnchor.MiddleRight, new Vector2(-20f, -150f), new Vector2(80f, 16f), right: true));
-            badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(28f, -216f), new Vector2(580f, 28f));
+            Crisp(Label("Bond Low", status, "COLD", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(20f, -176f), new Vector2(100f, 28f)));
+            Crisp(Label("Bond High", status, "SYNC", 22, IvoryDim, TextAnchor.MiddleRight, new Vector2(-20f, -176f), new Vector2(100f, 28f), right: true));
+            badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(28f, -262f), new Vector2(BadgeRowWidth, 34f));
 
             // Top-centre: sector title, then the boss bar (zone 3) or the Sync Breach meter (zone 2), then comms.
-            sectorText = Crisp(Label("Sector", root, "", 20, Ivory, TextAnchor.MiddleCenter, new Vector2(0f, -22f), new Vector2(900f, 28f), centre: true));
-            RectTransform boss = Box("Boss Bar", root, new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(800f, 70f));
-            Frame(boss, Obsidian, Hairline, 1.5f);
-            bossName = Crisp(Label("Boss Name", boss, "", 24, Ivory, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(780f, 30f), centre: true));
-            bossFill = Bar(boss, "Boss Health", new Vector2(20f, -44f), 760f, 14f, Danger, out _);
+            // Everything sits in the top 22% of the screen, clear of the player and the combat lane.
+            sectorText = Crisp(Label("Sector", root, "", 30, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -18f), new Vector2(740f, 38f), centre: true));
+            RectTransform boss = Box("Boss Bar", root, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(740f, 82f));
+            Frame(boss, Obsidian, Hairline, Border);
+            bossName = Crisp(Label("Boss Name", boss, "", 30, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(720f, 36f), centre: true));
+            bossFill = Bar(boss, "Boss Health", new Vector2(20f, -52f), 700f, 18f, Danger, out _);
             bossGroup = boss.gameObject;
             bossGroup.SetActive(false);
 
-            RectTransform breach = Box("Sync Breach", root, new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(560f, 70f));
-            Frame(breach, Obsidian, new Color(Cyan.r, Cyan.g, Cyan.b, 0.8f), 1.5f);
-            breachText = Crisp(Label("Breach Label", breach, "", 24, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(540f, 30f), centre: true));
-            breachFill = Bar(breach, "Breach Progress", new Vector2(20f, -44f), 520f, 14f, Cyan, out _);
+            RectTransform breach = Box("Sync Breach", root, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(600f, 82f));
+            Frame(breach, Obsidian, Cyan, Border);
+            breachText = Crisp(Label("Breach Label", breach, "", 30, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(580f, 36f), centre: true));
+            breachFill = Bar(breach, "Breach Progress", new Vector2(20f, -52f), 560f, 18f, Cyan, out _);
             breachGroup = breach.gameObject;
             breachGroup.SetActive(false);
 
-            RectTransform comms = Box("Comms Banner", root, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(760f, 60f));
-            Frame(comms, Obsidian, Hairline, 1.5f);
-            RectTransform commsAccent = Box("Accent", comms, new Vector2(0f, 1f), Vector2.zero, new Vector2(5f, 60f));
+            RectTransform comms = Box("Comms Banner", root, new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(720f, 80f));
+            Frame(comms, Obsidian, Hairline, Border);
+            RectTransform commsAccent = Box("Accent", comms, new Vector2(0f, 1f), Vector2.zero, new Vector2(6f, 80f));
             AddImage(commsAccent.gameObject, Cyan).raycastTarget = false;
-            commsChannel = Crisp(Label("Channel", comms, "", 13, Cyan, TextAnchor.MiddleLeft, new Vector2(22f, -6f), new Vector2(400f, 18f)));
-            commsText = Crisp(Label("Line", comms, "", 20, OperativeText, TextAnchor.MiddleLeft, new Vector2(22f, -24f), new Vector2(720f, 28f)));
+            commsChannel = Crisp(Label("Channel", comms, "", 22, Cyan, TextAnchor.MiddleLeft, new Vector2(22f, -6f), new Vector2(680f, 28f)));
+            commsText = Crisp(Label("Line", comms, "", 28, OperativeText, TextAnchor.MiddleLeft, new Vector2(22f, -36f), new Vector2(686f, 38f)));
             commsText.resizeTextForBestFit = true;
-            commsText.resizeTextMinSize = 16;
-            commsText.resizeTextMaxSize = 20;
+            commsText.resizeTextMinSize = 22;
+            commsText.resizeTextMaxSize = 28;
             commsText.horizontalOverflow = HorizontalWrapMode.Wrap;
             commsGroup = comms.gameObject;
             commsGroup.SetActive(false);
 
             // Top-right: threats.
-            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(270f, 86f));
-            Frame(threats, Obsidian, Hairline, 1.5f);
-            physicalText = Crisp(Label("Physical", threats, "", 22, Amber, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(240f, 28f), right: true));
-            digitalText = Crisp(Label("Digital", threats, "", 22, Purple, TextAnchor.MiddleRight, new Vector2(-18f, -46f), new Vector2(240f, 28f), right: true));
+            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(300f, 100f));
+            Frame(threats, Obsidian, Hairline, Border);
+            physicalText = Crisp(Label("Physical", threats, "", 28, Amber, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(270f, 36f), right: true));
+            digitalText = Crisp(Label("Digital", threats, "", 28, Purple, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(270f, 36f), right: true));
 
             // Bottom-centre: ability bar.
-            RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(812f, 74f));
+            RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(3f * SlotWidth + 2f * SlotGap, SlotHeight));
             abilities.pivot = new Vector2(0.5f, 0f);
             railFill = AbilitySlot(abilities, "RMB  RAIL", 0, Amber, out railState, out _);
             dashFill = AbilitySlot(abilities, "SPACE / SHIFT  DASH", 1, Ivory, out dashState, out _);
             syncFill = AbilitySlot(abilities, "Q  BOND SYNC", 2, Cyan, out syncState, out syncFrame);
 
-            // Bottom-centre (above the abilities): arrival dialogue strip.
-            RectTransform strip = Box("Dialogue Strip", root, new Vector2(0.5f, 0f), new Vector2(0f, 116f), new Vector2(1160f, 58f));
+            // Bottom-centre (above the abilities): arrival dialogue strip and the memory node prompt.
+            RectTransform strip = Box("Dialogue Strip", root, new Vector2(0.5f, 0f), new Vector2(0f, 124f), new Vector2(1160f, 64f));
             strip.pivot = new Vector2(0.5f, 0f);
-            Frame(strip, Obsidian, Hairline, 1.5f);
-            subtitleText = Crisp(Label("Line", strip, "", 24, OperativeText, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
+            Frame(strip, Obsidian, Hairline, Border);
+            subtitleText = Crisp(Label("Line", strip, "", 28, OperativeText, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
             Stretch(subtitleText.rectTransform, strip);
             subtitleText.rectTransform.offsetMin = new Vector2(24f, 0f);
             subtitleText.rectTransform.offsetMax = new Vector2(-24f, 0f);
@@ -723,17 +740,25 @@ namespace TheBond.Managers
             subtitleStrip = strip.gameObject;
             subtitleStrip.SetActive(false);
 
+            RectTransform memory = Box("Memory Prompt", root, new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(480f, 52f));
+            memory.pivot = new Vector2(0.5f, 0f);
+            Frame(memory, Obsidian, MemoryText, Border);
+            memoryPromptText = Crisp(Label("Prompt", memory, "[E]  READ MEMORY FRAGMENT", 24, MemoryText, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
+            Stretch(memoryPromptText.rectTransform, memory);
+            memoryPrompt = memory.gameObject;
+            memoryPrompt.SetActive(false);
+
             BuildPicker(root);
             BuildEndCard(root);
         }
 
         RectTransform AbilitySlot(RectTransform parent, string title, int index, Color accent, out Text state, out FrameLines frame)
         {
-            RectTransform slot = Box(title, parent, new Vector2(0f, 1f), new Vector2(index * 276f, 0f), new Vector2(260f, 74f));
-            frame = Frame(slot, Obsidian, Hairline, 1.5f);
-            Crisp(Label("Key", slot, title, 17, Ivory, TextAnchor.MiddleLeft, new Vector2(14f, -10f), new Vector2(180f, 24f)));
-            state = Crisp(Label("State", slot, "", 15, IvoryDim, TextAnchor.MiddleRight, new Vector2(-14f, -10f), new Vector2(80f, 24f), right: true));
-            return Bar(slot, "Charge", new Vector2(14f, -50f), 232f, 9f, accent, out _);
+            RectTransform slot = Box(title, parent, new Vector2(0f, 1f), new Vector2(index * (SlotWidth + SlotGap), 0f), new Vector2(SlotWidth, SlotHeight));
+            frame = Frame(slot, Obsidian, Hairline, Border);
+            Crisp(Label("Key", slot, title, 24, Color.white, TextAnchor.MiddleLeft, new Vector2(14f, -8f), new Vector2(SlotWidth - 28f, 30f)));
+            state = Crisp(Label("State", slot, "", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(14f, -40f), new Vector2(SlotWidth - 28f, 26f)));
+            return Bar(slot, "Charge", new Vector2(14f, -72f), SlotWidth - 28f, 10f, accent, out _);
         }
 
         /// <summary>Bold type with a dark outline and drop shadow so it reads over any floor or light.</summary>
@@ -741,20 +766,20 @@ namespace TheBond.Managers
         {
             label.fontStyle = FontStyle.Bold;
             var outline = label.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+            outline.effectDistance = new Vector2(2f, -2f);
             var shadow = label.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.7f);
-            shadow.effectDistance = new Vector2(2f, -2f);
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
+            shadow.effectDistance = new Vector2(3f, -3f);
             return label;
         }
 
         void BuildPicker(RectTransform root)
         {
             picker = Stretch(new GameObject("Terminal Picker", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
-            AddImage(picker, new Color(0.01f, 0.012f, 0.02f, 0.7f));
+            AddImage(picker, new Color(0.01f, 0.012f, 0.02f, 0.8f));
             var pickerRect = (RectTransform)picker.transform;
-            Text header = Crisp(Label("Header", pickerRect, "BUFF TERMINAL  //  INSTALL ONE AUGMENT", 26, Ivory, TextAnchor.MiddleCenter, new Vector2(0f, -140f), new Vector2(1000f, 34f), centre: true));
+            Text header = Crisp(Label("Header", pickerRect, "BUFF TERMINAL  //  INSTALL ONE AUGMENT", 32, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -130f), new Vector2(1100f, 40f), centre: true));
             RectTransform rule = Box("Rule", pickerRect, new Vector2(0.5f, 1f), new Vector2(0f, -186f), new Vector2(120f, 1f));
             rule.pivot = new Vector2(0.5f, 1f);
             AddImage(rule.gameObject, Hairline);
@@ -795,20 +820,20 @@ namespace TheBond.Managers
                 band.offsetMin = Vector2.zero;
                 band.offsetMax = Vector2.zero;
                 AddImage(band.gameObject, new Color(0.015f, 0.018f, 0.024f, 0.96f)).raycastTarget = false;
-                RectTransform bandLine = Box("Band Line", band, new Vector2(0f, 1f), Vector2.zero, new Vector2(PickWidth - 4f, 1f));
+                RectTransform bandLine = Box("Band Line", band, new Vector2(0f, 1f), Vector2.zero, new Vector2(PickWidth - 4f, Border));
                 AddImage(bandLine.gameObject, Hairline).raycastTarget = false;
-                pickCategories[i] = Crisp(Label("Category", band, "", 13, Cyan, TextAnchor.MiddleLeft, new Vector2(16f, -8f), new Vector2(288f, 18f)));
-                pickTitles[i] = Crisp(Label("Title", band, "", 25, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -28f), new Vector2(292f, 32f)));
+                pickCategories[i] = Crisp(Label("Category", band, "", MinFontSize, Cyan, TextAnchor.MiddleLeft, new Vector2(16f, -6f), new Vector2(PickWidth - 36f, 28f)));
+                pickTitles[i] = Crisp(Label("Title", band, "", 30, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -34f), new Vector2(PickWidth - 32f, 38f)));
                 pickTitles[i].resizeTextForBestFit = true;
-                pickTitles[i].resizeTextMinSize = 18;
-                pickTitles[i].resizeTextMaxSize = 25;
+                pickTitles[i].resizeTextMinSize = 24;
+                pickTitles[i].resizeTextMaxSize = 30;
                 pickTitles[i].horizontalOverflow = HorizontalWrapMode.Wrap;
-                pickEffects[i] = Crisp(Label("Effect", band, "", 17, Ivory, TextAnchor.UpperLeft, new Vector2(16f, -64f), new Vector2(290f, 74f)));
+                pickEffects[i] = Crisp(Label("Effect", band, "", MinFontSize, Color.white, TextAnchor.UpperLeft, new Vector2(16f, -74f), new Vector2(PickWidth - 34f, 72f)));
                 pickEffects[i].horizontalOverflow = HorizontalWrapMode.Wrap;
                 pickEffects[i].lineSpacing = 1.05f;
                 rim.gameObject.SetActive(false);
             }
-            Text hint = Crisp(Label("Hint", pickerRect, "[1] [2] [3] INSTALL      [ESC] CLOSE", 17, Ivory, TextAnchor.MiddleCenter, new Vector2(0f, 160f), new Vector2(800f, 24f), centre: true));
+            Text hint = Crisp(Label("Hint", pickerRect, "[1] [2] [3] INSTALL      [ESC] CLOSE", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 160f), new Vector2(900f, 32f), centre: true));
             RectTransform hintRect = hint.rectTransform;
             hintRect.anchorMin = hintRect.anchorMax = hintRect.pivot = new Vector2(0.5f, 0f);
             hintRect.anchoredPosition = new Vector2(0f, 190f);
@@ -826,7 +851,7 @@ namespace TheBond.Managers
             ((RectTransform)overlayAccent.transform).pivot = new Vector2(0.5f, 1f);
             overlayTitle = Label("Title", card, "", 52, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -34f), new Vector2(CardWidth, 68f), centre: true);
             overlayTitle.fontStyle = FontStyle.Bold;
-            overlaySubtitle = Label("Subtitle", card, "", 18, IvoryDim, TextAnchor.MiddleCenter, new Vector2(0f, -104f), new Vector2(CardWidth, 26f), centre: true);
+            overlaySubtitle = Label("Subtitle", card, "", MinFontSize, Ivory, TextAnchor.MiddleCenter, new Vector2(0f, -104f), new Vector2(CardWidth, 26f), centre: true);
             dialogueText = Label("Dialogue", card, "", 22, OperativeText, TextAnchor.UpperCenter, new Vector2(0f, -156f), new Vector2(780f, 220f), centre: true);
             dialogueText.horizontalOverflow = HorizontalWrapMode.Wrap;
             dialogueText.lineSpacing = 1.25f;
@@ -838,20 +863,20 @@ namespace TheBond.Managers
             for (int i = 0; i < 2; i++)
             {
                 int index = i;
-                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", new Vector2(0f, -200f - i * 58f), new Vector2(820f, 48f), 19, top: true, out replyLabels[i]);
+                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", new Vector2(0f, -200f - i * 58f), new Vector2(820f, 48f), MinFontSize, top: true, out replyLabels[i]);
                 replyLabels[i].fontStyle = FontStyle.Normal;
                 replyButtons[i].onClick.AddListener(() => ChooseReply(index));
             }
-            reactionText = Label("Reaction", card, "", 20, Cyan, TextAnchor.UpperCenter, new Vector2(0f, -324f), new Vector2(820f, 30f), centre: true);
+            reactionText = Label("Reaction", card, "", MinFontSize, Cyan, TextAnchor.UpperCenter, new Vector2(0f, -324f), new Vector2(820f, 30f), centre: true);
             reactionText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            primaryButton = MakeButton(card, "Primary Button", new Vector2(-130f, 84f), new Vector2(240f, 52f), 21, top: false, out primaryLabel);
+            primaryButton = MakeButton(card, "Primary Button", new Vector2(-130f, 84f), new Vector2(240f, 52f), 24, top: false, out primaryLabel);
             primaryButton.onClick.AddListener(() => primaryAction?.Invoke());
-            secondaryButton = MakeButton(card, "Restart Button", new Vector2(130f, 84f), new Vector2(240f, 52f), 21, top: false, out secondaryLabel);
+            secondaryButton = MakeButton(card, "Restart Button", new Vector2(130f, 84f), new Vector2(240f, 52f), 24, top: false, out secondaryLabel);
             secondaryLabel.text = "RESTART";
             secondaryButton.onClick.AddListener(() => secondaryAction?.Invoke());
-            RectTransform hint = Box("Hint", card, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(CardWidth, 22f));
+            RectTransform hint = Box("Hint", card, new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(CardWidth, 30f));
             hint.pivot = new Vector2(0.5f, 0.5f);
-            hintText = Label("Text", hint, "", 14, IvoryDim, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
+            hintText = Label("Text", hint, "", MinFontSize, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
             Stretch(hintText.rectTransform, hint);
             overlay.SetActive(false);
         }

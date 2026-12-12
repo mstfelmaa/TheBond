@@ -191,6 +191,25 @@ namespace TheBond.Integration.Tests
         }
 
         [UnityTest]
+        public IEnumerator MemoryNode_ShowsAnEPromptInRange()
+        {
+            yield return Load("FirstArena");
+            Type memoryType = Type.GetType("TheBond.Managers.MemoryNode, Assembly-CSharp", true);
+            Component memory = Object.FindObjectsByType(memoryType, FindObjectsSortMode.None).Cast<Component>().First();
+            Component hud = OnFlow("ArenaHud");
+            Assert.IsFalse((bool)Get(hud, "MemoryPromptVisible"));
+            Teleport(memory.transform.position + new Vector3(2.2f, 0f, 0f));   // inside E range, outside walk-by
+            yield return null;
+            yield return null;
+            Assert.IsFalse((bool)Get(memory, "IsRead"));
+            Assert.IsTrue((bool)Get(hud, "MemoryPromptVisible"), "[E] prompt near an unread memory");
+            Call(memory, "Trigger");
+            yield return null;
+            yield return null;
+            Assert.IsFalse((bool)Get(hud, "MemoryPromptVisible"), "prompt leaves once read");
+        }
+
+        [UnityTest]
         public IEnumerator Comms_GateOpeningRadiosThePartner()
         {
             yield return Load("FirstArena");
@@ -209,13 +228,32 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("SecondArena");
             Transform canvas = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).First(c => c.name.Contains("HUD")).transform;
-            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Sync Breach", "Comms Banner", "Threats", "Dialogue Strip" })
+            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Sync Breach", "Comms Banner", "Threats", "Dialogue Strip", "Memory Prompt", "RMB  RAIL" })
             {
                 Transform t = canvas.GetComponentsInChildren<Transform>(true).First(x => x.name == panel);
                 Image fill = t.GetComponent<Image>();
                 Assert.IsNotNull(fill, $"{panel} has a backing");
-                Assert.That(fill.color.a, Is.InRange(0.85f, 0.92f), $"{panel} is 85-90% opaque obsidian");
+                Assert.That(fill.color.a, Is.InRange(0.9f, 0.92f), $"{panel} is 90-92% opaque obsidian");
+                Assert.Less(Mathf.Max(fill.color.r, fill.color.g, fill.color.b), 0.05f, $"{panel} is near-black");
+                Image[] border = t.Cast<Transform>().Where(c => c.name == "Hairline").Select(c => c.GetComponent<Image>()).ToArray();
+                Assert.AreEqual(4, border.Length, $"{panel} has a 4-sided border");
+                foreach (Image edge in border)
+                {
+                    var r = (RectTransform)edge.transform;
+                    Assert.AreEqual(2f, Mathf.Min(r.rect.width, r.rect.height), 0.01f, $"{panel} border is 2 px");
+                    Assert.GreaterOrEqual(edge.color.a, 0.95f, $"{panel} border is solid");
+                }
             }
+
+            // Every HUD label is at least 22 px at the 1080p reference (best-fit labels never shrink below it).
+            foreach (Text t in canvas.GetComponentsInChildren<Text>(true))
+            {
+                int smallest = t.resizeTextForBestFit ? t.resizeTextMinSize : t.fontSize;
+                Assert.GreaterOrEqual(smallest, 22, $"'{t.name}' ({t.text}) under {t.transform.parent.name} is too small");
+            }
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            Assert.AreEqual(CanvasScaler.ScaleMode.ScaleWithScreenSize, scaler.uiScaleMode);
+            Assert.AreEqual(new Vector2(1920f, 1080f), scaler.referenceResolution);
 
             Text[] texts = canvas.GetComponentsInChildren<Text>(true);
             Component hud = OnFlow("ArenaHud");
@@ -223,20 +261,22 @@ namespace TheBond.Integration.Tests
             {
                 Text text = texts.First(t => t.text == value);
                 Assert.AreEqual(FontStyle.Bold, text.fontStyle, $"'{value}' is bold");
-                Assert.GreaterOrEqual(text.fontSize, 15, $"'{value}' is large");
-                Assert.IsNotNull(text.GetComponent<Outline>(), $"'{value}' has an outline");
+                Assert.That(text.fontSize, Is.InRange(28, 32), $"'{value}' is 28-32 px");
+                Outline outline = text.GetComponent<Outline>();
+                Assert.IsNotNull(outline, $"'{value}' has an outline");
+                Assert.GreaterOrEqual(Mathf.Abs(outline.effectDistance.x), 2f, "outline distance ~2");
             }
             foreach (string label in new[] { "RMB", "SPACE / SHIFT", "Q" })
             {
                 Text key = texts.First(t => t.name == "Key" && t.text.StartsWith(label));
                 Assert.IsTrue(key.GetComponents<Shadow>().Length >= 2, $"ability key {label} has an outline and a drop shadow");
                 Assert.AreEqual(FontStyle.Bold, key.fontStyle);
-                Assert.GreaterOrEqual(key.fontSize, 15);
+                Assert.GreaterOrEqual(key.fontSize, 22);
             }
             Text title = canvas.GetComponentsInChildren<Text>(true).First(t => t.name == "Title" && t.GetComponentsInParent<Transform>(true).Any(p => p.name == "Band"));
-            Assert.GreaterOrEqual(title.fontSize, 24, "terminal card titles are large");
+            Assert.GreaterOrEqual(title.fontSize, 30, "terminal card titles are large");
             Text effect = canvas.GetComponentsInChildren<Text>(true).First(t => t.name == "Effect");
-            Assert.GreaterOrEqual(effect.fontSize, 16);
+            Assert.GreaterOrEqual(effect.fontSize, 22);
             Assert.IsNotNull(effect.GetComponent<Outline>());
         }
 
@@ -244,21 +284,33 @@ namespace TheBond.Integration.Tests
         public IEnumerator Grade_IsDeHazedWithTightBloom([ValueSource(nameof(Arenas))] string arena)
         {
             yield return Load(arena);
-            Assert.GreaterOrEqual(RenderSettings.fogStartDistance, 30f, "fog pushed out ~60%");
-            Assert.GreaterOrEqual(RenderSettings.fogEndDistance, 200f);
+            Assert.IsFalse(RenderSettings.fog, "no global fog veil");
+            Assert.Less(RenderSettings.ambientLight.maxColorComponent, 0.15f, "flat ambient stays low so blacks stay dark");
             // URP types live outside this test assembly's references: read the profile by reflection.
             Component volume = GameObject.Find("Global Volume").GetComponent("Volume");
             object profile = (object)volume.GetType().GetField("sharedProfile")?.GetValue(volume) ?? volume.GetType().GetProperty("sharedProfile").GetValue(volume);
             var components = ((IEnumerable)profile.GetType().GetField("components").GetValue(profile)).Cast<object>().ToArray();
-            float Param(string component, string parameter)
+            object Find(string component) => components.FirstOrDefault(x => x.GetType().Name == component);
+            bool Active(string component) { object c = Find(component); return c != null && (bool)c.GetType().GetField("active").GetValue(c); }
+            object Value(string component, string parameter)
             {
-                object c = components.First(x => x.GetType().Name == component);
+                object c = Find(component);
                 object p = c.GetType().GetField(parameter).GetValue(c);
-                return (float)p.GetType().GetProperty("value").GetValue(p);
+                return p.GetType().GetProperty("value").GetValue(p);
             }
-            Assert.LessOrEqual(Param("Bloom", "intensity"), 0.45f, "tight bloom intensity");
-            Assert.LessOrEqual(Param("Bloom", "scatter"), 0.55f, "tight bloom scatter");
-            Assert.GreaterOrEqual(Param("ColorAdjustments", "contrast"), 24f, "sharper contrast");
+            float Param(string component, string parameter) => (float)Value(component, parameter);
+            Assert.GreaterOrEqual(Param("Bloom", "threshold"), 1f, "bloom threshold");
+            Assert.LessOrEqual(Param("Bloom", "intensity"), 0.35f, "tight bloom intensity");
+            Assert.LessOrEqual(Param("Bloom", "scatter"), 0.5f, "tight bloom scatter");
+            Assert.LessOrEqual(Param("Bloom", "clamp"), 10f, "bloom is clamped");
+            Assert.That(Param("ColorAdjustments", "contrast"), Is.InRange(20f, 25f));
+            Assert.That(Param("ColorAdjustments", "saturation"), Is.InRange(10f, 15f));
+            Assert.AreEqual("ACES", Value("Tonemapping", "mode").ToString());
+            Assert.LessOrEqual(Param("Vignette", "intensity"), 0.25f);
+            foreach (string lifting in new[] { "LiftGammaGain", "SplitToning", "ShadowsMidtonesHighlights", "ChromaticAberration" })
+                Assert.IsFalse(Active(lifting), $"{lifting} is removed");
+            if (Find("FilmGrain") != null && Active("FilmGrain")) Assert.AreEqual(0f, Param("FilmGrain", "intensity"));
+            if (Find("DepthOfField") != null && Active("DepthOfField")) Assert.AreEqual("Off", Value("DepthOfField", "mode").ToString());
             Assert.IsTrue(GameObject.Find("Ceiling Lights").GetComponentsInChildren<Light>().Length >= 8, "ceiling bars and fills stay");
         }
 
