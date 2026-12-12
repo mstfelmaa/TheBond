@@ -17,7 +17,8 @@ namespace TheBond.Combat.Tests
     public class FirstArenaCombatPlayModeTests
     {
         const string ScenePath = "Assets/Scenes/Game/FirstArena.unity";
-        const float ArenaInnerHalfSize = 9.85f; // perimeter colliders are centred on +/-10 m and 0.3 m thick
+        // FirstArena corridor: inner X -10..46, Z -6..6 (56 x 12 m).
+        const float ArenaMinX = -10f, ArenaMaxX = 46f, ArenaHalfWidthZ = 6f;
 
         [UnitySetUp]
         public IEnumerator LoadArena()
@@ -51,14 +52,15 @@ namespace TheBond.Combat.Tests
             foreach (Health enemy in Enemies(DamageDomain.Physical).Concat(Enemies(DamageDomain.Digital)))
                 enemy.gameObject.SetActive(false);
 
-            Vector3[] spots = { new Vector3(-9.3f, 0f, -9.3f), new Vector3(-9.3f, 0f, 0f), new Vector3(0f, 0f, -9.3f), new Vector3(-9.3f, 0f, 9.3f) };
+            // FirstArena is a 56 x 12 m corridor (inner X -10..46, Z -6..6): hug both side walls and both ends.
+            Vector3[] spots = { new Vector3(-9.3f, 0f, -5.2f), new Vector3(-9.3f, 0f, 0f), new Vector3(18f, 0f, -5.2f), new Vector3(18f, 0f, 5.2f), new Vector3(45.3f, 0f, 5.2f) };
             foreach (Vector3 spot in spots)
             {
                 Teleport(player, spot);
                 for (float t = 0f; t < 2.5f; t += Time.deltaTime)
                     yield return null;
                 Vector3 p = partner.position;
-                Assert.That(Mathf.Abs(p.x) < ArenaInnerHalfSize && Mathf.Abs(p.z) < ArenaInnerHalfSize,
+                Assert.That(p.x > ArenaMinX && p.x < ArenaMaxX && Mathf.Abs(p.z) < ArenaHalfWidthZ,
                     $"Partner left the arena at {p} while the player stood at {player.position}");
                 Assert.Less(Vector2.Distance(new Vector2(p.x, p.z), new Vector2(player.position.x, player.position.z)), 3f,
                     "Partner should still stay close to the player");
