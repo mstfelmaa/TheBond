@@ -150,15 +150,22 @@ namespace TheBond.Combat.Tests
             Bounds coverBounds = cover.GetComponent<BoxCollider>().bounds;
             enemy.position = p + new Vector3(0f, 0f, 6f); // directly behind the cover, head-on
 
-            bool reached = false;
-            for (float t = 0f; t < 8f && !reached; t += Time.deltaTime)
+            // Typical time round the crate is ~2 s; 6 s is a wide deterministic margin. Reaching is
+            // judged at the enemy's stopping distance (1.3 m) plus a small tolerance, not near the timeout.
+            const float ReachDistance = 1.45f;
+            float reachedAt = -1f;
+            bool touchedCoverSide = false;
+            for (float t = 0f; t < 6f && reachedAt < 0f; t += Time.deltaTime)
             {
                 yield return null;
                 Vector3 probe = enemy.position + Vector3.up * 0.8f;
                 Assert.IsFalse(coverBounds.Contains(probe), $"enemy passed through the cover at {enemy.position}");
-                reached = Flat(enemy.position, p) < 1.6f;
+                touchedCoverSide |= Mathf.Abs(enemy.position.x - p.x) > 1.2f; // had to go round an end of the 3 m crate
+                if (Flat(enemy.position, p) < ReachDistance)
+                    reachedAt = t;
             }
-            Assert.IsTrue(reached, $"enemy got stuck behind cover at {enemy.position}");
+            Assert.GreaterOrEqual(reachedAt, 0f, $"enemy got stuck behind cover at {enemy.position}");
+            Assert.IsTrue(touchedCoverSide, "enemy should have gone around the end of the cover");
             Object.Destroy(cover);
         }
     }
