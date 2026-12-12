@@ -241,9 +241,9 @@ MonoBehaviour:
   cameraTransform: {fileID: 0}
   health: {fileID: 6443333103607557257}
   stats: {fileID: 3957859338661685488}
-  moveSpeed: 6
+  moveSpeed: 4.5
   gravity: 20
-  dashSpeed: 20
+  dashSpeed: 16
   dashDuration: 0.15
   dashCooldown: 0.8
   dashIFrames: 0.22

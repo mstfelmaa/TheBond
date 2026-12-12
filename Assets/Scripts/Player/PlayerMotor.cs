@@ -20,11 +20,11 @@ namespace TheBond.Player
         [SerializeField] private PlayerStats stats;
 
         [Header("Movement")]
-        [SerializeField, Min(0f)] private float moveSpeed = 6f;
+        [SerializeField, Min(0f)] private float moveSpeed = 4.5f;
         [SerializeField, Min(0f)] private float gravity = 20f;
 
         [Header("Dash")]
-        [SerializeField, Min(0f)] private float dashSpeed = 20f;
+        [SerializeField, Min(0f)] private float dashSpeed = 16f;
         [SerializeField, Min(0.01f)] private float dashDuration = 0.15f;
         [SerializeField, Min(0f)] private float dashCooldown = 0.8f;
         [Tooltip("Seconds of invulnerability from dash start (Health.IsInvulnerable). 0 = none.")]
