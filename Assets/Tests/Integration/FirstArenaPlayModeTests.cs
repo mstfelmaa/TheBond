@@ -45,7 +45,7 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(partner);
             Assert.AreSame(player.transform, Field(FindComponent(partner, "PartnerFollower"), "followTarget"));
             var enemies = GameObject.Find("Enemies").GetComponentsInChildren<Health>();
-            Assert.AreEqual(9, enemies.Length, "3 melee + 2 ranged physical, 3 digital + 1 fast digital");
+            Assert.AreEqual(16, enemies.Length, "3 zones: 9 physical (incl. heavy + boss), 7 digital (incl. disruptor)");
             foreach (Health enemy in enemies)
             {
                 Transform expected = enemy.Domain == DamageDomain.Physical ? player.transform : partner.transform;

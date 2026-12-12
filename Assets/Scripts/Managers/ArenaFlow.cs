@@ -32,7 +32,6 @@ namespace TheBond.Managers
         bool clear;
         IReadOnlyList<NarrativeLine> arrivalLines;
         NarrativeOption? choiceThisVisit;
-        int upgradeThisVisit = -1;
 
         public bool IsGameOver => gameOver;
         public bool IsClear => clear;
@@ -58,35 +57,11 @@ namespace TheBond.Managers
         /// <summary>The reply picked on this visit, if any.</summary>
         public NarrativeOption? ChosenOption => choiceThisVisit;
 
-        /// <summary>True when this sector's clear offers the three upgrade cards (Sectors 01 and 02).</summary>
-        public bool UpgradeOffered => sectorNumber is 1 or 2 && !finalSector;
-
-        /// <summary>True once an upgrade card was picked on this visit (or none is offered).</summary>
-        public bool UpgradeResolved => !UpgradeOffered || upgradeThisVisit >= 0;
-
-        /// <summary>Card picked on this visit, or -1.</summary>
-        public int ChosenUpgrade => upgradeThisVisit;
-
-        /// <summary>NEXT SECTOR is unlocked: the reply and the upgrade (where offered) are picked.</summary>
-        public bool ReadyToAdvance => ChoiceResolved && UpgradeResolved;
+        /// <summary>NEXT SECTOR is unlocked once the reply (where offered) is picked.</summary>
+        public bool ReadyToAdvance => ChoiceResolved;
 
         /// <summary>The player's PlayerStats, when the player has one.</summary>
         public PlayerStats PlayerStats => player != null ? player.GetComponent<PlayerStats>() : null;
-
-        /// <summary>True when the card can still be picked on this visit (player cards are held once per run).</summary>
-        public bool CanChooseUpgrade(int cardIndex) =>
-            clear && UpgradeOffered && ChoiceResolved && upgradeThisVisit < 0 &&
-            cardIndex >= 0 && cardIndex < NarrativeRun.UpgradeCards.Count &&
-            !NarrativeRun.UpgradeOwnedElsewhere(sectorNumber, cardIndex);
-
-        /// <summary>Picks an upgrade card once per clear, after the reply. Returns false when it cannot be picked.</summary>
-        public bool ChooseUpgrade(int cardIndex)
-        {
-            if (!CanChooseUpgrade(cardIndex)) return false;
-            NarrativeRun.ChooseUpgrade(sectorNumber, cardIndex, PlayerStats);
-            upgradeThisVisit = cardIndex;
-            return true;
-        }
 
         /// <summary>Ending lines for the run's Bond tier (final sector only).</summary>
         public IReadOnlyList<NarrativeLine> EndingLines => finalSector ? NarrativeScript.GetEnding(Bond.Tier) : null;
