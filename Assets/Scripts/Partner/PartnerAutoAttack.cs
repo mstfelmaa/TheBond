@@ -132,6 +132,41 @@ namespace TheBond.Partner
             _disruptedUntil = Mathf.Max(_disruptedUntil, Time.time + Mathf.Max(0f, seconds));
         }
 
+        float _offlineUntil = -1f;
+        /// <summary>True while the partner is knocked offline (Last Stand): no attacks, dimmed core and tether.</summary>
+        public bool IsOffline => Time.time < _offlineUntil;
+        public float OfflineRemaining => Mathf.Max(0f, _offlineUntil - Time.time);
+        /// <summary>Raised when the partner goes offline (true) and when it comes back (false).</summary>
+        public event System.Action<bool> OfflineChanged;
+        bool _wasOffline;
+
+        /// <summary>
+        /// Takes the partner offline for <paramref name="seconds"/> (12 s by default, for Last Stand): attacks
+        /// pause, beams hide, and the SurrealCore and Bond tether dim until it recovers. Never damages it.
+        /// Calling again extends to the later end time; 0 brings it back immediately.
+        /// </summary>
+        public void SetOffline(float seconds = 12f)
+        {
+            _offlineUntil = seconds <= 0f ? -1f : Mathf.Max(_offlineUntil, Time.time + seconds);
+            ApplyOffline(IsOffline);
+        }
+
+        void ApplyOffline(bool offline)
+        {
+            if (offline == _wasOffline) return;
+            _wasOffline = offline;
+            if (offline)
+            {
+                CurrentTarget = null;
+                SecondTarget = null;
+                if (beam != null) beam.enabled = false;
+                if (_twinBeam != null) _twinBeam.enabled = false;
+            }
+            foreach (var core in GetComponentsInChildren<PartnerSurrealCoreMotion>(true)) core.SetDimmed(offline);
+            foreach (var tether in GetComponentsInChildren<PartnerBondTether>(true)) tether.SetDimmed(offline);
+            OfflineChanged?.Invoke(offline);
+        }
+
         LineRenderer _twinBeam;
         float _twinOffTime;
         Transform _twinTarget;
@@ -219,6 +254,12 @@ namespace TheBond.Partner
 
         void Update()
         {
+            if (_wasOffline != IsOffline) ApplyOffline(IsOffline);
+            if (IsOffline)
+            {
+                if (follower != null) follower.LookTarget = null;
+                return;
+            }
             UpdateBeam();
             UpdateTwinBeam();
 

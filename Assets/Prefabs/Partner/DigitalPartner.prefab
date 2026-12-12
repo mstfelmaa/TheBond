@@ -287,6 +287,7 @@ MonoBehaviour:
   baseLift: 0.08
   swayDegrees: 3
   fullSpeed: 3
+  leanDegrees: 6
   punchSquash: 0.1
 --- !u!1 &5925387399092042232
 GameObject:
@@ -400,6 +401,7 @@ GameObject:
   - component: {fileID: 3619772316373033450}
   - component: {fileID: 4090264201714263774}
   - component: {fileID: 2113568328822181248}
+  - component: {fileID: 5415650795666739594}
   m_Layer: 0
   m_Name: DigitalPartner
   m_TagString: Untagged
@@ -729,6 +731,27 @@ MonoBehaviour:
   source: {fileID: 4090264201714263774}
   volume: 0.6
   pitchJitter: 0.06
+--- !u!114 &5415650795666739594
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8624094161193661596}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1db24458cb1adcd4bb4929541fc64073, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Partner.PartnerBondMarker
+  interval: 4
+  markDuration: 3.5
+  searchRadius: 10
+  autoAttack: {fileID: 0}
+  follower: {fileID: 0}
+  ringMaterial: {fileID: 2100000, guid: c453c7f13caafdd4fbc543b5997c6872, type: 2}
+  ringColor: {r: 0.25, g: 1, b: 1, a: 0.95}
+  ringRadius: 0.95
+  ringWidth: 0.09
 --- !u!1001 &7461422579825254457
 PrefabInstance:
   m_ObjectHideFlags: 0

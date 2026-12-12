@@ -314,6 +314,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4274005684167638445, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2376799376712429269}
+    - targetCorrespondingSourceObject: {fileID: 4274005684167638445, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4069397377551768543}
   m_SourcePrefab: {fileID: 100100000, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
 --- !u!114 &2422501448522453510 stripped
 MonoBehaviour:
@@ -382,6 +385,32 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyBoss
   bossDisplayName: NULL-SOVEREIGN
+--- !u!114 &4069397377551768543
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5582995945473599829}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
+  staggerDamage: 54
+  staggerDuration: 2.8
+  decayDelay: 2
+  decayPerSecond: 0.12
+  immunityAfterStagger: 1.5
+  phaseTwoThreshold: 0.5
+  pauseWhileStaggered: []
+  kneelTarget: {fileID: 0}
+  kneelPitch: 22
+  kneelDrop: 0.35
+  sparkBurst: {fileID: 1942649764830191510, guid: 78af2159c83b0834c82f86377b8d9f09, type: 3}
+  sparkInterval: 0.45
+  combatAudio: {fileID: 0}
+  staggerSound: 3
 --- !u!4 &5843070303183800636 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2827233375005056452, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
