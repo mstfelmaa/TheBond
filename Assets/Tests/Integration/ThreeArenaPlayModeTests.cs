@@ -10,15 +10,19 @@ using UnityEngine.TestTools;
 
 namespace TheBond.Integration.Tests
 {
-    /// <summary>All three sectors: load, wiring, Clear / Game Over, overlay and the sector chain.</summary>
+    /// <summary>All five sectors: load, wiring, Clear / Game Over, overlay and the sector chain.</summary>
     public class ThreeArenaPlayModeTests
     {
-        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
+        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
 
         // Mixed rosters: melee + ranged physical, slow + fast digital.
-        static int ExpectedPhysical(string arena) => arena == "FirstArena" ? 9 : arena == "SecondArena" ? 8 : 8;
-        static int ExpectedDigital(string arena) => arena == "FirstArena" ? 7 : arena == "SecondArena" ? 7 : 8;
-        static string ExpectedNext(string arena) => arena == "FirstArena" ? "SecondArena" : arena == "SecondArena" ? "ThirdArena" : "FirstArena";
+        // Sector 03 is physical-heavy (reactor deck), Sector 04 digital-heavy (data vault).
+        static readonly int[] Physical = { 9, 10, 15, 4, 9 };
+        static readonly int[] Digital = { 7, 8, 4, 17, 10 };
+        static int Index(string arena) => System.Array.IndexOf(Arenas, arena);
+        static int ExpectedPhysical(string arena) => Physical[Index(arena)];
+        static int ExpectedDigital(string arena) => Digital[Index(arena)];
+        static string ExpectedNext(string arena) => Index(arena) == Arenas.Length - 1 ? "FirstArena" : Arenas[Index(arena) + 1];
 
         static IEnumerator Load(string arena)
         {
@@ -45,8 +49,8 @@ namespace TheBond.Integration.Tests
         {
             string[] expected = new[] { "MainMenu" }.Concat(Arenas).Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray();
             var enabled = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-            CollectionAssert.AreEqual(expected, enabled.Take(4).ToArray());
-            for (int i = 0; i < 4; i++)
+            CollectionAssert.AreEqual(expected, enabled.Take(6).ToArray());
+            for (int i = 0; i < 6; i++)
                 Assert.AreEqual(expected[i], EditorBuildSettings.scenes[i].path, $"Build Settings index {i}");
         }
 
@@ -77,7 +81,7 @@ namespace TheBond.Integration.Tests
             Component flow = Flow();
             Assert.AreSame(player.GetComponent<Health>(), Get(flow, "Player"));
             Assert.AreEqual(ExpectedNext(arena), Get(flow, "NextScene"));
-            Assert.AreEqual(arena == "ThirdArena", Get(flow, "IsFinalSector"));
+            Assert.AreEqual(arena == "FifthArena", Get(flow, "IsFinalSector"));
             StringAssert.StartsWith($"SECTOR 0{System.Array.IndexOf(Arenas, arena) + 1} //", (string)Get(flow, "SectorTitle"));
             Assert.IsFalse((bool)Get(Hud(), "OverlayVisible"));
         }
@@ -113,7 +117,7 @@ namespace TheBond.Integration.Tests
             Assert.IsFalse((bool)Get(flow, "IsGameOver"));
             Component hud = Hud();
             Assert.IsTrue((bool)Get(hud, "OverlayVisible"));
-            if (arena == "ThirdArena")
+            if (arena == "FifthArena")
             {
                 Assert.AreEqual("BODY SECURED", Get(hud, "OverlayTitle"));
                 Assert.AreEqual("PLAY AGAIN", Get(hud, "PrimaryButtonLabel"));

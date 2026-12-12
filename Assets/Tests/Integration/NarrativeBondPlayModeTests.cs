@@ -51,6 +51,14 @@ namespace TheBond.Integration.Tests
         static string Tier() => Run.GetProperty("Bond").GetValue(null).GetType().GetProperty("Tier").GetValue(Run.GetProperty("Bond").GetValue(null)).ToString();
         static string[] Lines(string text) => text.Split('\n');
 
+        // Sectors 03 / 04 carry placeholder arrivals from CampaignScript (the single swap-in point for Narrative).
+        static string[] CampaignEntry(int sector)
+        {
+            var script = Type.GetType("TheBond.Managers.CampaignScript, Assembly-CSharp", true);
+            var lines = (System.Collections.IEnumerable)script.GetMethod("GetEntry").Invoke(null, new object[] { sector });
+            return lines.Cast<object>().Select(l => (string)l.GetType().GetProperty("Text").GetValue(l)).ToArray();
+        }
+
         static Health[] Enemies() => GameObject.Find("Enemies").GetComponentsInChildren<Health>();
 
         static IEnumerator ClearSector()
@@ -107,9 +115,24 @@ namespace TheBond.Integration.Tests
             Call(Hud(), "ChooseReply", second);
             AssertBond(expectedBond);
 
+            // Sectors 03 and 04: placeholder choices (+10 / -10); a warm then a distant reply keeps the Bond.
+            int[] middle = { 0, 1 };
+            string[] middleScenes = { "ThirdArena", "FourthArena" };
+            for (int i = 0; i < 2; i++)
+            {
+                flow = Flow();
+                Call(flow, "LoadNextSector");
+                yield return WaitForNewFlow(flow, middleScenes[i]);
+                yield return ClearSector();
+                Assert.IsNotNull(Get(Hud(), "ChoicePrompt"), $"Sector 0{i + 3} ends on a reply choice");
+                Assert.IsFalse((bool)Get(Hud(), "PrimaryButtonEnabled"));
+                Call(Hud(), "ChooseReply", middle[i]);
+            }
+            AssertBond(expectedBond);
+
             flow = Flow();
             Call(flow, "LoadNextSector");
-            yield return WaitForNewFlow(flow, "ThirdArena");
+            yield return WaitForNewFlow(flow, "FifthArena");
             AssertBond(expectedBond);
             yield return ClearSector();
             hud = Hud();
@@ -127,7 +150,7 @@ namespace TheBond.Integration.Tests
             AssertBond(50);
         }
 
-        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
+        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
 
         [UnityTest]
         public IEnumerator Arrival_ShowsEntryLinesInOrder([ValueSource(nameof(Arenas))] string arena)
@@ -139,7 +162,9 @@ namespace TheBond.Integration.Tests
                 ? new[] { "Same as last time? I go first.", "Last time you said that, you kissed me." }
                 : arena == "SecondArena"
                     ? new[] { "They copied me here. I remember hoping you wouldn’t come where they could get you, too." }
-                    : new[] { "That’s my hand on the glass. Why is it bleeding?", "Look at me, love. I’m getting you out." };
+                    : arena == "FifthArena"
+                        ? new[] { "That’s my hand on the glass. Why is it bleeding?", "Look at me, love. I’m getting you out." }
+                        : CampaignEntry(arena == "ThirdArena" ? 3 : 4);
             CollectionAssert.AreEqual(expected, (string[])Get(hud, "ArrivalLineTexts"));
             Assert.AreEqual(expected[0], Get(hud, "SubtitleText"));
             for (int i = 1; i < expected.Length; i++)

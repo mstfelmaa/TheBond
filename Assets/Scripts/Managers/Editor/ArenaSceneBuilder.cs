@@ -35,6 +35,12 @@ namespace TheBond.Managers.EditorTools
         const float Gate1X = 26f, Gate2X = 60f;
         static readonly float[] GateXs = { Gate1X, Gate2X };
         static readonly Vector3[] TerminalPositions = { new Vector3(22.5f, 0f, 4.55f), new Vector3(56.5f, 0f, 4.55f) };
+        /// <summary>Build Settings order: 0 MainMenu, 1-5 the sectors.</summary>
+        public static readonly string[] SceneOrder = { "MainMenu", "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
+        // Zone 2 "Hold the Ring" Sync Breach: ring around a data node on the north wall.
+        static readonly Vector3 HackRingCentre = new Vector3(43f, 0f, 3f);
+        const float HackRingRadius = 3f;
+        const string BreachPocket = "Breach Reinforcements";
         static readonly Vector3 CapsulePosition = new Vector3(86.5f, 0f, 0.3f);
         // Ceiling light bars every 11 m along the north edge, with downward fill spots over the walkway.
         const float LightBarSpacing = 11f;
@@ -49,6 +55,7 @@ namespace TheBond.Managers.EditorTools
         static readonly Color NeonCyan = new Color(0f, 0.847f, 1f);            // #00D8FF
         static readonly Color DeepTeal = new Color(0.071f, 0.478f, 0.58f);     // #127A94
         static readonly Color Warning = new Color(1f, 0.16f, 0.1f);
+        static readonly Color VaultSilver = new Color(0.55f, 0.6f, 1f);
 
         // Data pillar accents: cyan strips sit on the Unity +/-Z faces, purple on +/-X. The 45 degree camera
         // looks along +X+Z, so yaw 45 turns a cyan face toward it and yaw -45 a purple one.
@@ -63,14 +70,16 @@ namespace TheBond.Managers.EditorTools
             BuildFirstArena();
             BuildSecondArena();
             BuildThirdArena();
+            BuildFourthArena();
+            BuildFifthArena();
             RegisterBuildScenes();
-            Debug.Log("[ArenaSceneBuilder] Built MainMenu, FirstArena, SecondArena and ThirdArena and registered them in Build Settings.");
+            Debug.Log("[ArenaSceneBuilder] Built MainMenu and the five sectors and registered them in Build Settings.");
         }
 
         static void RegisterBuildScenes()
         {
             var scenes = new List<EditorBuildSettingsScene>();
-            foreach (string name in new[] { "MainMenu", "FirstArena", "SecondArena", "ThirdArena" })
+            foreach (string name in SceneOrder)
                 scenes.Add(new EditorBuildSettingsScene(GameSceneFolder + name + ".unity", true));
             // Keep any other scene that was already listed, after the game scenes and disabled.
             foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
@@ -84,10 +93,10 @@ namespace TheBond.Managers.EditorTools
         {
             // Golden-amber dust haze, deep brown-slate shadows (#1E0F06), warm low sun through the window bays.
             ProfilePath = GameSceneFolder + "FirstArenaVolumeProfile.asset",
-            Ambient = new Color(0.3f, 0.19f, 0.11f), Exposure = 0.6f, Lift = 0.07f, BarFill = 7f,
+            Ambient = new Color(0.3f, 0.19f, 0.11f), Exposure = 0.5f, Lift = 0.03f, BarFill = 7f,
             KeyColor = new Color(1f, 0.66f, 0.3f), KeyIntensity = 1.9f, KeyRotation = Quaternion.Euler(30f, 205f, 0f),
             FillColor = new Color(0.35f, 0.62f, 0.75f), FillIntensity = 0.4f,
-            Fog = new Color(0.47f, 0.27f, 0.08f), FogStart = 16f, FogEnd = 92f,
+            Fog = new Color(0.47f, 0.27f, 0.08f), FogStart = 40f, FogEnd = 230f,
             ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 16f,
             Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
@@ -96,10 +105,10 @@ namespace TheBond.Managers.EditorTools
         {
             // Deep indigo-violet night, vivid magenta / electric cyan neon pools on the wet floor.
             ProfilePath = GameSceneFolder + "SecondArenaVolumeProfile.asset",
-            Ambient = new Color(0.16f, 0.12f, 0.3f), Exposure = 0.7f, Lift = 0.08f, BarFill = 9f,
+            Ambient = new Color(0.16f, 0.12f, 0.3f), Exposure = 0.6f, Lift = 0.035f, BarFill = 9f,
             KeyColor = new Color(0.6f, 0.48f, 1f), KeyIntensity = 0.85f, KeyRotation = Quaternion.Euler(55f, 215f, 0f),
             FillColor = new Color(0.2f, 0.75f, 1f), FillIntensity = 0.45f,
-            Fog = new Color(0.075f, 0.035f, 0.15f), FogStart = 22f, FogEnd = 120f,
+            Fog = new Color(0.075f, 0.035f, 0.15f), FogStart = 55f, FogEnd = 300f,
             ColorFilter = new Color(0.95f, 0.9f, 1f), BloomTint = new Color(1f, 0.55f, 0.85f), Saturation = 18f,
             Shadow = new Color(0.03f, 0.015f, 0.07f),
         };
@@ -107,27 +116,51 @@ namespace TheBond.Managers.EditorTools
         static readonly SectorLook RainyTeal = new SectorLook
         {
             // Rainy teal / midnight-blue skyline (#071E2B, #127A94), cold cyan hero light on the capsule.
-            ProfilePath = GameSceneFolder + "ThirdArenaVolumeProfile.asset",
-            Ambient = new Color(0.1f, 0.2f, 0.25f), Exposure = 0.7f, Lift = 0.08f, BarFill = 9f,
+            ProfilePath = GameSceneFolder + "FifthArenaVolumeProfile.asset",
+            Ambient = new Color(0.1f, 0.2f, 0.25f), Exposure = 0.6f, Lift = 0.035f, BarFill = 9f,
             KeyColor = new Color(0.55f, 0.82f, 1f), KeyIntensity = 0.95f, KeyRotation = Quaternion.Euler(58f, 210f, 0f),
             FillColor = new Color(0.07f, 0.48f, 0.58f), FillIntensity = 0.5f,
-            Fog = new Color(0.027f, 0.118f, 0.169f), FogStart = 20f, FogEnd = 105f,
+            Fog = new Color(0.027f, 0.118f, 0.169f), FogStart = 50f, FogEnd = 260f,
             ColorFilter = new Color(0.88f, 0.98f, 1f), BloomTint = new Color(0.6f, 0.95f, 1f), Saturation = 12f,
             Shadow = new Color(0.01f, 0.04f, 0.06f),
+        };
+
+        static readonly SectorLook CrimsonReactor = new SectorLook
+        {
+            // Red-amber industrial alarm deck: hot sodium key, oxblood shadows, ember bloom.
+            ProfilePath = GameSceneFolder + "ThirdArenaVolumeProfile.asset",
+            Ambient = new Color(0.26f, 0.12f, 0.08f), Exposure = 0.5f, Lift = 0.03f, BarFill = 8f,
+            KeyColor = new Color(1f, 0.5f, 0.28f), KeyIntensity = 1.5f, KeyRotation = Quaternion.Euler(40f, 210f, 0f),
+            FillColor = new Color(1f, 0.62f, 0.3f), FillIntensity = 0.4f,
+            Fog = new Color(0.2f, 0.06f, 0.035f), FogStart = 50f, FogEnd = 260f,
+            ColorFilter = new Color(1f, 0.9f, 0.84f), BloomTint = new Color(1f, 0.5f, 0.3f), Saturation = 14f,
+            Shadow = new Color(0.1f, 0.02f, 0.012f),
+        };
+
+        static readonly SectorLook ObsidianVault = new SectorLook
+        {
+            // Deep indigo-silver server gallery: cool silver key, violet fill, near-black indigo shadows.
+            ProfilePath = GameSceneFolder + "FourthArenaVolumeProfile.asset",
+            Ambient = new Color(0.14f, 0.14f, 0.26f), Exposure = 0.6f, Lift = 0.035f, BarFill = 9f,
+            KeyColor = new Color(0.78f, 0.8f, 1f), KeyIntensity = 0.95f, KeyRotation = Quaternion.Euler(52f, 215f, 0f),
+            FillColor = new Color(0.45f, 0.35f, 1f), FillIntensity = 0.45f,
+            Fog = new Color(0.045f, 0.045f, 0.11f), FogStart = 55f, FogEnd = 300f,
+            ColorFilter = new Color(0.92f, 0.94f, 1f), BloomTint = new Color(0.7f, 0.75f, 1f), Saturation = 6f,
+            Shadow = new Color(0.03f, 0.03f, 0.08f),
         };
 
         static readonly SectorLook MenuLook = new SectorLook
         {
             ProfilePath = GameSceneFolder + "MainMenuVolumeProfile.asset",
-            Ambient = new Color(0.32f, 0.2f, 0.11f), Exposure = 0.55f, Lift = 0.06f, BarFill = 6f,
+            Ambient = new Color(0.32f, 0.2f, 0.11f), Exposure = 0.45f, Lift = 0.03f, BarFill = 6f,
             KeyColor = new Color(1f, 0.64f, 0.28f), KeyIntensity = 1.8f, KeyRotation = Quaternion.Euler(14f, 195f, 0f),
             FillColor = new Color(0.3f, 0.55f, 0.7f), FillIntensity = 0.2f,
-            Fog = new Color(0.55f, 0.32f, 0.1f), FogStart = 12f, FogEnd = 170f,
+            Fog = new Color(0.55f, 0.32f, 0.1f), FogStart = 30f, FogEnd = 420f,
             ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 14f,
             Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
 
-        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss }
+        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss, DigitalBoss }
 
         readonly struct Spawn
         {
@@ -152,6 +185,7 @@ namespace TheBond.Managers.EditorTools
         static Spawn H(float x, float z) => new Spawn(Kind.Heavy, x, z);
         static Spawn X(float x, float z) => new Spawn(Kind.Disruptor, x, z);
         static Spawn B(float x, float z) => new Spawn(Kind.Boss, x, z);
+        static Spawn N(float x, float z) => new Spawn(Kind.DigitalBoss, x, z);
 
         // Floor-detail tiles: roots on the 2 m grid (x -8..90, z -4..6); a root covers X/Z [root-2, root].
         static IEnumerable<Vector2Int> Row(int z, int fromX, int toX, int step)
@@ -196,7 +230,6 @@ namespace TheBond.Managers.EditorTools
             PlaceProp(rack, "Server Rack", new Vector3(88.6f, 0f, -4.05f), d, 90f);
             PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
 
-            // Golden sun pools under each window bay, cyan guide accents, burnt-amber rim along the parapet.
             for (float x = -6f; x <= 86f; x += 8f)
                 PointLight(l, "Window Sun Pool", new Vector3(x, 3f, 5f), HazeGold, 2.6f, 7.5f);
             for (float x = -4f; x <= 88f; x += 8f)
@@ -205,20 +238,20 @@ namespace TheBond.Managers.EditorTools
                 PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), BurntAmber, 1.3f, 4f);
             PointLight(l, "Terminal Glow", new Vector3(88.8f, 1.3f, 3.4f), SoftCyan, 1.4f, 3f);
 
-            // Slanted monoliths and distant overpasses in the golden haze.
             GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
             Towers(b, towerA, 32f, 11, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 11f, 1.3f, 2.1f, 5f);
             Overpass(b, 19f, WindowBandY(19f, 5.2f), -10f, 180f, 3.5f);
             Overpass(b, 40f, WindowBandY(40f, 4.2f), -4f, 190f, 4.5f);
 
+            arena.AddExplosives((12f, -4.6f), (13f, -4.2f), (31f, 4.5f), (46f, -4.6f), (47f, -4.2f), (70f, 4.5f));
+            arena.AddMemory(24f, -4.4f);
+            arena.AddMemory(64f, -3.9f);
             arena.Finish("FirstArena", 1, "WARDEN-01", new[]
             {
                 // Zone 1 (Breach): exactly 3 PhysicalEnemy + 3 DigitalEnemy across the sector (COMBAT's FirstArena test).
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), D(5f, 1f), P(6.5f, -3.6f)),
                 new PocketSpec("Breach B", 10f, 0, P(16f, 2.8f), F(18.5f, 0f), R(21f, -3.2f)),
-                // Zone 2 (Escalation).
                 new PocketSpec("Escalation", Gate1X + 2f, 1, P(36f, -2f), R(40f, 3f), H(44f, 0f), X(46f, -3f), F(50f, 2f)),
-                // Zone 3 (Boss climax).
                 new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), R(74f, -4f), F(76f, 4f), R(82f, 3f)),
             });
         }
@@ -227,14 +260,13 @@ namespace TheBond.Managers.EditorTools
         [MenuItem("TheBond/Integration/Build Arena/02 Second Arena")]
         public static void BuildSecondArena()
         {
-            // Zig-zag pathway between the two lanes.
             var arena = new ArenaBuild("SECTOR 02 // NEON MAGENTA PASSAGE", "ThirdArena", false, NeonPassage, NeonMagenta, new Color(1f, 0.82f, 0.95f),
                 Tiles(Row(0, -6, 88, 8), Row(2, -2, 88, 8), Row(4, 2, 88, 8)));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
             foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (11f, 2f, -15f), (12f, -3f, 20f), (20f, -0.5f, 85f),
-                         (31f, 1.5f, -15f), (37f, -3.4f, 10f), (42f, 2.2f, -25f), (52f, -1f, 85f),
+                         (31f, 1.5f, -15f), (37f, -3.4f, 10f), (49f, 2.4f, -25f), (52f, -2f, 85f),
                          (67f, 2.6f, -15f), (69f, -2.8f, 20f), (85f, 1f, 80f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
@@ -242,7 +274,7 @@ namespace TheBond.Managers.EditorTools
                 PlaceProp(rack, "Server Rack", new Vector3(x, 0f, z), d);
             var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
             int n = 0;
-            foreach (float x in new[] { 6f, 33f, 46f, 70f, 84f })
+            foreach (float x in new[] { 6f, 33f, 70f, 84f })
             {
                 bool cyan = n++ % 2 == 0;
                 PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, cyan ? CyanPillarYaw : PurplePillarYaw);
@@ -253,7 +285,6 @@ namespace TheBond.Managers.EditorTools
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
             PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
 
-            // Magenta / cyan light pools on the wet floor, alternating sides down the passage.
             n = 0;
             for (float x = -6f; x <= 86f; x += 6f)
             {
@@ -263,7 +294,6 @@ namespace TheBond.Managers.EditorTools
             for (float x = -2f; x <= 86f; x += 11f)
                 PointLight(l, "Window Neon Spill", new Vector3(x, 3.2f, 5.2f), new Color(0.55f, 0.3f, 1f), 1.8f, 6f);
 
-            // Skyscrapers, neon billboards and steel skybridges just beyond the glass.
             GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
             Towers(b, towerB, 38f, 22, new[] { 24f, 36f, 50f, 66f }, -6f, 170f, 10f, 1.2f, 1.9f, 0f);
             Material magentaAd = BillboardMaterial("M_Billboard_Magenta", NeonMagenta);
@@ -279,21 +309,162 @@ namespace TheBond.Managers.EditorTools
             Overpass(b, 9.5f, WindowBandY(9.5f, 3.6f), -12f, 180f, 1.6f);
             Overpass(b, 27f, WindowBandY(27f, 5f), -8f, 190f, 3f);
 
+            arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (18f, 4.4f), (35f, -4.6f), (50f, 4.5f), (51.2f, 4.2f), (72f, -4.6f), (80f, 4.5f));
+            arena.AddHackZone();
+            arena.AddMemory(24f, -4.4f);
+            arena.AddMemory(65f, -3.9f);
             arena.Finish("SecondArena", 2, "VEX-09 ENFORCER", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
                 new PocketSpec("Breach B", 8f, 0, P(15f, 2f), D(17f, -0.5f), F(21f, 3f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, R(34f, -3f), H(40f, 1f), X(44f, -2f), P(47f, 3f), F(50f, -1f)),
+                new PocketSpec("Escalation", Gate1X + 2f, 1, R(34f, -3f), H(38f, -1f), X(48f, -2f), P(50f, 0f), F(52f, 3f)),
+                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, P(55f, -3f), F(56f, 3f), R(57f, 0f)),
                 new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), H(74f, 3.5f), D(75f, -3.5f), F(83f, -2f)),
             });
         }
 
-        // ---------------------------------------------------------------- Sector 03: Rainy teal containment
+        // ---------------------------------------------------------------- Sector 03: Crimson reactor deck
         [MenuItem("TheBond/Integration/Build Arena/03 Third Arena")]
         public static void BuildThirdArena()
         {
+            // Hazard-striped reactor deck: red-amber alarm light and dense explosive node traps.
+            var arena = new ArenaBuild("SECTOR 03 // CRIMSON REACTOR DECK", "FourthArena", false, CrimsonReactor, Warning, new Color(1f, 0.82f, 0.7f),
+                Tiles(Row(-2, -6, 88, 6), Row(2, -4, 88, 6), Row(4, 8, 80, 12)));
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
+            var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
+            foreach (var (x, z, yaw) in new[] { (0f, 1f, 70f), (12f, -1.5f, 20f), (17f, 3f, -15f), (21f, -2.5f, 10f),
+                         (31f, 1f, 15f), (36f, -2f, 80f), (49f, -1f, 25f), (53f, 3.2f, -20f),
+                         (68f, 2.6f, -20f), (70f, -3f, 15f), (86f, 0.5f, 80f) })
+                PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
+            var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 20f), (-7.4f, -5f, -15f), (8f, 5f, 25f), (27.5f, 5.1f, 10f), (38f, 5f, -20f),
+                         (58f, -5f, 30f), (64f, 5f, -12f), (88f, 4.6f, 18f), (88.3f, -4.8f, -25f) })
+                PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
+            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
+            foreach (var (x, z) in new[] { (11.5f, 5.05f), (12.55f, 5.05f), (75f, 5.05f), (76.05f, 5.05f) })
+                PlaceProp(rack, "Reactor Control Rack", new Vector3(x, 0f, z), d);
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            foreach (float x in new[] { 5f, 33f, 49f, 69f, 82f })
+            {
+                PlaceProp(pillar, "Coolant Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
+                PointLight(l, "Coolant Glow", new Vector3(x, 2.2f, 4.1f), Amber, 1.4f, 3.2f);
+            }
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+
+            // Rotating-alarm feel: alternating red / amber pools along the window line and the parapet.
+            int n = 0;
+            for (float x = -6f; x <= 86f; x += 7f)
+            {
+                bool red = n++ % 2 == 0;
+                PointLight(l, red ? "Alarm Light (Red)" : "Alarm Light (Amber)", new Vector3(x, 2.9f, 5.2f), red ? Warning : Amber, 2.2f, 5.5f);
+            }
+            for (float x = -4f; x <= 88f; x += 10f)
+                PointLight(l, "Reactor Floor Glow", new Vector3(x, 0.5f, -5.4f), new Color(1f, 0.35f, 0.12f), 1.6f, 4.2f);
+
+            GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
+            Towers(b, towerA, 32f, 44, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 11f, 1.2f, 2f, 3f);
+            Material redAd = BillboardMaterial("M_Billboard_Red", new Color(1f, 0.2f, 0.12f));
+            for (float x = 12f; x <= 160f; x += 26f)
+            {
+                Billboard(b, new Vector3(x, WindowBandY(13f, 3.2f), 13f), 205f, 2.6f, redAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(13f, 4.6f), 11f), Warning, 5f, 13f);
+            }
+            Overpass(b, 24f, WindowBandY(24f, 4.8f), -8f, 190f, 3.5f);
+
+            // Densest trap field: clusters by every cover line.
+            arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (15f, 4.4f), (16f, 4.1f), (19f, 0.6f),
+                (32f, -4.6f), (33f, -4.2f), (36f, 4.4f), (48f, -4.6f), (50f, -4.3f), (53f, 4.6f),
+                (66f, -4.6f), (67f, -4.2f), (71f, 4.5f), (76f, -4.6f), (79f, 4.6f), (80.2f, 4.2f), (85f, -4.4f));
+            arena.AddHackZone();
+            arena.AddMemory(24f, -4.4f);
+            arena.Finish("ThirdArena", 3, "PYRE-04 JUGGERNAUT", new[]
+            {
+                new PocketSpec("Breach A", float.NegativeInfinity, 0, P(3f, -3f), P(5f, 2.5f), D(4f, 0f), R(8f, -1f)),
+                new PocketSpec("Breach B", 8f, 0, H(16f, 1f), F(18f, -3f), R(21f, 3f)),
+                new PocketSpec("Escalation", Gate1X + 2f, 1, H(34f, -2f), R(38f, 2.5f), X(47f, -3f), P(49f, 2f), F(51f, 0f)),
+                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, P(55f, -3f), R(56f, 3f), H(57f, 0f)),
+                new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), R(73f, -4f), P(75f, 4f), H(82f, -2f)),
+            });
+        }
+
+        // ---------------------------------------------------------------- Sector 04: Obsidian data vault
+        [MenuItem("TheBond/Integration/Build Arena/04 Fourth Arena")]
+        public static void BuildFourthArena()
+        {
+            // Deep indigo-silver server gallery; digital-heavy waves and the NULL-SOVEREIGN digital boss.
+            var arena = new ArenaBuild("SECTOR 04 // OBSIDIAN DATA VAULT", "FifthArena", false, ObsidianVault, VaultSilver, new Color(0.85f, 0.88f, 1f),
+                Tiles(Row(0, -6, 88, 4), Row(4, -4, 88, 8)));
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
+            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
+            foreach (var (x, z) in new[] { (11f, 5.05f), (12.05f, 5.05f), (13.1f, 5.05f), (14.15f, 5.05f), (47f, 5.05f), (48.05f, 5.05f), (49.1f, 5.05f),
+                         (69f, 5.05f), (70.05f, 5.05f), (71.1f, 5.05f), (72.15f, 5.05f), (36f, -5.05f), (62f, -5.05f) })
+            {
+                PlaceProp(rack, "Vault Server Rack", new Vector3(x, 0f, z), d);
+            }
+            for (float x = 12.5f; x <= 72f; x += 29.5f)
+                PointLight(l, "Server Row Glow", new Vector3(x, 1.6f, 4.2f), new Color(0.5f, 0.55f, 1f), 2f, 5f);
+            var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
+            foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (11f, 1.8f, -15f), (18f, -2.2f, 20f), (31f, 1.2f, -15f),
+                         (36f, -2.5f, 80f), (50f, -1.5f, 25f), (53f, 2.4f, -20f), (68f, -2.5f, 15f), (70f, 2.4f, -20f), (86f, 0.5f, 80f) })
+                PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            int n = 0;
+            foreach (float x in new[] { 6f, 30f, 66f, 80f })
+            {
+                bool cyan = n++ % 2 == 0;
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, cyan ? CyanPillarYaw : PurplePillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), cyan ? NeonCyan : new Color(0.62f, 0.4f, 1f), 1.5f, 3.4f);
+            }
+            var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 15f), (-7.4f, -5f, -20f), (25f, 5f, 18f), (58f, -5f, -14f), (88f, 4.6f, 22f), (88.3f, -4.8f, -18f) })
+                PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+
+            n = 0;
+            for (float x = -6f; x <= 86f; x += 8f)
+            {
+                bool silver = n++ % 2 == 0;
+                PointLight(l, silver ? "Silver Pool" : "Indigo Pool", new Vector3(x, 1.4f, silver ? 3.4f : -3.4f), silver ? new Color(0.8f, 0.85f, 1f) : new Color(0.45f, 0.35f, 1f), 2.6f, 6f);
+            }
+            for (float x = 0f; x <= 88f; x += 11f)
+                PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), new Color(0.55f, 0.6f, 1f), 1.4f, 4f);
+
+            GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
+            Towers(b, towerB, 38f, 55, new[] { 24f, 36f, 50f, 66f }, -6f, 170f, 10f, 1.2f, 2f, 0f);
+            Material violetAd = BillboardMaterial("M_Billboard_Violet", new Color(0.6f, 0.45f, 1f));
+            Material silverAd = BillboardMaterial("M_Billboard_Silver", new Color(0.8f, 0.86f, 1f));
+            n = 0;
+            for (float x = 6f; x <= 160f; x += 17f)
+            {
+                bool violet = n++ % 2 == 0;
+                float z = violet ? 12f : 15f;
+                Billboard(b, new Vector3(x, WindowBandY(z, 3.2f), z), 205f, 2.6f, violet ? violetAd : silverAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(z, 4.6f), z - 2f), violet ? new Color(0.6f, 0.45f, 1f) : new Color(0.8f, 0.86f, 1f), 5f, 13f);
+            }
+            Overpass(b, 18f, WindowBandY(18f, 4.4f), -10f, 190f, 2.5f);
+
+            arena.AddExplosives((9f, -4.6f), (10f, -4.2f), (24f, -4.4f), (33f, 4.5f), (47f, -4.6f), (52f, -4.4f), (75f, 4.6f), (81f, -4.6f));
+            arena.AddHackZone();
+            arena.AddMemory(19f, -4.4f);
+            arena.AddMemory(65f, -3.9f);
+            arena.Finish("FourthArena", 4, "NULL-SOVEREIGN", new[]
+            {
+                new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), F(5f, 1f), P(7f, -3.5f)),
+                new PocketSpec("Breach B", 8f, 0, D(15f, 2f), X(17f, -1f), F(20f, 3f), R(21f, -3f)),
+                new PocketSpec("Escalation", Gate1X + 2f, 1, X(34f, -3f), D(37f, 2f), F(47f, -2f), H(49f, 3f), X(51f, 0f)),
+                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, F(55f, -3f), D(56f, 3f), X(57f, 0f)),
+                new PocketSpec("Boss Climax", Gate2X + 4f, 2, N(78f, 0f), D(73f, -4f), F(75f, 4f), X(82f, 3f), R(80f, -3f)),
+            });
+        }
+
+        // ---------------------------------------------------------------- Sector 05: Rainy teal containment (final)
+        [MenuItem("TheBond/Integration/Build Arena/05 Fifth Arena")]
+        public static void BuildFifthArena()
+        {
             // The pathway converges on the capsule at the far east end, behind the boss arena.
-            var arena = new ArenaBuild("SECTOR 03 // RAINY TEAL CONTAINMENT", "FirstArena", true, RainyTeal, DeepTeal, new Color(0.82f, 0.96f, 1f),
+            var arena = new ArenaBuild("SECTOR 05 // RAINY TEAL CONTAINMENT", "FirstArena", true, RainyTeal, DeepTeal, new Color(0.82f, 0.96f, 1f),
                 Tiles(Row(2, -6, 76, 6), Row(2, 78, 88, 2), Row(0, 84, 84, 1), Row(4, 84, 84, 1)));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
@@ -314,7 +485,7 @@ namespace TheBond.Managers.EditorTools
                          (68f, 2.8f, -20f), (70f, -3f, 15f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            foreach (float x in new[] { 8f, 33f, 47f, 67f })
+            foreach (float x in new[] { 8f, 33f, 67f })
             {
                 PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
                 PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), SoftCyan, 1.3f, 3.2f);
@@ -323,12 +494,11 @@ namespace TheBond.Managers.EditorTools
             PlaceProp(rack, "Server Rack", new Vector3(88.6f, 0f, -5.1f), d, 90f);
             PlaceProp(rack, "Server Rack", new Vector3(80f, 0f, -5.05f), d);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 19f), (15f, -5f, 28f), (31f, -5f, 33f), (43f, 5f, -24f), (58f, -5f, 20f), (74f, 5f, -15f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 19f), (15f, -5f, 28f), (31f, -5f, 33f), (38f, 5f, -24f), (58f, -5f, 20f), (74f, 5f, -15f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
             PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(89.2f, 0f, 1.6f), d, -90f);
             PointLight(l, "Terminal Glow", new Vector3(88.7f, 1.3f, 1.6f), SoftCyan, 1.4f, 3f);
 
-            // Red / amber containment warnings along the window line and the parapet.
             int n = 0;
             for (float x = -4f; x <= 80f; x += 8f)
             {
@@ -338,7 +508,6 @@ namespace TheBond.Managers.EditorTools
             for (float x = 0f; x <= 88f; x += 10f)
                 PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), DeepTeal, 1.8f, 4f);
 
-            // Illuminated teal towers and glowing billboards in the rain.
             GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
             Towers(b, towerB, 38f, 33, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 10.5f, 1.2f, 2f, 0f);
             Material tealAd = BillboardMaterial("M_Billboard_Teal", new Color(0.2f, 0.95f, 1f));
@@ -350,11 +519,15 @@ namespace TheBond.Managers.EditorTools
             Overpass(b, 30f, WindowBandY(30f, 4.8f), -8f, 190f, 3.5f);
 
             arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.38f));
-            arena.Finish("ThirdArena", 3, "AEGIS CONTAINMENT GUARD", new[]
+            arena.AddExplosives((11f, -4.6f), (12f, -4.2f), (28f, 4.5f), (36f, -4.6f), (50f, 4.6f), (63f, -4.6f), (74f, -4.5f), (79f, 4.6f));
+            arena.AddHackZone();
+            arena.AddMemory(25f, -4.4f);
+            arena.Finish("FifthArena", 5, "AEGIS CONTAINMENT GUARD", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(3f, -3f), D(4f, 3f), F(6.5f, 0f)),
                 new PocketSpec("Breach B", 6f, 0, R(14f, -3.5f), D(16f, -1f), P(18f, 2f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, H(36f, 2f), X(38f, -3f), R(42f, 3.5f), X(46f, 1f), F(50f, -3f)),
+                new PocketSpec("Escalation", Gate1X + 2f, 1, H(36f, 2f), X(38f, -3f), R(48f, 3.5f), X(50f, -1f), F(52f, -3f)),
+                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, R(55f, -3f), X(56f, 3f), F(57f, 0f)),
                 new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(76f, 0f), R(72f, 3.8f), R(72f, -3.8f), X(80f, 3f), D(80f, -3f)),
             });
         }
@@ -444,6 +617,7 @@ namespace TheBond.Managers.EditorTools
             RenderSettings.fogColor = look.Fog;
             RenderSettings.fogStartDistance = look.FogStart;
             RenderSettings.fogEndDistance = look.FogEnd;
+            RenderSettings.fogDensity = 0.004f;   // 60% below Unity's 0.01 default (used if the mode is switched to exponential)
             Directional("Key Light", look.KeyColor, look.KeyIntensity, look.KeyRotation, true);
             Directional("Fill Light", look.FillColor, look.FillIntensity, Quaternion.Euler(35f, look.KeyRotation.eulerAngles.y + 180f, 0f), false);
         }
@@ -601,6 +775,116 @@ namespace TheBond.Managers.EditorTools
                 rainColor = color;
             }
 
+            readonly List<Vector3> explosives = new List<Vector3>();
+            readonly List<Vector3> memories = new List<Vector3>();
+            GameObject hackRoot, hackNode;
+
+            /// <summary>COMBAT's ExplosiveNode canisters, placed after the NavMesh bake.</summary>
+            public void AddExplosives(params (float x, float z)[] spots)
+            {
+                foreach (var (x, z) in spots) explosives.Add(new Vector3(x, 0f, z));
+            }
+
+            public void AddMemory(float x, float z) => memories.Add(new Vector3(x, 0f, z));
+
+            /// <summary>Zone 2 "Hold the Ring" Sync Breach: data node (baked as cover) and its glowing ring.</summary>
+            public void AddHackZone()
+            {
+                hackRoot = new GameObject("Sync Breach Ring");
+                hackRoot.transform.position = HackRingCentre;
+                hackNode = PlaceProp(Load(Env + "ENV_DataPillar_1x1x3.fbx"), "Breach Data Node", new Vector3(HackRingCentre.x, 0f, 4.9f), hackRoot.transform, CyanPillarYaw);
+                Material ring = TransparentGlow("M_BreachRing", new Color(0.25f, 0.95f, 1f, 0.22f), new Color(0.2f, 0.9f, 1f) * 1.4f);
+                Material fill = TransparentGlow("M_BreachFill", new Color(0.35f, 1f, 1f, 0.4f), new Color(0.3f, 1f, 1f) * 2.2f);
+                Disc(hackRoot.transform, "Ring Floor", HackRingRadius * 2f, 0.012f, ring);
+                Disc(hackRoot.transform, "Breach Progress Disc", 0.01f, 0.02f, fill);
+                var edge = new GameObject("Ring Edge").AddComponent<LineRenderer>();
+                edge.transform.SetParent(hackRoot.transform, false);
+                edge.useWorldSpace = false;
+                edge.loop = true;
+                edge.positionCount = 72;
+                for (int i = 0; i < 72; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 72f;
+                    edge.SetPosition(i, new Vector3(Mathf.Cos(a) * HackRingRadius, 0.04f, Mathf.Sin(a) * HackRingRadius));
+                }
+                edge.widthMultiplier = 0.09f;
+                edge.sharedMaterial = TransparentGlow("M_BreachEdge", new Color(0.4f, 1f, 1f, 0.95f), new Color(0.3f, 1f, 1f) * 3f);
+                edge.shadowCastingMode = ShadowCastingMode.Off;
+                var beam = new GameObject("Partner Breach Beam").AddComponent<LineRenderer>();
+                beam.transform.SetParent(hackRoot.transform, false);
+                beam.positionCount = 2;
+                beam.widthMultiplier = 0.06f;
+                beam.sharedMaterial = edge.sharedMaterial;
+                beam.shadowCastingMode = ShadowCastingMode.Off;
+                PointLight(hackRoot.transform, "Ring Light", HackRingCentre + new Vector3(0f, 1.4f, -0.5f), new Color(0.3f, 0.95f, 1f), 3f, 6f);
+            }
+
+            static void Disc(Transform parent, string name, float diameter, float height, Material material)
+            {
+                var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                disc.name = name;
+                Object.DestroyImmediate(disc.GetComponent<Collider>());
+                disc.transform.SetParent(parent, false);
+                disc.transform.localPosition = new Vector3(0f, height, 0f);
+                disc.transform.localScale = new Vector3(diameter, height * 0.5f, diameter);
+                var r = disc.GetComponent<MeshRenderer>();
+                r.sharedMaterial = material;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+
+            void FinishHazards(Transform player, Transform partner, EncounterDirector encounter, List<EncounterDirector.Pocket> pockets,
+                List<ZoneDirector.Zone> zones, int sectorNumber)
+            {
+                var hazards = new GameObject("Hazards").transform;
+                GameObject nodePrefab = Load("Assets/Prefabs/Combat/ExplosiveNode.prefab");
+                Health playerHealth = player.GetComponent<Health>();
+                foreach (Vector3 spot in explosives)
+                {
+                    GameObject node = Place(nodePrefab, "ExplosiveNode", spot, hazards);
+                    var so = new SerializedObject(node.GetComponent<TheBond.Combat.ExplosiveNode>());
+                    so.FindProperty("player").objectReferenceValue = playerHealth;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                if (hackRoot != null)
+                {
+                    int pocketIndex = pockets.FindIndex(p => p.name == BreachPocket);
+                    var hack = hackRoot.AddComponent<HackZone>();
+                    hack.Configure(player, partner, hackNode.transform, HackRingRadius, encounter, pocketIndex,
+                        hackRoot.transform.Find("Breach Progress Disc"), hackRoot.GetComponentsInChildren<LineRenderer>()[1],
+                        hackRoot.GetComponentInChildren<Light>());
+                    zones[1].breach = hack;
+                }
+
+                var memoryRoot = new GameObject("Memory Nodes").transform;
+                Material shard = SceneMaterial("M_MemoryShard", new Color(1f, 0.9f, 0.75f), new Color(1f, 0.78f, 0.5f) * 2.4f, 0.8f);
+                for (int i = 0; i < memories.Count && i < CampaignScript.MemoryCount(sectorNumber); i++)
+                {
+                    var node = new GameObject($"Memory Node {i + 1}");
+                    node.transform.SetParent(memoryRoot);
+                    node.transform.position = memories[i];
+                    var crystal = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                    crystal.name = "Memory Shard";
+                    Object.DestroyImmediate(crystal.GetComponent<Collider>());
+                    crystal.transform.SetParent(node.transform, false);
+                    crystal.transform.localPosition = new Vector3(0f, 1f, 0f);
+                    crystal.transform.localScale = new Vector3(0.3f, 0.45f, 0.3f);
+                    crystal.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+                    crystal.GetComponent<MeshRenderer>().sharedMaterial = shard;
+                    var glowObject = new GameObject("Memory Glow");
+                    glowObject.transform.SetParent(node.transform, false);
+                    glowObject.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+                    Light glow = glowObject.AddComponent<Light>();
+                    glow.type = LightType.Point;
+                    glow.color = new Color(1f, 0.8f, 0.55f);
+                    glow.intensity = 2f;
+                    glow.range = 3.5f;
+                    glow.shadows = LightShadows.None;
+                    node.AddComponent<MemoryNode>().Configure(player, sectorNumber, i, glow);
+                }
+            }
+
             public void Finish(string sceneName, int sectorNumber, string bossName, PocketSpec[] pockets)
             {
                 BakeNavMesh(floor, sceneName);
@@ -665,7 +949,8 @@ namespace TheBond.Managers.EditorTools
                         if (enemy.TryGetComponent(out EnemyRangedAttack ranged)) behaviours.Add(ranged);
                         if (enemy.TryGetComponent(out EnemyContactAttack contact)) behaviours.Add(contact);
                         if (enemy.TryGetComponent(out EnemyDisruptor disruptor)) behaviours.Add(disruptor);
-                        if (spawn.Kind == Kind.Boss && enemy.TryGetComponent(out EnemyBoss boss))
+                        if (enemy.TryGetComponent(out EnemyRadialBurst burst)) behaviours.Add(burst);
+                        if ((spawn.Kind == Kind.Boss || spawn.Kind == Kind.DigitalBoss) && enemy.TryGetComponent(out EnemyBoss boss))
                         {
                             var so = new SerializedObject(boss);
                             so.FindProperty("bossDisplayName").stringValue = bossName;
@@ -705,7 +990,9 @@ namespace TheBond.Managers.EditorTools
                     }
                     zones.Add(zone);
                 }
+                FinishHazards(player.transform, partner.transform, flow.GetComponent<EncounterDirector>(), encounterPockets, zones, sectorNumber);
                 flow.gameObject.AddComponent<ZoneDirector>().Configure(player.transform, zones, bossHealth, bossMarker, bossPursuer, bossName);
+                flow.gameObject.AddComponent<HazardFeedback>();
                 flow.gameObject.AddComponent<BondSynergy>().Configure(player.GetComponent<PlayerStats>(), player.GetComponent<PlayerBondSync>(),
                     player.GetComponent<Health>(), partner.GetComponent<PartnerAutoAttack>(), partner.GetComponentInChildren<PartnerBondTether>(true));
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
@@ -758,7 +1045,7 @@ namespace TheBond.Managers.EditorTools
                     foreach (Spawn s in p.Spawns)
                         counts[s.Kind] = counts.TryGetValue(s.Kind, out int c) ? c + 1 : 1;
                 int Get(Kind k) => counts.TryGetValue(k, out int v) ? v : 0;
-                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor in {pockets.Length} pockets.";
+                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss in {pockets.Length} pockets.";
             }
 
             static string PrefabName(Kind kind) => kind switch
@@ -769,6 +1056,7 @@ namespace TheBond.Managers.EditorTools
                 Kind.Heavy => "HeavyEnforcerEnemy",
                 Kind.Disruptor => "DigitalDisruptorEnemy",
                 Kind.Boss => "SectorBossEnemy",
+                Kind.DigitalBoss => "DigitalBossEnemy",
                 _ => "FastDigitalEnemy",
             };
 
@@ -1001,22 +1289,23 @@ namespace TheBond.Managers.EditorTools
             }
 
             var bloom = Override<Bloom>(profile);
-            bloom.threshold.Override(0.85f);
-            bloom.intensity.Override(0.75f);
-            bloom.scatter.Override(0.7f);
+            // Tight bloom: only real emitters glow, so light never washes over characters or floors.
+            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(0.38f);
+            bloom.scatter.Override(0.5f);
             bloom.tint.Override(look.BloomTint);
 
             Override<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
 
             var vignette = Override<Vignette>(profile);
-            vignette.intensity.Override(0.3f);
+            vignette.intensity.Override(0.24f);
             vignette.smoothness.Override(0.45f);
             vignette.color.Override(look.Shadow);
 
             Override<ChromaticAberration>(profile).intensity.Override(0.06f);
 
             var color = Override<ColorAdjustments>(profile);
-            color.contrast.Override(18f);
+            color.contrast.Override(26f);
             color.saturation.Override(look.Saturation);
             color.postExposure.Override(look.Exposure);
             color.colorFilter.Override(look.ColorFilter);
@@ -1110,6 +1399,29 @@ namespace TheBond.Managers.EditorTools
             instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.rotation);
             instance.transform.SetParent(parent, true);
             return instance;
+        }
+
+        static Material TransparentGlow(string name, Color baseColor, Color emission)
+        {
+            EnsureMaterialFolder();
+            string path = MaterialFolder + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            material.SetInt("_ZWrite", 0);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            material.SetColor("_BaseColor", new Color(Mathf.Min(1f, emission.r), Mathf.Min(1f, emission.g), Mathf.Min(1f, emission.b), baseColor.a));
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         static Transform FindChild(Transform root, string name)

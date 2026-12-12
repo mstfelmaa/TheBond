@@ -12,9 +12,9 @@ namespace TheBond.Managers
     /// </summary>
     public static class NarrativeRun
     {
-        const int Sectors = 3;
+        const int Sectors = CampaignScript.SectorCount;
 
-        static readonly int[] chosen = { -1, -1, -1, -1 };
+        static readonly int[] chosen = { -1, -1, -1, -1, -1, -1 };
 
         /// <summary>The run's Bond (0–100, starts at 50).</summary>
         public static BondState Bond { get; } = new BondState();
@@ -56,7 +56,7 @@ namespace TheBond.Managers
         /// </summary>
         public static NarrativeOption Choose(int sectorNumber, int optionIndex)
         {
-            NarrativeChoice choice = NarrativeScript.GetChoiceAfter(sectorNumber);
+            NarrativeChoice choice = CampaignScript.GetChoiceAfter(sectorNumber);
             NarrativeOption option = choice.Options[optionIndex];
             int previous = chosen[sectorNumber];
             if (previous >= 0) Bond.Modify(-choice.Options[previous].BondDelta);

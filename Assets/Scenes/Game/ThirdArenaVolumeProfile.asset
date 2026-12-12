@@ -31,10 +31,10 @@ MonoBehaviour:
   active: 1
   lift:
     m_OverrideState: 1
-    m_Value: {x: 1, y: 1, z: 1, w: 0.08}
+    m_Value: {x: 1, y: 1, z: 1, w: 0.03}
   gamma:
     m_OverrideState: 1
-    m_Value: {x: 1, y: 1, z: 1, w: 0.04}
+    m_Value: {x: 1, y: 1, z: 1, w: 0.015}
   gain:
     m_OverrideState: 0
     m_Value: {x: 1, y: 1, z: 1, w: 0}
@@ -56,19 +56,19 @@ MonoBehaviour:
     m_Value: 1
   threshold:
     m_OverrideState: 1
-    m_Value: 0.85
+    m_Value: 1.05
   intensity:
     m_OverrideState: 1
-    m_Value: 0.75
+    m_Value: 0.38
   scatter:
     m_OverrideState: 1
-    m_Value: 0.7
+    m_Value: 0.5
   clamp:
     m_OverrideState: 0
     m_Value: 65472
   tint:
     m_OverrideState: 1
-    m_Value: {r: 0.6, g: 0.95, b: 1, a: 1}
+    m_Value: {r: 1, g: 0.5, b: 0.3, a: 1}
   highQualityFiltering:
     m_OverrideState: 0
     m_Value: 0
@@ -103,19 +103,19 @@ MonoBehaviour:
   active: 1
   postExposure:
     m_OverrideState: 1
-    m_Value: 0.7
+    m_Value: 0.5
   contrast:
     m_OverrideState: 1
-    m_Value: 18
+    m_Value: 26
   colorFilter:
     m_OverrideState: 1
-    m_Value: {r: 0.88, g: 0.98, b: 1, a: 1}
+    m_Value: {r: 1, g: 0.9, b: 0.84, a: 1}
   hueShift:
     m_OverrideState: 0
     m_Value: 0
   saturation:
     m_OverrideState: 1
-    m_Value: 12
+    m_Value: 14
 --- !u!114 &-555580702598494442
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -131,13 +131,13 @@ MonoBehaviour:
   active: 1
   color:
     m_OverrideState: 1
-    m_Value: {r: 0.01, g: 0.04, b: 0.06, a: 1}
+    m_Value: {r: 0.1, g: 0.02, b: 0.012, a: 1}
   center:
     m_OverrideState: 0
     m_Value: {x: 0.5, y: 0.5}
   intensity:
     m_OverrideState: 1
-    m_Value: 0.3
+    m_Value: 0.24
   smoothness:
     m_OverrideState: 1
     m_Value: 0.45
@@ -219,10 +219,10 @@ MonoBehaviour:
   active: 1
   shadows:
     m_OverrideState: 1
-    m_Value: {r: 0.22399999, g: 0.296, b: 0.34399998, a: 2.8000002}
+    m_Value: {r: 0.44, g: 0.248, b: 0.22879998, a: 2.8000002}
   highlights:
     m_OverrideState: 1
-    m_Value: {r: 0.535, g: 0.65749997, b: 0.675, a: 1}
+    m_Value: {r: 0.675, g: 0.5, b: 0.43, a: 1}
   balance:
     m_OverrideState: 1
     m_Value: -15
