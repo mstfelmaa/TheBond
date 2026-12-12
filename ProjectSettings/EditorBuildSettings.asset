@@ -6,6 +6,15 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Game/FirstArena.unity
+    guid: ebac1fdc1f431a5449fab8cefb0a88db
+  - enabled: 1
+    path: Assets/Scenes/Game/SecondArena.unity
+    guid: c08aa63ac9c047c41b6c96becf3d85e8
+  - enabled: 1
+    path: Assets/Scenes/Game/ThirdArena.unity
+    guid: 6a0ca85da0d2d0941bc52225603cd2b7
+  - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
