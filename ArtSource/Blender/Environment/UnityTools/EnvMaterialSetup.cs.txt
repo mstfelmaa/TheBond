@@ -27,6 +27,12 @@ public static class EnvMaterialSetup {
     {"11 Tower windows amber",     new Spec{set="WindowGrid", baseCol=new Color(1f,1f,1f),          emis=new Color(1.0f,0.55f,0.18f),  stops=2.0f}},
     {"12 Tower windows teal",      new Spec{set="WindowGrid", baseCol=new Color(1f,1f,1f),          emis=new Color(0.10f,0.75f,0.80f), stops=2.0f}},
     {"13 Holo billboard",          new Spec{set="HoloAd",     baseCol=new Color(0.90f,0.20f,0.75f), emis=new Color(1.0f,0.15f,0.80f),  stops=3.0f}},
+    // zone props: hero capsule, laser gate, buff terminal, ceiling light bar
+    {"14 Cryo glass",              new Spec{set="DarkGlass",  baseCol=new Color(0.55f,0.85f,0.95f,0.16f), emis=new Color(0.05f,0.35f,0.42f), stops=0f, bump=0.2f, transparent=true}},
+    {"15 Suspended body",          new Spec{set="None",       baseCol=new Color(0.66f,0.74f,0.78f), emis=new Color(0.12f,0.45f,0.55f), stops=0.5f}},
+    {"16 Barrier energy red",      new Spec{set="LightStrip", baseCol=new Color(1.0f,0.25f,0.08f),  emis=new Color(1.0f,0.16f,0.03f),  stops=3.0f, bump=0.3f}},
+    {"17 Light diffuser white",    new Spec{set="LightStrip", baseCol=new Color(0.95f,0.95f,0.92f), emis=new Color(1.0f,0.95f,0.86f),  stops=3.0f, bump=0.3f}},
+    {"18 Holo terminal screen",    new Spec{set="HoloUI",     baseCol=new Color(0.70f,0.95f,1.0f),  emis=new Color(0.55f,0.90f,1.0f),  stops=2.5f}},
   };
   // texture sets imported at 2048 (the rest stay at 1024); HoloAd is a single non-tiling graphic
   static readonly string[] HiRes = { "T_Env_Concrete_", "T_Env_Graphite_", "T_Env_Gunmetal_", "T_Env_HoloAd_" };
@@ -46,7 +52,7 @@ public static class EnvMaterialSetup {
       ti.sRGBTexture = !(normal || data);
       ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
       ti.alphaIsTransparency = false; ti.anisoLevel = 8;
-      ti.wrapMode = p.Contains("T_Env_HoloAd_") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+      ti.wrapMode = (p.Contains("T_Env_HoloAd_") || p.Contains("T_Env_HoloUI_")) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
       ti.mipmapEnabled = true; ti.maxTextureSize = HiRes.Any(h => p.Contains(h)) ? 2048 : 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
       ti.SaveAndReimport();
     }
@@ -68,7 +74,7 @@ public static class EnvMaterialSetup {
       else { m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 0.8f); m.DisableKeyword("_METALLICSPECGLOSSMAP"); }
       SetSurface(m, s.transparent);
       var em = tex("Emission");
-      if (em != null && s.emis.maxColorComponent > 0f) {
+      if (s.emis.maxColorComponent > 0f) {   // emission map optional (white when absent)
         m.SetTexture("_EmissionMap", em); m.SetColor("_EmissionColor", s.emis * Mathf.Pow(2f, s.stops));
         m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
       } else {
@@ -127,17 +133,22 @@ public static class EnvMaterialSetup {
       }
       log.AppendLine("  " + System.IO.Path.GetFileName(p) + ": nonIdentityTransforms=" + nonId + " uvs=" + uvs + " min=" + b.min.ToString("F3") + " max=" + b.max.ToString("F3"));
     }
+    var gate = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "ENV_LaserGate_12x4.fbx");
+    if (gate != null) { var bb = gate.transform.Find("BarrierBeams"); log.AppendLine("LaserGate child BarrierBeams: " + (bb != null && bb.GetComponent<MeshRenderer>() != null ? "present, " + bb.GetComponent<MeshRenderer>().sharedMaterial.name : "MISSING")); }
     log.AppendLine("FBX renderers: badMaterials=" + fbxBad + " nonKitMaterials=" + fbxNonKit);
-    var scene = EditorSceneManager.OpenScene("Assets/Scenes/Game/FirstArena.unity", OpenSceneMode.Single);
+    foreach (var sg in AssetDatabase.FindAssets("t:Scene", new[]{ "Assets/Scenes" })) {
+    var scenePath = AssetDatabase.GUIDToAssetPath(sg);
+    EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
     int total = 0, bad = 0, env = 0, envKit = 0;
     foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
       var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(r.gameObject);
       bool isEnv = src != null && AssetDatabase.GetAssetPath(src).StartsWith(Root);
       foreach (var m in r.sharedMaterials) {
-        total++; if (Bad(m)) { bad++; log.AppendLine("  BAD material on " + r.name); }
+        total++; if (Bad(m)) { bad++; log.AppendLine("  BAD material on " + r.name + " in " + scenePath); }
         if (isEnv) { env++; if (m != null && AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) envKit++; }
       }
     }
-    log.AppendLine("FirstArena (not saved): materialSlots=" + total + " missingOrPink=" + bad + " envSlots=" + env + " envSlotsUsingKitMaterials=" + envKit);
+    log.AppendLine(scenePath + " (not saved): materialSlots=" + total + " missingOrPink=" + bad + " envSlots=" + env + " envSlotsUsingKitMaterials=" + envKit);
+    }
   }
 }

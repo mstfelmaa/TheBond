@@ -55,3 +55,22 @@ The kit's actual FBX slot names are `05 Safety amber` and `06 Dark observation g
 - **New URP Lit materials:** `09 Neon magenta` (LightStrip, emission +2.5), `10 Tinted window glass` (transparent, alpha 0.28, very smooth), `11 Tower windows amber` and `12 Tower windows teal` (WindowGrid, emission +2.0), `13 Holo billboard` (HoloAd, magenta default tint, emission +3.0). Materials 01–08 are unchanged.
 - All texture importers now use aniso level 8; only that line (and max size on the upgraded sets) changed in their `.meta` files.
 - `UnityTools/EnvMaterialSetup.cs.txt` creates all 13 materials, sets the texture importers, remaps every environment FBX and prints bounds and transforms for verification.
+
+## Readability and zone pass
+
+**Provenance / licence:** procedural only (`relight_env_textures.py`, `generate_zone_textures.py`, `build_zone_props.py`; seeded numpy and Blender Python primitives, AI-assisted by Claude). No CC0 or third-party images, scans, logos or fonts; the terminal UI graphic is abstract and original. No third-party licence applies.
+
+- **Floor/wall readability (in place, GUIDs kept):** `relight_env_textures.py` post-processes `T_Env_Concrete_*` and `T_Env_Graphite_*`, which feed the floor, detail floor, wall, corner and trim materials:
+  - Albedo is lifted (`v * 1.22 + 0.02`): concrete mean 0.281 → 0.363 (+29 %), graphite 0.194 → 0.257 (+32 %).
+  - Smoothness contrast is sharpened (`0.4 + (s - 0.4) * 1.5`, clamped 0.05–0.97): dry areas get rougher and lighter, wet puddles and run-off reach 0.97 for crisp neon reflections. Concrete now spans 0.08–0.97, graphite 0.12–0.97.
+  - Normal maps are unchanged.
+  - Apply this pass after `generate_bladerunner_textures.py` whenever the textures are regenerated.
+- **New texture:** `T_Env_HoloUI_{Albedo,Emission}` (1024, clamp).
+- **New URP Lit materials:**
+  - `14 Cryo glass`: transparent, alpha 0.16, dim teal scanlines.
+  - `15 Suspended body`: matte pale, faint cyan emission.
+  - `16 Barrier energy red`: emission +3.
+  - `17 Light diffuser white`: emission +3.
+  - `18 Holo terminal screen`: HoloUI, emission +2.5.
+- URP re-saved materials 09–13 with the legacy `_Color`/`_MainTex` mirror fields (values unchanged).
+- `UnityTools/EnvMaterialSetup.cs.txt` now covers materials 01–18 and verifies every scene under `Assets/Scenes`.

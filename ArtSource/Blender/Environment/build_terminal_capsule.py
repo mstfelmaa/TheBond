@@ -80,26 +80,6 @@ box("Monitor housing",(-0.4,0.12,1.08),(0.4,0.22,1.58),"02 Cool graphite",col,0.
 box("Monitor screen",(-0.35,0.11,1.13),(0.35,0.12,1.53),"04 Muted cyan",col,rot=-12,pivot=(0,0.17,1.08))
 box("Monitor amber tab",(-0.36,0.225,1.5),(-0.24,0.235,1.54),"05 Safety amber",col,rot=-12,pivot=(0,0.17,1.08))
 report["ENV_Terminal"]=export("ENV_Terminal",col)
-# ---------------- Containment capsule: ground-centre pivot, length along X, head end +X ----------------
-reset(); col=bpy.data.collections.new("ENV_ContainmentCapsule"); bpy.context.scene.collection.children.link(col)
-box("Capsule plinth",(-1.2,-0.58,0.0),(1.2,0.58,0.12),"02 Cool graphite",col,0.015)
-box("Capsule tub",(-1.08,-0.46,0.12),(1.0,0.46,0.68),"07 Gunmetal",col,0.02)
-box("Bed tray",(-1.0,-0.34,0.68),(0.92,0.34,0.72),"02 Cool graphite",col,0.006)
-for s,y in (("left",-0.465),("right",0.465)):
-    box(f"Side cyan strip {s}",(-0.95,y-0.006,0.56),(0.88,y+0.006,0.59),"04 Muted cyan",col)
-# glass canopy: half-octagon arch over the bed, along X
-R=0.40; seg=6; prof=[(R*math.cos(math.pi*i/seg), 0.68+R*0.95*math.sin(math.pi*i/seg)) for i in range(seg+1)]
-inner=[(y*0.93,0.68+(z-0.68)*0.93) for y,z in reversed(prof)]
-prism_x("Glass canopy",prof+inner,-1.02,0.94,"06 Dark observation glass",col)
-for s,x0,x1 in (("foot",-1.06,-1.0),("head",0.92,0.98)):
-    prism_x(f"Canopy rib {s}",[(y*1.04,0.68+(z-0.68)*1.04) for y,z in prof]+[(y*0.9,0.68+(z-0.68)*0.9) for y,z in reversed(prof)],x0,x1,"03 Satin steel",col)
-box("Head unit",(0.98,-0.5,0.12),(1.2,0.5,1.18),"07 Gunmetal",col,0.02)
-box("Head unit cap",(0.96,-0.52,1.18),(1.2,0.52,1.24),"02 Cool graphite",col,0.01)
-box("Head top cyan panel",(1.02,-0.3,1.24),(1.16,0.3,1.25),"04 Muted cyan",col)
-box("Head amber status",(1.04,-0.512,0.82),(1.14,-0.5,1.02),"05 Safety amber",col)
-box("Foot unit",(-1.2,-0.5,0.12),(-1.06,0.5,0.86),"07 Gunmetal",col,0.02)
-box("Foot cyan readout",(-1.18,-0.512,0.62),(-1.08,-0.5,0.76),"04 Muted cyan",col)
-for s,y in (("left",-0.36),("right",0.36)):
-    cyl_z(f"Coolant conduit {s}",1.13,y,0.045,1.24,1.36,"03 Satin steel",col,seg=8)
-report["ENV_ContainmentCapsule"]=export("ENV_ContainmentCapsule",col)
+# The containment capsule is now built by build_zone_props.py (vertical hero chamber); it is no longer built here,
+# so rerunning this script cannot overwrite it.
 print("JSON>"+json.dumps(report))
