@@ -176,9 +176,12 @@ namespace TheBond.Integration.Tests
                 }
             }
 
-            // Every HUD label is at least 22 px at the 1080p reference (best-fit labels never shrink below it).
+            // Every HUD label is at least 22 px at the 1080p reference (best-fit labels never shrink below it). PR #72's
+            // screen-edge waypoint arrows are sized in screen pixels (their widgets undo the canvas scale), so they are exempt.
+            Transform waypoints = canvas.Find("Waypoints");
             foreach (Text t in canvas.GetComponentsInChildren<Text>(true))
             {
+                if (waypoints != null && t.transform.IsChildOf(waypoints)) continue;
                 int smallest = t.resizeTextForBestFit ? t.resizeTextMinSize : t.fontSize;
                 Assert.GreaterOrEqual(smallest, 22, $"'{t.name}' ({t.text}) under {t.transform.parent.name} is too small");
             }

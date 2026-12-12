@@ -807,6 +807,7 @@ namespace TheBond.Managers.EditorTools
             readonly SectorLook look;
             readonly Layout layout;
             readonly GameObject floor;
+            readonly Transform shellRoot;
             Color rainColor;
             bool rain;
             public readonly Transform Dressing;
@@ -855,6 +856,7 @@ namespace TheBond.Managers.EditorTools
                 }
 
                 var shell = new GameObject("Arena Shell").transform;
+                shellRoot = shell;
                 BuildEdges(shell);
                 BuildBulkheads(shell, facadeBand);
                 BuildFacade(shell, facadeBand);
@@ -1102,6 +1104,167 @@ namespace TheBond.Managers.EditorTools
                 }
             }
 
+            // ---------------------------------------------------------- Sector themes (ART PR #70)
+            /// <summary>Each sector's own floor / wall material pair and signature setpiece prop.</summary>
+            internal static readonly string[] SignatureProps =
+                { "ENV_S1_RuinedPillar", "ENV_S2_NeonKiosk", "ENV_S3_ReactorTank", "ENV_S4_ServerMonolith", "ENV_S5_CryoConsole" };
+            const string ThemeFolder = Env + "SectorThemes/";
+            const int PropsPerSector = 9;
+
+            /// <summary>Retextures the floor tiles and the shell (walls, window bays, doors, parapet curbs, bulkheads,
+            /// facade) with the sector's theme pair, then stands the sector's signature prop against the north and side
+            /// walls of the main halls and every treasure room. Runs before the NavMesh bake so agents path around them.</summary>
+            void ApplySectorTheme(int sector, PocketSpec[] pockets)
+            {
+                if (sector < 1 || sector > SignatureProps.Length) return;
+                Material floorTheme = ThemeMaterial($"M_Theme_S{sector}_Floor");
+                Material wallTheme = ThemeMaterial($"M_Theme_S{sector}_Wall");
+                foreach (Renderer r in floor.GetComponentsInChildren<Renderer>(true))
+                    Swap(r, m => m.name.StartsWith("01 ") ? floorTheme : null);
+                foreach (Renderer r in shellRoot.GetComponentsInChildren<Renderer>(true))
+                    Swap(r, m => m.name.StartsWith("01 ") || m.name == "M_BulkheadArmour" || m.name == "M_FacadeSlab"
+                        || (r.name == "Parapet curb" && m.name.StartsWith("07 ")) || (r.name == "Wall panel") ? wallTheme : null);
+                PlaceSignatureProps(sector, pockets);
+            }
+
+            static Material ThemeMaterial(string name)
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>(ThemeFolder + "Materials/" + name + ".mat");
+                if (material == null) throw new System.InvalidOperationException("Missing sector theme material: " + name);
+                return material;
+            }
+
+            static void Swap(Renderer renderer, System.Func<Material, Material> pick)
+            {
+                Material[] mats = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    Material next = pick(mats[i]);
+                    if (next != null && next != mats[i]) { mats[i] = next; changed = true; }
+                }
+                if (changed) renderer.sharedMaterials = mats;
+            }
+
+            void PlaceSignatureProps(int sector, PocketSpec[] pockets)
+            {
+                GameObject model = Load(ThemeFolder + SignatureProps[sector - 1] + ".fbx");
+                var root = new GameObject("Sector Signature Props").transform;
+                // Keep-out discs: spawns, hazards (sweep / rail reach), gates and terminals, treasure caches and guards.
+                var keepOut = new List<(Vector2 at, float radius)> { (new Vector2(PlayerSpawn.x, PlayerSpawn.z), 4.5f) };
+                foreach (PocketSpec spec in pockets)
+                    foreach (Spawn spawn in spec.Spawns)
+                        keepOut.Add((new Vector2(spawn.Position.x, spawn.Position.z), spawn.Kind == Kind.Boss || spawn.Kind == Kind.Twin || spawn.Kind == Kind.DigitalBoss ? 4f : 2.2f));
+                foreach (HazardSpot h in hazardSpots)
+                    keepOut.Add((new Vector2(h.Position.x, h.Position.z), h.Prefab == Laser ? Mathf.Max(4f, h.Length * 0.5f + 1.5f) : h.Prefab == Slider ? 4.5f : 3f));
+                foreach (GateParts g in gates) keepOut.Add((new Vector2(g.X, g.Z), 7f));
+                foreach (GameObject t in terminals) keepOut.Add((new Vector2(t.transform.position.x, t.transform.position.z), 3f));
+                foreach (Treasure t in layout.TreasureRooms)
+                {
+                    keepOut.Add((new Vector2(t.Cache.x, t.Cache.z), 2.6f));
+                    keepOut.Add((new Vector2(t.Guard.x, t.Guard.z), 2.2f));
+                }
+                foreach (Vector3 e in explosives) keepOut.Add((new Vector2(e.x, e.z), 2f));
+                foreach (Vector3 m in memories) keepOut.Add((new Vector2(m.x, m.z), 2f));
+
+                Bounds size = PropBounds(model);
+                float halfWidth = size.extents.x, halfDepth = Mathf.Max(size.extents.z, 0.5f);
+                Physics.SyncTransforms();
+                var placed = new List<Vector2>();
+
+                bool Clear(Vector2 p, float radius)
+                {
+                    foreach (var (at, r) in keepOut) if ((at - p).sqrMagnitude < (r + radius) * (r + radius)) return false;
+                    foreach (Vector2 q in placed) if ((q - p).sqrMagnitude < 7.5f * 7.5f) return false;
+                    return true;
+                }
+
+                // Candidates: wall-hugging spots along north (+Z), west and east edges every 2 m. South edges stay empty so
+                // nothing tall stands between the 45 degree camera and the player. The 5 m in front must stay walkable.
+                var candidates = new List<(Vector3 pos, float yaw, bool treasure)>();
+                foreach (Vector2Int c in layout.Cells)
+                {
+                    float x0 = c.x * 2f, z0 = c.y * 2f;
+                    var sides = new List<(Vector2Int step, Vector3 pos, float yaw, Vector3 inward)>();
+                    if (!layout.Walkable(c.x, c.y + 1)) sides.Add((Vector2Int.up, new Vector3(x0 + 1f, 0f, z0 + 2f - 0.35f - halfDepth), 180f, Vector3.back));
+                    if (!layout.Walkable(c.x - 1, c.y)) sides.Add((Vector2Int.left, new Vector3(x0 + 0.35f + halfDepth, 0f, z0 + 1f), 90f, Vector3.right));
+                    if (!layout.Walkable(c.x + 1, c.y)) sides.Add((Vector2Int.right, new Vector3(x0 + 2f - 0.35f - halfDepth, 0f, z0 + 1f), 270f, Vector3.left));
+                    foreach (var (step, pos, yaw, inward) in sides)
+                    {
+                        // The wall must run on along the prop's width (no doorway beside it) and the room must be deep.
+                        Vector2Int along = step.x == 0 ? Vector2Int.right : Vector2Int.up;
+                        bool solid = true;
+                        foreach (int k in new[] { -1, 1 })
+                        {
+                            Vector2Int n = c + along * k;
+                            if (!layout.Walkable(n.x, n.y) || layout.Walkable(n.x + step.x, n.y + step.y)) solid = false;
+                        }
+                        if (!solid) continue;
+                        bool treasure = false;
+                        foreach (Treasure t in layout.TreasureRooms)
+                            if (InRoomWith(pos, t.Cache)) treasure = true;
+                        for (float d = 1f; d <= (treasure ? 2.5f : 5f) && solid; d += 0.5f)
+                        {
+                            Vector3 ahead = pos + inward * (halfDepth + d);
+                            if (!layout.WalkableAt(ahead.x, ahead.z)) solid = false;
+                        }
+                        if (!solid) continue;
+                        candidates.Add((pos, yaw, treasure));
+                    }
+                }
+
+                int count = 0;
+                bool TryPlace((Vector3 pos, float yaw, bool treasure) c)
+                {
+                    var p = new Vector2(c.pos.x, c.pos.z);
+                    if (!Clear(p, halfWidth)) return false;
+                    Quaternion rot = Quaternion.Euler(0f, c.yaw, 0f);
+                    Vector3 half = rot * new Vector3(halfWidth, 1f, halfDepth);
+                    half = new Vector3(Mathf.Abs(half.x), 1f, Mathf.Abs(half.z)) - new Vector3(0.05f, 0f, 0.05f);
+                    foreach (Collider hit in Physics.OverlapBox(c.pos + Vector3.up * 1.2f, half))
+                        if (!hit.name.StartsWith("Edge Barrier") && !hit.name.EndsWith(" Ground")) return false;
+                    GameObject prop = PlaceProp(model, SignatureProps[sector - 1] + (c.treasure ? " (Treasure Room)" : ""), c.pos, root, c.yaw);
+                    Physics.SyncTransforms();
+                    placed.Add(p);
+                    count++;
+                    return true;
+                }
+
+                // Every treasure room first, then the main halls spread from west to east.
+                foreach (Treasure t in layout.TreasureRooms)
+                    foreach (var c in candidates)
+                        if (c.treasure && TryPlace(c)) break;
+                candidates.Sort((a, b) => a.pos.x.CompareTo(b.pos.x));
+                foreach (var c in candidates)
+                {
+                    if (count >= PropsPerSector) break;
+                    if (!c.treasure) TryPlace(c);
+                }
+                if (count < 4) throw new System.InvalidOperationException($"Sector {sector}: only {count} signature props fit");
+            }
+
+            bool InRoomWith(Vector3 a, Vector3 b)
+            {
+                foreach (RectInt r in layout.Rooms)
+                {
+                    bool hasA = a.x >= r.xMin && a.x <= r.xMax && a.z >= r.yMin && a.z <= r.yMax;
+                    bool hasB = b.x >= r.xMin && b.x <= r.xMax && b.z >= r.yMin && b.z <= r.yMax;
+                    if (hasA && hasB) return true;
+                }
+                return false;
+            }
+
+            static Bounds PropBounds(GameObject model)
+            {
+                GameObject probe = Place(model, "probe", Vector3.zero, null);
+                Renderer[] renderers = probe.GetComponentsInChildren<Renderer>();
+                Bounds b = renderers[0].bounds;
+                foreach (Renderer r in renderers) b.Encapsulate(r.bounds);
+                Object.DestroyImmediate(probe);
+                return b;
+            }
+
             // Side treasure rooms: COMBAT's LootCache (placed after the bake, like the canisters) under a gold-cyan spot,
             // guarded by one elite HeavyEnforcer in its own pocket. Neither the gates nor the sector clear wait for them.
             List<EncounterDirector.Pocket> FinishTreasure(Transform player, Transform enemyRoot)
@@ -1118,7 +1281,10 @@ namespace TheBond.Managers.EditorTools
                     var room = new GameObject(t.Name).transform;
                     room.SetParent(root);
                     room.position = t.Cache;
-                    Place(cachePrefab, "LootCache", t.Cache, room, 180f);
+                    GameObject cache = Place(cachePrefab, "LootCache", t.Cache, room, 180f);
+                    // PR #72: amber arrow and beacon until the cache is broken open.
+                    AddWaypoint(cache, WaypointKind.LootCache, null, true);
+                    cache.AddComponent<WorldBeaconIndicator>();
                     SpotLight(room, "Treasure Spot", t.Cache + new Vector3(-1.5f, 6f, -1.5f), t.Cache + Vector3.up * 0.5f, new Color(1f, 0.85f, 0.5f), 22f, 9f, 40f);
                     PointLight(room, "Treasure Glow", t.Cache + new Vector3(0f, 1.2f, -0.8f), new Color(0.35f, 0.95f, 1f), 2.2f, 4f);
                     GameObject guard = Place(guardPrefab, "Elite Guard (HeavyEnforcerEnemy)", t.Guard, enemyRoot, -90f);
@@ -1141,6 +1307,7 @@ namespace TheBond.Managers.EditorTools
                     foreach (Spawn spawn in spec.Spawns)
                         if (!layout.WalkableAt(spawn.Position.x, spawn.Position.z))
                             throw new System.InvalidOperationException($"{sceneName}: {spawn.Kind} in {spec.Name} at {spawn.Position} is off the floor plan");
+                ApplySectorTheme(sectorNumber, pockets);
                 BakeNavMesh(floor, sceneName);
                 // Closed gates: a solid beam barrier plus a carving NavMesh obstacle, both switched off when the zone clears.
                 var gateBarriers = new List<(BoxCollider barrier, NavMeshObstacle obstacle)>();
@@ -1262,6 +1429,7 @@ namespace TheBond.Managers.EditorTools
                         zone.obstacle = gateBarriers[z].obstacle;
                         zone.gateLight = gates[z].Light;
                         zone.terminal = MakeTerminal(terminals[z], player.transform);
+                        zone.waypoint = AddWaypoint(gates[z].Root, WaypointKind.Objective, "GATE", false);
                     }
                     zones.Add(zone);
                 }
@@ -1269,6 +1437,8 @@ namespace TheBond.Managers.EditorTools
                 var director = flow.gameObject.AddComponent<ZoneDirector>();
                 director.Configure(player.transform, zones, bossHealth, bossMarker, bossPursuer, bossName, bossBrain);
                 if (twinHealth != null) director.ConfigureTwin(twinHealth, twinMarker, twinPursuer, twinBrain);
+                director.ConfigureWaypoints(bossHealth != null ? AddWaypoint(bossHealth.gameObject, WaypointKind.Boss, bossName, false) : null,
+                    twinHealth != null ? AddWaypoint(twinHealth.gameObject, WaypointKind.Boss, bossName, false) : null);
                 flow.gameObject.AddComponent<HazardFeedback>();
                 flow.gameObject.AddComponent<BondSynergy>().Configure(player.GetComponent<PlayerStats>(), player.GetComponent<PlayerBondSync>(),
                     player.GetComponent<Health>(), partner.GetComponent<PartnerAutoAttack>(), partner.GetComponentInChildren<PartnerBondTether>(true));
@@ -1305,7 +1475,22 @@ namespace TheBond.Managers.EditorTools
                 l.shadows = LightShadows.None;
                 var terminal = instance.AddComponent<BuffTerminal>();
                 terminal.Configure(player, lit.ToArray(), l);
+                // PR #72: cyan screen-edge arrow and world beacon, both gone once the upgrade is installed.
+                AddWaypoint(instance, WaypointKind.BuffTerminal, null, true);
+                instance.AddComponent<WorldBeaconIndicator>();
                 return terminal;
+            }
+
+            /// <summary>A PR #72 WaypointMarker; <paramref name="visible"/> false leaves it for ZoneDirector to switch on.</summary>
+            static WaypointMarker AddWaypoint(GameObject target, WaypointKind kind, string label, bool visible)
+            {
+                var marker = target.AddComponent<WaypointMarker>();
+                var so = new SerializedObject(marker);
+                so.FindProperty("kind").enumValueIndex = (int)kind;
+                so.FindProperty("label").stringValue = label ?? "";
+                so.FindProperty("isVisible").boolValue = visible;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                return marker;
             }
 
             static ArenaHud.CardArt[] LoadCardArt()

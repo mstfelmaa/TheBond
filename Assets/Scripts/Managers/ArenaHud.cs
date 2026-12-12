@@ -87,6 +87,9 @@ namespace TheBond.Managers
         // Ability bar
         RectTransform railFill, dashFill, syncFill;
         Text railState, dashState, syncState;
+        Text railKey;
+        FrameLines railFrame;
+        bool lowEnergyPulse;
         FrameLines syncFrame;
         // Dialogue strip
         GameObject subtitleStrip;
@@ -156,6 +159,20 @@ namespace TheBond.Managers
         public string BossNameText => bossName != null ? bossName.text : null;
         public float BossFill01 => bossFill != null ? bossFill.anchorMax.x : 0f;
         public float RailFill01 => railFill != null ? railFill.anchorMax.x : 0f;
+        /// <summary>The bottom RMB slot's key label ("RMB  RAIL" / "RMB  BLAST" / "RMB  SPIN" for the equipped weapon).</summary>
+        public string RmbAbilityLabel => railKey != null ? railKey.text : null;
+        /// <summary>True while Soul Energy is under 20% and the RMB slot pulses amber.</summary>
+        public bool LowEnergyPulse => lowEnergyPulse;
+        /// <summary>The off-screen waypoint arrows on the HUD canvas.</summary>
+        public OffscreenWaypoints Waypoints { get; private set; }
+
+        /// <summary>RMB skill name of each weapon: Handgun rail, Shotgun concussion blast, Blade whirlwind spin.</summary>
+        public static string RmbLabelFor(WeaponId weapon) => weapon switch
+        {
+            WeaponId.Shotgun => "RMB  BLAST",
+            WeaponId.MeleeBlade => "RMB  SPIN",
+            _ => "RMB  RAIL"
+        };
         public float DashFill01 => dashFill != null ? dashFill.anchorMax.x : 0f;
         public float SyncFill01 => syncFill != null ? syncFill.anchorMax.x : 0f;
         public string SyncStateText => syncState != null ? syncState.text : null;
@@ -653,6 +670,13 @@ namespace TheBond.Managers
             dashFill.anchorMax = new Vector2(dash, 1f);
             syncFill.anchorMax = new Vector2(sync, 1f);
             railState.text = rail >= 1f ? "READY" : "";
+            string key = RmbLabelFor(RunEconomy.EquippedWeapon);
+            if (railKey.text != key) railKey.text = key;
+            // Low Soul Energy: the RMB slot (the skill that spends it) pulses amber under 20%.
+            lowEnergyPulse = energyAmmo != null && energyAmmo.AmmoNormalized < 0.2f;
+            float beat = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+            railKey.color = lowEnergyPulse ? Color.Lerp(Color.white, Amber, 0.45f + 0.55f * beat) : Color.white;
+            railFrame.color = lowEnergyPulse ? new Color(Amber.r, Amber.g, Amber.b, 0.4f + 0.6f * beat) : Hairline;
             dashState.text = dash >= 1f ? "READY" : "";
             bool ready = bondSync != null && bondSync.IsSyncReady;
             syncState.text = ready ? "READY" : $"{Mathf.FloorToInt(sync * 100f)}%";
@@ -789,6 +813,8 @@ namespace TheBond.Managers
             canvasObject.AddComponent<GraphicRaycaster>();
             var root = (RectTransform)canvasObject.transform;
             hudRoot = root;
+            // PR #72's screen-edge arrows for off-screen terminals, caches, open gates and bosses.
+            Waypoints = canvasObject.AddComponent<OffscreenWaypoints>();
 
             // Top-left: operative status (91% obsidian, 2 px pearl-ivory border, 22-32 px bold outlined type).
             RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(560f, 222f));
@@ -843,7 +869,8 @@ namespace TheBond.Managers
             // Bottom-centre: ability bar.
             RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(3f * SlotWidth + 2f * SlotGap, SlotHeight));
             abilities.pivot = new Vector2(0.5f, 0f);
-            railFill = AbilitySlot(abilities, "RMB  RAIL", 0, Amber, out railState, out _);
+            railFill = AbilitySlot(abilities, "RMB  RAIL", 0, Amber, out railState, out railFrame);
+            railKey = abilities.Find("RMB  RAIL/Key").GetComponent<Text>();
             dashFill = AbilitySlot(abilities, "SPACE / SHIFT  DASH", 1, Ivory, out dashState, out _);
             syncFill = AbilitySlot(abilities, "Q  BOND SYNC", 2, Cyan, out syncState, out syncFrame);
 
