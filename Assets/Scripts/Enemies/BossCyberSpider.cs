@@ -36,12 +36,24 @@ namespace TheBond.Enemies
         [SerializeField, Min(0f)] float slamDamage = 24f;
         [SerializeField] Color slamColor = new Color(1f, 0.35f, 0.1f, 0.95f);
         [SerializeField, Min(0f)] float recoverTime = 0.5f;
+        [Header("Leg motion (CHR_Boss_CyberSpider Leg_L1..L3 / Leg_R1..R3 pivots)")]
+        [Tooltip("Empty = every child named Leg_L*/Leg_R* under Model.")]
+        [SerializeField] Transform[] legs;
+        [SerializeField] float strideDegrees = 16f;
+        [SerializeField] float liftDegrees = 14f;
+        [SerializeField, Min(0.1f)] float stepsPerMeter = 1.6f;
+        [SerializeField] float leapTuckDegrees = 28f;
 
         S _state = S.Strafe;
         float _stateStart, _nextFlip, _side = 1f;
         bool _nextIsLeap;
         Vector3 _leapFrom, _leapTo, _webAt;
         TelegraphMarker _marker;
+        Quaternion[] _legRest;
+        float[] _legSide;
+        int[] _legGroup;
+        float _gait, _tuck;
+        Vector3 _lastPos;
 
         public override string State => _state.ToString();
         public int WebShots { get; private set; }
@@ -51,6 +63,65 @@ namespace TheBond.Enemies
         public int SlamHits { get; private set; }
         public float CurrentLeapTelegraph => Phase >= 2 ? phaseTwoLeapTelegraph : leapTelegraph;
         public float CurrentAttackInterval => attackInterval * (Phase >= 2 ? phaseTwoIntervalScale : 1f);
+
+        public Transform[] Legs => legs;
+        /// <summary>Gait phase in radians; advances with distance moved.</summary>
+        public float GaitPhase => _gait;
+        /// <summary>0 = legs splayed, 1 = tucked under the body mid-leap.</summary>
+        public float LegTuck01 => _tuck;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            if (legs == null || legs.Length == 0)
+            {
+                var found = new System.Collections.Generic.List<Transform>();
+                Transform model = transform.Find("Model");
+                if (model != null)
+                    foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                        if (t.name.StartsWith("Leg_L") || t.name.StartsWith("Leg_R")) found.Add(t);
+                legs = found.ToArray();
+            }
+            _legRest = new Quaternion[legs.Length];
+            _legSide = new float[legs.Length];
+            _legGroup = new int[legs.Length];
+            for (int i = 0; i < legs.Length; i++)
+            {
+                _legRest[i] = legs[i].localRotation;
+                bool left = legs[i].name.StartsWith("Leg_L");
+                _legSide[i] = left ? -1f : 1f;
+                int n = 1; int.TryParse(legs[i].name.Substring(5), out n);
+                // Alternating tripods: L1 R2 L3 step together, then R1 L2 R3.
+                _legGroup[i] = ((left ? 0 : 1) + n) % 2;
+            }
+            _lastPos = transform.position;
+        }
+
+        void LateUpdate()
+        {
+            if (legs == null || legs.Length == 0) return;
+            float dt = Time.deltaTime;
+            Vector3 delta = transform.position - _lastPos; delta.y = 0f;
+            _lastPos = transform.position;
+            bool airborne = _state == S.Leaping;
+            if (!airborne && !Dead) _gait += delta.magnitude * stepsPerMeter * Mathf.PI * 2f;
+            float moving = dt > 0f ? Mathf.Clamp01(delta.magnitude / dt / 2f) : 0f;
+            _tuck = Mathf.MoveTowards(_tuck, airborne ? 1f : 0f, dt * 6f);
+            // Side-stepping: strafe direction relative to facing tilts the stride.
+            float lateral = delta.sqrMagnitude > 0.000001f ? Vector3.Dot(delta.normalized, transform.right) : 0f;
+            for (int i = 0; i < legs.Length; i++)
+            {
+                if (legs[i] == null) continue;
+                float ph = _gait + _legGroup[i] * Mathf.PI;
+                float swing = Mathf.Sin(ph) * strideDegrees * moving;
+                float lift = Mathf.Max(0f, Mathf.Cos(ph)) * liftDegrees * moving;
+                float side = _legSide[i];
+                // Yaw swings the leg fore/aft, roll lifts the tip; lateral scurry adds a sideways reach.
+                Quaternion q = Quaternion.Euler(0f, swing * (1f - Mathf.Abs(lateral) * 0.5f), side * (lift + lateral * side * 6f * moving));
+                Quaternion tuck = Quaternion.Euler(0f, 0f, side * leapTuckDegrees * _tuck);
+                legs[i].localRotation = _legRest[i] * q * tuck;
+            }
+        }
 
         void OnEnable() { Enter(S.Strafe); SetChasing(false); }
 

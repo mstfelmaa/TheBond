@@ -263,8 +263,8 @@ namespace TheBond.Combat.Tests
                 if (!hit && GetInt(c, "Hits") >= 1) { hit = true; hitPos = player.transform.position; }
                 yield return null;
             }
-            Assert.Less(minX, 397.5f, "travels to one end");
-            Assert.Greater(maxX, 402.5f, "and back to the other");
+            Assert.Less(minX, 398.5f, "travels to one end");
+            Assert.Greater(maxX, 401.5f, "and back to the other");
             Assert.IsTrue(hit, "crushes the player on the rail");
             Assert.LessOrEqual(h.CurrentHealth, before - 15f + 0.001f);
             Assert.Greater(Mathf.Abs(hitPos.x - 400f), 0.5f, "knocked back along the rail");

@@ -19,6 +19,12 @@ namespace TheBond.Combat.Hazards
         [SerializeField, Min(0f)] float damage = 20f;
         [SerializeField, Min(0.05f)] float hitCooldown = 0.75f;
         [SerializeField] float beamHeight = 1f;
+        [Header("Emitter model")]
+        [Tooltip("Head of the emitter model (ENV_LaserEmitter_1x2 'Head'): it turns with the sweep and the beam leaves its lens along +Z. Empty = beam from the root at beamHeight.")]
+        [SerializeField] Transform emitter;
+        [SerializeField] float lensOffset = 0.42f;
+        [Tooltip("Height of the beam's far end: a head-height emitter angles the beam down through the play space.")]
+        [SerializeField] float beamEndHeight = 0.2f;
         [Header("Sweep")]
         [SerializeField, Range(0f, 360f)] float sweepArc = 120f;
         [SerializeField, Min(0.1f)] float sweepPeriod = 4f;
@@ -35,6 +41,7 @@ namespace TheBond.Combat.Hazards
 
         float _nextHit;
         float _phase;
+        Quaternion _emitterRest;
 
         public float Damage => damage;
         public float SweepArc => sweepArc;
@@ -52,7 +59,10 @@ namespace TheBond.Combat.Hazards
         {
             if (beam == null) beam = GetComponentInChildren<LineRenderer>();
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
+            if (emitter != null) _emitterRest = emitter.localRotation;
         }
+
+        public Transform Emitter => emitter;
 
         void Update()
         {
@@ -74,8 +84,19 @@ namespace TheBond.Combat.Hazards
             }
 
             Vector3 dir = transform.rotation * Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            BeamStart = transform.position + Vector3.up * beamHeight;
-            BeamEnd = BeamStart + dir * length;
+            if (emitter != null)
+            {
+                emitter.localRotation = _emitterRest * Quaternion.Euler(0f, yaw, 0f);
+                Vector3 fwd = emitter.forward; fwd.y = 0f;
+                if (fwd.sqrMagnitude > 0.0001f) dir = fwd.normalized;
+                BeamStart = emitter.position + dir * lensOffset;
+                BeamEnd = new Vector3(BeamStart.x, transform.position.y + beamEndHeight, BeamStart.z) + dir * length;
+            }
+            else
+            {
+                BeamStart = transform.position + Vector3.up * beamHeight;
+                BeamEnd = BeamStart + dir * length;
+            }
             DrawBeam();
             if (IsLive) TryHit();
         }
