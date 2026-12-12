@@ -250,3 +250,148 @@ Visual direction: dark, high-contrast neo-noir cyberpunk (an original look; the 
 | Ranged enemy | valid Humanoid | 1.900 | 0.000 | +Z | Idle, Run, Pistol_Idle, Shoot, Hit and Death all face +Z, with feet within ±0.03 m of the floor (Run is airborne at about 0.10 m) |
 | Operative | valid Humanoid | 1.800 | 0.000 | +Z | same clip results as the ranged enemy |
 | Fast digital enemy | — | — | 0.008 (glyph) | +Z | body lowest point 0.600, uv0 present, no root rotation |
+
+## High-Tech Corpo operative and SurrealCore partner (director art direction, replaces the cyberpunk lookdev)
+
+### Operative: `Animated/CHR_Anim_Operative.fbx` (upgraded in place)
+
+**What stayed the same**
+* File name and top-level `.meta` guid (`b66ef9e7…`) are unchanged.
+* The single skinned mesh is still named `CHR_Anim_Operative_Mesh` and keeps fileID `-7210481515279417887`, which `Player.prefab` (PlayerHitFlash) references. The armature object is still `CharacterArmature`.
+
+**What changed**
+* New realistic base, rig and clothing, with a regenerated Humanoid avatar.
+* Height is **1.87 m**, feet at Y = 0, facing +Z, 27.9k tris, 65 bones.
+
+**Base (provenance)**
+* Quaternius, *Universal Base Characters* (Aug 2025), the free **Standard** version: https://quaternius.com/packs/universalbasecharacters.html. It is downloaded from https://quaternius.itch.io/universal-base-characters (`Universal Base Characters[Standard].zip`, 122 MB, 2026-12-12).
+* Licence: **CC0 1.0**. This is stated on both pages and in the zip's `License_Standard.txt`.
+* Used files:
+  * `Base Characters/Unity/Superhero_Female_FullBody.fbx` (body, eyes, eyebrows, Humanoid rig compatible with the Universal Animation Library)
+  * `Hairstyles/Rigged to Head Bone/FBX (Unity)/Hair_Buns.fbx`
+  * the textures `T_Superhero_Female_Light_BaseColor`, `Normals Unity - Godot/T_Superhero_Female_Normal`, `T_Hair_2_BaseColor`, `Normals Unity - Godot/T_Hair_2_Normal` and `T_Eye_Brown`. These are copied as `Animated/Textures/T_Anim_Op_Skin_*`, `T_Anim_Op_Hair_*` and `T_Anim_Op_Eye_BaseColor`.
+
+**Build**
+* Command: `blender -b --factory-startup --python Animated/build_corpo_operative.py -- <ubc_standard_dir> <CHR_Anim_Operative.fbx> Animated/CHR_Anim_Operative_Corpo.blend`
+* It turns the base to face -Y (= Unity +Z), scales it to 1.87 m and grounds the soles.
+* It then tailors original clothing on top, skinned with the base's weights:
+  * Inner suit, gloves and boot shafts are material regions of the body.
+  * Closed-toe boots are a convex hull of each foot.
+  * The coat body and sleeves are an offset shell: structured shoulders, a front drape from the bust line, 14 smoothing passes, and never below the body surface.
+  * The long A-line skirt is fitted to the body's polar profile. It has a wrap front (left over right) that opens below 0.86 m, a back vent, and soft folds. It is skinned to the pelvis at the waist, blending to the thighs at the knee.
+  * The high stand collar is lower at the front and skinned to spine_03 and neck_01.
+  * Also built: belt and belt top, buckle, three chest clasps, and sleeve cuffs.
+* Everything is joined into one mesh with 7 material slots.
+
+**Unity Humanoid map** (set by `Animated/UnityEditor/CorpoSetup.cs`)
+
+| Human bone | Rig bone |
+| --- | --- |
+| Hips | `pelvis` |
+| Spine, Chest, UpperChest | `spine_01`, `spine_02`, `spine_03` |
+| Neck, Head | `neck_01`, `Head` |
+| Shoulder, UpperArm, LowerArm, Hand | `clavicle_*`, `upperarm_*`, `lowerarm_*`, **`hand_r` = RightHand** (first child `index_01_r` = grip tip for `PlayerWeaponMount`) |
+| UpperLeg, LowerLeg, Foot, Toes | `thigh_*`, `calf_*`, `foot_*`, `ball_*` |
+| Fingers | `thumb/index/middle/ring/pinky_01..03_*` |
+
+**Materials and textures**
+
+* Materials are remapped through `externalObjects` on the FBX slots `OpCoat`, `OpUndersuit`, `OpGear`, `OpTrim`, `OpSkin`, `OpHair` and `OpEyes`.
+* All are URP Lit, with no emission anywhere.
+* The coat, suit and gear UVs are in metres, so each material's tiling sets the repeat.
+
+| Material | Look | Maps |
+| --- | --- | --- |
+| `M_Anim_Op_Coat` | warm pearl-ivory satin twill coat | `T_Anim_Op_Coat_BaseColor` (2048), `_Normal` (2048, weave plus rain-damp ripples, 0.6), `_MetalSmooth` (1024, A = smoothness 0.46–0.88 damp streaks); tiling 4 (0.25 m) |
+| `M_Anim_Op_Undersuit` | deep obsidian/charcoal inner suit | `T_Anim_Op_Knit_Normal` (1024), tiling 10 |
+| `M_Anim_Op_Gear` | obsidian leather boots, gloves and belt | `T_Anim_Op_Leather_Normal` (1024), tiling 8 |
+| `M_Anim_Op_SteelTrim` | brushed champagne-platinum (metallic 1, smoothness 0.72) | `../Textures/T_Chr_BrushedMetal_Normal` (1024) |
+| `M_Anim_Op_Skin` | natural shaded face and skin; replaces the glowing visor | CC0 base colour and normal |
+| `M_Anim_Op_Hair` | dark espresso sleek buns | CC0 hair textures with a dark tint |
+| `M_Anim_Op_Eyes` | brown eyes | `T_Anim_Op_Eye_BaseColor` |
+
+* The coat, knit, leather and brushed-metal textures are generated by `Animated/gen_corpo_textures.py` from seeded noise. They are original work.
+* `M_Anim_Op_VisorCyan` is no longer used by any model. I kept it so that no existing guid disappears.
+
+### Partner: `CHR_Partner_SurrealCore.fbx` (new, standalone)
+
+* `Animated/CHR_Anim_Partner.fbx` is untouched, so COMBAT's Animator tests keep working until the prefab swap.
+* This is an original procedural model: `build_surreal_core.py` → `CHR_Partner_SurrealCore.blend`.
+  * Command: `blender -b --factory-startup --python build_surreal_core.py -- <repo>`
+* It is an abstract digital consciousness:
+  * a layered, faceted luminous neural core inside three nested astrolabe rings, with prismatic shards in orbit
+  * framed by a pair of swept, ridged, Capricorn-style horn arcs (a lyre or crescent crest)
+  * a crescent cradle and a curling sea-goat tail with fins
+* Dimensions:
+  * the root pivot is on the ground (0, 0, 0), facing +Z
+  * bounds X ±0.54, Z ±0.53, Y **0.70–2.01**; core centre at **Y = 1.35**
+  * 8.4k tris in total
+
+**Hierarchy** (all direct children of the FBX root)
+
+* Every child has local position (0, 1.35, 0), zero rotation and scale 1. Ring tilts are baked into the meshes.
+* This lets code spin the rings, tilt the crest and pulse the core.
+
+| Child | Contents | Tris |
+| --- | --- | --- |
+| `Core` | pearl inner core, ice-cyan faceted plates, platinum lattice | 720 |
+| `Ring_Inner` | r 0.30 | 1312 |
+| `Ring_Mid` | r 0.40 | 1456 |
+| `Ring_Outer` | r 0.505 | 1600 |
+| `Capricorn_Crest` | horns, crescent, tail | 3200 |
+| `Orbit_Shards` | 9 shards | 72 |
+
+All six meshes have UV0 from smart UV project.
+
+**Materials** (`Materials/`, URP Lit)
+
+| Material | Look |
+| --- | --- |
+| `M_Chr_SurrealCore_Obsidian` | glossy dark obsidian-ceramic |
+| `M_Chr_SurrealCore_Platinum` | brushed champagne-platinum, with `T_Chr_BrushedMetal_Normal` |
+| `M_Chr_SurrealCore_IceCyan` | HDR emission (0.55, 0.92, 1) × 4.0 |
+| `M_Chr_SurrealCore_Pearl` | HDR emission (1, 0.95, 0.88) × 3.5 |
+
+The palette is ice-cyan and warm pearl, with no purple or magenta, so it is never confused with digital enemies.
+
+### Verified in Unity 6000.3.30f1 (batch mode; helper `Animated/UnityEditor/CorpoSetup.cs`, removed from `Assets/` after the run)
+
+General checks:
+* 0 compile errors.
+* 0 missing or pink material slots in all 7 scenes: CombatTest, PlayerTest, FirstArena, MainMenu, SecondArena, ThirdArena and SampleScene.
+* No tracked top-level `.meta` guid changed.
+
+Operative:
+* The avatar is valid and Humanoid, and `RightHand` = `hand_r`.
+* The SkinnedMeshRenderer fileID is unchanged.
+* `Player.prefab` resolves its Humanoid animator, its RightHand and both PlayerHitFlash renderers, and shows the seven `M_Anim_Op_*` materials (all URP Lit).
+* Library clips sampled:
+
+  | Clip | Time | Facing | Mesh min Y |
+  | --- | --- | --- | --- |
+  | `Idle` | 0.5 s | +Z | -0.02 (boot soles) |
+  | `Run` | 0.2 s | +Z | +0.06 |
+  | `Pistol_Idle` | 0.5 s | +Z | -0.03 |
+  | `Shoot` (the library's name for the `Pistol_Shoot` take) | 0.15 s | +Z | -0.03 |
+  | `Hit` | 0.15 s | +Z | -0.03 |
+  | `Death` | 2.3 s | lying down | -0.075 |
+
+Partner:
+* The root and all six children have the expected identity transforms and pivots.
+* The core bounds centre is (0, 1.35, 0).
+
+### Previews (`Previews/`, rendered in Unity URP with a filmic tonemap)
+
+| File | What it shows |
+| --- | --- |
+| `CHR_Anim_Operative_Corpo_45deg.png` | 45° top-down view on a dark floor, Pistol_Idle |
+| `CHR_Anim_Operative_Corpo_closeup.png` | close-up |
+| `CHR_Anim_Operative_Corpo_front.png` | front view |
+| `CHR_Anim_Operative_Corpo_45deg_S1_GoldenAmber.png`, `_S2_NeonMagenta.png`, `_S3_RainyTeal.png` | corridor light tests |
+| `CHR_Partner_SurrealCore_45deg.png` | 45° view, rendered at exposure 0.45 so the HDR core keeps its hue |
+| `CHR_Partner_SurrealCore_closeup.png` | close-up |
+
+### Known limits
+
+* The coat is skinned geometry, not cloth simulation. In wide strides and the Death fall, the skirt panels follow the thighs and can intersect the legs or the floor.
+* The fast enemy, robot and partner Animator wiring is unchanged. Swapping the partner prefab to SurrealCore and animating its parts belongs to COMBAT.
