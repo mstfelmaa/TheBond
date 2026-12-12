@@ -25,6 +25,8 @@ namespace TheBond.Managers
             public NavMeshObstacle obstacle;
             public Light gateLight;
             public BuffTerminal terminal;
+            [Tooltip("Gold off-screen arrow to the gate, shown while it is open and still ahead of the player.")]
+            public WaypointMarker waypoint;
             [NonSerialized] public bool open;
             public bool HasGate => beams != null || barrier != null;
         }
@@ -36,6 +38,8 @@ namespace TheBond.Managers
         [SerializeField] List<Zone> zones = new List<Zone>();
         [SerializeField] EnemyBossRef boss = new EnemyBossRef();
         [SerializeField] EnemyBossRef twin = new EnemyBossRef();
+        [SerializeField] WaypointMarker bossWaypoint;
+        [SerializeField] WaypointMarker twinWaypoint;
 
         [Serializable]
         public class EnemyBossRef
@@ -106,7 +110,31 @@ namespace TheBond.Managers
         void Start()
         {
             foreach (Zone zone in zones) SetGate(zone, false);
+            UpdateWaypoints();
         }
+
+        /// <summary>Crimson off-screen arrows on the boss (and its twin).</summary>
+        public void ConfigureWaypoints(WaypointMarker bossMarker, WaypointMarker twinMarker)
+        {
+            bossWaypoint = bossMarker;
+            twinWaypoint = twinMarker;
+        }
+
+        public WaypointMarker BossWaypoint => bossWaypoint;
+        public WaypointMarker TwinWaypoint => twinWaypoint;
+
+        /// <summary>Gold arrows point at open gates the player has not passed; crimson arrows at awake, living bosses.</summary>
+        void UpdateWaypoints()
+        {
+            int current = CurrentZone;
+            for (int i = 0; i < zones.Count; i++)
+                if (zones[i].waypoint != null) zones[i].waypoint.IsVisible = zones[i].open && current == i + 1;
+            bool climax = current >= ZoneCount;
+            if (bossWaypoint != null) bossWaypoint.IsVisible = boss.Active(climax);
+            if (twinWaypoint != null) twinWaypoint.IsVisible = IsTwinFight && twin.Active(climax);
+        }
+
+        void LateUpdate() => UpdateWaypoints();
 
         void Update()
         {
