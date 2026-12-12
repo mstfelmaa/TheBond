@@ -12,7 +12,9 @@ namespace TheBond.Player
     /// an arc at the pellet range; Melee Blade = the slash arc at blade reach. Shapes read PlayerShooter's live values.
     /// It turns amber-crimson while the aim hovers a Physical enemy or a target named in <see cref="hoverComponentNames"/>
     /// (ExplosiveNode, LootCache; found by type name so Player does not depend on Combat). Line renderers only; it never
-    /// affects aiming or damage. Hidden while the player is dead.
+    /// affects aiming or damage. Hidden while the player is dead, and (by default) while the Handgun is equipped: the
+    /// slim aim laser is the pistol's guide, so only the Shotgun cone and the Blade arc draw a ground hint. Hover
+    /// detection keeps running while hidden.
     /// </summary>
     [DisallowMultipleComponent]
     public class PlayerAimReticle : MonoBehaviour
@@ -38,6 +40,8 @@ namespace TheBond.Player
         [SerializeField, Min(0.005f)] private float lineWidth = 0.045f;
         [Tooltip("Shotgun cone lines start this far from the player.")]
         [SerializeField, Min(0f)] private float coneStart = 0.9f;
+        [Tooltip("No ground reticle with the Handgun (the aim laser is its guide).")]
+        [SerializeField] private bool hideForHandgun = true;
 
         [Header("Hover detection")]
         [SerializeField, Min(0.05f)] private float cursorRadius = 0.45f;
@@ -102,10 +106,15 @@ namespace TheBond.Player
         {
             if (root == null) return;
             bool dead = health != null && health.IsDead;
-            if (root.gameObject.activeSelf == dead) root.gameObject.SetActive(!dead);
-            if (dead) return;
+            if (dead)
+            {
+                if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
+                return;
+            }
 
             Mode = CurrentWeapon();
+            bool show = !(hideForHandgun && Mode == WeaponId.Handgun);
+            if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
             Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;

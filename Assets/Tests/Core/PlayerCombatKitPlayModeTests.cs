@@ -367,7 +367,9 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(1, audio.RicochetPlays);
             if (bolt != null) Assert.AreEqual(0, bolt.BouncesLeft);
             yield return new WaitForSeconds(0.6f);
-            Assert.AreEqual(100f - 18f, behind.CurrentHealth, 1e-3f, "bounced bolt hits the target behind the player");
+            // ~4.6 m out + ~4.6 m back + ~3.6 m to the target: just past the pistol's 10 m full-damage range.
+            Assert.That(100f - behind.CurrentHealth, Is.InRange(18f * 0.85f, 18f - 0.01f),
+                "bounced bolt hits the target behind the player (falloff counts the whole ricochet path)");
             Assert.AreEqual(1, ricochets, "only one bounce");
         }
 

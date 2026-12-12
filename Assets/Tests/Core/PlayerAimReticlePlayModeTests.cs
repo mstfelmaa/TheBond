@@ -108,25 +108,23 @@ namespace TheBond.Tests.Core
             yield return Frames(2);
             yield return new WaitForEndOfFrame(); // read after the reticle's LateUpdate
 
-            // Handgun: precision ring at the aim point, on the ground.
+            // Handgun: no ground crosshair at all (the slim aim laser is the pistol's guide).
             Assert.AreEqual(WeaponId.Handgun, reticle.Mode);
+            Assert.IsFalse(reticle.IsVisible, "no pistol ground reticle");
+            Assert.IsFalse(reticle.PrecisionRing.gameObject.activeInHierarchy);
+            Assert.IsFalse(reticle.ShotgunCone.gameObject.activeInHierarchy);
+            Assert.IsFalse(reticle.BladeArc.gameObject.activeInHierarchy);
+
+            // Shotgun (key 2 path: RunEconomy -> loadout -> shooter): a cone hint on the ground, facing the aim.
+            Assert.IsTrue(RunEconomy.TryEquipWeapon(WeaponId.Shotgun));
+            yield return Frames(2);
+            yield return new WaitForEndOfFrame();
+            Assert.AreEqual(WeaponId.Shotgun, reticle.Mode);
             Assert.IsTrue(reticle.IsVisible);
             float feetY = player.transform.position.y;
             Assert.AreEqual(feetY + PlayerAimReticle.GroundOffset, reticle.Root.position.y, 1e-3f, "Y = 0.05 above the feet");
-            Assert.IsTrue(reticle.PrecisionRing.gameObject.activeInHierarchy);
-            Assert.IsFalse(reticle.ShotgunCone.gameObject.activeInHierarchy);
-            Assert.IsFalse(reticle.BladeArc.gameObject.activeInHierarchy);
-            Vector3 ring = reticle.PrecisionRing.position;
-            Assert.AreEqual(aimPoint.x, ring.x, 0.02f);
-            Assert.AreEqual(aimPoint.z, ring.z, 0.02f);
-            Assert.AreEqual(feetY + PlayerAimReticle.GroundOffset, ring.y, 1e-3f);
             Vector3 aimDir = new Vector3(3f, 0f, 4f).normalized;
             Assert.Greater(Vector3.Dot(reticle.Root.forward, aimDir), 0.999f, "faces the aim");
-
-            // Shotgun (key 2 path: RunEconomy -> loadout -> shooter).
-            Assert.IsTrue(RunEconomy.TryEquipWeapon(WeaponId.Shotgun));
-            yield return Frames(2);
-            Assert.AreEqual(WeaponId.Shotgun, reticle.Mode);
             Assert.IsTrue(reticle.ShotgunCone.gameObject.activeInHierarchy);
             Assert.IsFalse(reticle.PrecisionRing.gameObject.activeInHierarchy);
             Assert.IsFalse(reticle.BladeArc.gameObject.activeInHierarchy);
@@ -141,6 +139,7 @@ namespace TheBond.Tests.Core
             Assert.IsTrue(RunEconomy.TryEquipWeapon(WeaponId.MeleeBlade));
             yield return Frames(2);
             Assert.AreEqual(WeaponId.MeleeBlade, reticle.Mode);
+            Assert.IsTrue(reticle.IsVisible);
             Assert.IsTrue(reticle.BladeArc.gameObject.activeInHierarchy);
             Assert.IsFalse(reticle.ShotgunCone.gameObject.activeInHierarchy);
             Assert.IsFalse(reticle.PrecisionRing.gameObject.activeInHierarchy);
@@ -150,11 +149,12 @@ namespace TheBond.Tests.Core
             Assert.IsTrue(RunEconomy.TryEquipWeapon(WeaponId.Handgun));
             yield return Frames(2);
             Assert.AreEqual(WeaponId.Handgun, reticle.Mode);
-            Assert.IsTrue(reticle.PrecisionRing.gameObject.activeInHierarchy);
+            Assert.IsFalse(reticle.IsVisible, "hidden again with the pistol");
 
+            Transform reticleRoot = reticle.Root;
             Object.Destroy(player);
             yield return null;
-            Assert.IsNull(GameObject.Find("PlayerAimReticle"), "the reticle leaves with the player");
+            Assert.IsTrue(reticleRoot == null, "the reticle leaves with the player");
         }
 
         // ---------- highlight ----------
