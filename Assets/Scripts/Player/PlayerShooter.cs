@@ -14,6 +14,8 @@ namespace TheBond.Player
         [SerializeField] private Transform muzzle;
         [SerializeField] private PlayerAim aim;
         [SerializeField] private Health health;
+        [Tooltip("Optional; multiplies damage and fire rate. Leave empty to use one on this object.")]
+        [SerializeField] private PlayerStats stats;
         [SerializeField] private DamageDomain domain = DamageDomain.Physical;
         [SerializeField, Min(0f)] private float damage = 25f;
         [SerializeField, Min(0.01f)] private float fireInterval = 0.2f;
@@ -26,6 +28,10 @@ namespace TheBond.Player
         public DamageDomain Domain => domain;
         public float Damage => damage;
         public float FireInterval => fireInterval;
+        /// <summary>Damage per shot after PlayerStats.DamageMultiplier.</summary>
+        public float EffectiveDamage => damage * (stats != null ? stats.DamageMultiplier : 1f);
+        /// <summary>Seconds between shots after PlayerStats.FireRateMultiplier (higher rate = shorter interval).</summary>
+        public float EffectiveFireInterval => fireInterval / (stats != null ? stats.FireRateMultiplier : 1f);
 
         /// <summary>Raised with the spawned projectile after each shot.</summary>
         public event Action<PlayerProjectile> Fired;
@@ -34,6 +40,7 @@ namespace TheBond.Player
         {
             if (aim == null) aim = GetComponent<PlayerAim>();
             if (health == null) health = GetComponent<Health>();
+            if (stats == null) stats = GetComponent<PlayerStats>();
             if (fireAction.bindings.Count == 0) fireAction.AddBinding("<Mouse>/leftButton");
         }
 
@@ -49,7 +56,7 @@ namespace TheBond.Player
         public PlayerProjectile TryFire()
         {
             if (projectilePrefab == null || (health != null && health.IsDead) || Time.time < nextFireTime) return null;
-            nextFireTime = Time.time + fireInterval;
+            nextFireTime = Time.time + EffectiveFireInterval;
 
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
             Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
@@ -62,7 +69,7 @@ namespace TheBond.Player
                 if (toPoint.sqrMagnitude >= minConvergeDistance * minConvergeDistance) dir = toPoint.normalized;
             }
             PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
-            shot.Launch(transform, dir, domain, damage);
+            shot.Launch(transform, dir, domain, EffectiveDamage);
             Fired?.Invoke(shot);
             return shot;
         }
