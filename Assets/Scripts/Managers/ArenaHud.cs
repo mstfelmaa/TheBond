@@ -50,7 +50,13 @@ namespace TheBond.Managers
         /// <summary>Smallest font any HUD label uses at the 1920x1080 reference (secondary labels).</summary>
         public const int MinFontSize = 22;
         const float CardWidth = 940f, CardHeight = 560f;
-        const float PickWidth = 340f, PickHeight = 500f, PickBand = 0.3f;
+        // Buff card row (design units; each card is laid out at a uniform scale, see LayoutCards).
+        const float PickWidth = 360f, PickHeight = 540f, PickBand = 0.3f;
+        /// <summary>Most cards the row can show at once (the terminal offers 3; 4 fits too).</summary>
+        public const int MaxCards = 4;
+        /// <summary>Card width target as a share of the canvas width, the gap between cards, and the safe areas the row
+        /// keeps clear: side margins, the HP / Bond / badge block above, the hint and ability bar below.</summary>
+        public const float CardWidthShare = 0.23f, CardGap = 48f, CardSideMargin = 60f, CardTopReserve = 320f, CardBottomReserve = 170f;
         /// <summary>Seconds each radio comms line stays on the banner.</summary>
         public const float CommsSeconds = 4f;
 
@@ -95,6 +101,10 @@ namespace TheBond.Managers
         Text[] pickTitles, pickEffects, pickCategories;
         BuffTerminal openTerminal;
         // Sync Breach meter and comms banner
+        RectTransform hudRoot;
+        Text pickHint;
+        Vector2 cardLayoutSize;
+        int cardLayoutCount;
         GameObject breachGroup, commsGroup, memoryPrompt;
         Text memoryPromptText;
         Text breachText, commsText, commsChannel;
@@ -367,7 +377,7 @@ namespace TheBond.Managers
         {
             bool show = false;
             foreach (MemoryNode memory in memoryNodes)
-                if (memory != null && !memory.IsRead && memory.PlayerInRange) { show = true; break; }
+                if (memory != null && !memory.IsRead && memory.PlayerInRange && !TerminalPickerVisible) { show = true; break; }
             if (memoryPrompt.activeSelf != show) memoryPrompt.SetActive(show);
         }
 
@@ -388,7 +398,19 @@ namespace TheBond.Managers
         {
             if (flow != null && (flow.IsClear || flow.IsGameOver)) return;
             openTerminal = terminal;
-            IReadOnlyList<StatusEffect> offer = terminal.Offer;
+            ShowCards(terminal.Offer);
+        }
+
+        /// <summary>Shows up to MaxCards cards on the picker without a terminal behind them (layout QA and tests);
+        /// nothing installs until a terminal opens the picker.</summary>
+        public void PreviewCards(IReadOnlyList<StatusEffect> cards)
+        {
+            openTerminal = null;
+            ShowCards(cards);
+        }
+
+        void ShowCards(IReadOnlyList<StatusEffect> offer)
+        {
             for (int i = 0; i < pickButtons.Length; i++)
             {
                 bool shown = i < offer.Count;
@@ -404,10 +426,9 @@ namespace TheBond.Managers
                 pickCategories[i].text = $"[{i + 1}]  {UpgradeCardText.CategoryLabel(card.Id)}";
                 pickCategories[i].color = rim;
             }
-            float span = (offer.Count - 1) * (PickWidth + 40f);
-            for (int i = 0; i < offer.Count && i < pickButtons.Length; i++)
-                ((RectTransform)pickButtons[i].transform).anchoredPosition = new Vector2(-span / 2f + i * (PickWidth + 40f), -10f);
             picker.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            LayoutCards(Mathf.Min(offer.Count, pickButtons.Length));
         }
 
         /// <summary>Installs card 0, 1 or 2 from the open terminal (same as clicking it or pressing 1 / 2 / 3).</summary>
@@ -464,6 +485,7 @@ namespace TheBond.Managers
             UpdateBoss();
             UpdateBreach();
             UpdateMemoryPrompt();
+            if (TerminalPickerVisible && hudRoot.rect.size != cardLayoutSize) LayoutCards(cardLayoutCount);
             UpdateAbilities();
             if (commsGroup.activeSelf && Time.unscaledTime >= commsEnds) NextComms();
 
@@ -663,6 +685,7 @@ namespace TheBond.Managers
             scaler.referencePixelsPerUnit = 100f;
             canvasObject.AddComponent<GraphicRaycaster>();
             var root = (RectTransform)canvasObject.transform;
+            hudRoot = root;
 
             // Top-left: operative status (91% obsidian, 2 px pearl-ivory border, 22-32 px bold outlined type).
             RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(560f, 222f));
@@ -779,16 +802,14 @@ namespace TheBond.Managers
             picker = Stretch(new GameObject("Terminal Picker", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
             AddImage(picker, new Color(0.01f, 0.012f, 0.02f, 0.8f));
             var pickerRect = (RectTransform)picker.transform;
-            Text header = Crisp(Label("Header", pickerRect, "BUFF TERMINAL  //  INSTALL ONE AUGMENT", 32, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -130f), new Vector2(1100f, 40f), centre: true));
-            RectTransform rule = Box("Rule", pickerRect, new Vector2(0.5f, 1f), new Vector2(0f, -186f), new Vector2(120f, 1f));
-            rule.pivot = new Vector2(0.5f, 1f);
-            AddImage(rule.gameObject, Hairline);
-            pickButtons = new Button[BuffTerminal.OfferSize];
-            pickArt = new Image[BuffTerminal.OfferSize];
-            pickRims = new Image[BuffTerminal.OfferSize];
-            pickTitles = new Text[BuffTerminal.OfferSize];
-            pickEffects = new Text[BuffTerminal.OfferSize];
-            pickCategories = new Text[BuffTerminal.OfferSize];
+            // Header sits in the free strip between the status block (left) and the threats panel (right).
+            Crisp(Label("Header", pickerRect, "BUFF TERMINAL  //  CHOOSE ONE", 28, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -274f), new Vector2(560f, 36f), centre: true));
+            pickButtons = new Button[MaxCards];
+            pickArt = new Image[MaxCards];
+            pickRims = new Image[MaxCards];
+            pickTitles = new Text[MaxCards];
+            pickEffects = new Text[MaxCards];
+            pickCategories = new Text[MaxCards];
             for (int i = 0; i < pickButtons.Length; i++)
             {
                 int index = i;
@@ -799,10 +820,11 @@ namespace TheBond.Managers
                 button.targetGraphic = pickRims[i];
                 ColorBlock colors = button.colors;
                 colors.normalColor = new Color(0.62f, 0.62f, 0.62f, 0.7f);
-                colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
+                colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);   // hover brightens the rim only; it never scales the card
                 colors.selectedColor = colors.normalColor;
                 colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
                 button.colors = colors;
+                button.transition = Selectable.Transition.ColorTint;
                 button.onClick.AddListener(() => PickTerminalCard(index));
                 pickButtons[i] = button;
 
@@ -822,22 +844,59 @@ namespace TheBond.Managers
                 AddImage(band.gameObject, new Color(0.015f, 0.018f, 0.024f, 0.96f)).raycastTarget = false;
                 RectTransform bandLine = Box("Band Line", band, new Vector2(0f, 1f), Vector2.zero, new Vector2(PickWidth - 4f, Border));
                 AddImage(bandLine.gameObject, Hairline).raycastTarget = false;
-                pickCategories[i] = Crisp(Label("Category", band, "", MinFontSize, Cyan, TextAnchor.MiddleLeft, new Vector2(16f, -6f), new Vector2(PickWidth - 36f, 28f)));
-                pickTitles[i] = Crisp(Label("Title", band, "", 30, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -34f), new Vector2(PickWidth - 32f, 38f)));
-                pickTitles[i].resizeTextForBestFit = true;
-                pickTitles[i].resizeTextMinSize = 24;
-                pickTitles[i].resizeTextMaxSize = 30;
-                pickTitles[i].horizontalOverflow = HorizontalWrapMode.Wrap;
-                pickEffects[i] = Crisp(Label("Effect", band, "", MinFontSize, Color.white, TextAnchor.UpperLeft, new Vector2(16f, -74f), new Vector2(PickWidth - 34f, 72f)));
-                pickEffects[i].horizontalOverflow = HorizontalWrapMode.Wrap;
-                pickEffects[i].lineSpacing = 1.05f;
+                // Fixed one-line boxes inside the band; best fit keeps each line between 22 and 30 px (inside the 20-30 brief and the HUD 22 px floor).
+                pickCategories[i] = CardLine(Crisp(Label("Category", band, "", MinFontSize, Cyan, TextAnchor.MiddleLeft, new Vector2(16f, -10f), new Vector2(PickWidth - 32f, 30f))), 22, 24);
+                pickTitles[i] = CardLine(Crisp(Label("Title", band, "", 30, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -46f), new Vector2(PickWidth - 32f, 40f))), 22, 30);
+                pickEffects[i] = CardLine(Crisp(Label("Effect", band, "", 24, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -96f), new Vector2(PickWidth - 32f, 40f))), 22, 26);
                 rim.gameObject.SetActive(false);
             }
-            Text hint = Crisp(Label("Hint", pickerRect, "[1] [2] [3] INSTALL      [ESC] CLOSE", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 160f), new Vector2(900f, 32f), centre: true));
-            RectTransform hintRect = hint.rectTransform;
+            pickHint = Crisp(Label("Hint", pickerRect, "[1] [2] [3] INSTALL      [ESC] CLOSE", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 160f), new Vector2(900f, 32f), centre: true));
+            RectTransform hintRect = pickHint.rectTransform;
             hintRect.anchorMin = hintRect.anchorMax = hintRect.pivot = new Vector2(0.5f, 0f);
-            hintRect.anchoredPosition = new Vector2(0f, 190f);
+            hintRect.anchoredPosition = new Vector2(0f, 126f);   // between the ability bar (top 110) and the card row (bottom 170)
             picker.SetActive(false);
+        }
+
+        /// <summary>A single-line card label: no wrap, no overflow, best fit between min and max px.</summary>
+        static Text CardLine(Text text, int min, int max)
+        {
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = min;
+            text.resizeTextMaxSize = max;
+            text.fontSize = max;
+            return text;
+        }
+
+        /// <summary>
+        /// Lays out <paramref name="count"/> cards centred in the safe area: each card is ~23% of the canvas width at a
+        /// fixed 2:3 aspect with at least CardGap between cards, and the whole row scales down uniformly when the safe
+        /// area is too short or too narrow, so 3 and 4 cards never overlap each other or the HUD.
+        /// </summary>
+        void LayoutCards(int count)
+        {
+            if (hudRoot == null || count <= 0) return;
+            Rect canvas = hudRoot.rect;
+            float availableWidth = canvas.width - 2f * CardSideMargin;
+            float availableHeight = canvas.height - CardTopReserve - CardBottomReserve;
+            float cardWidth = canvas.width * CardWidthShare;
+            float scale = cardWidth / (PickWidth + 4f);
+            scale = Mathf.Min(scale, availableHeight / (PickHeight + 4f));
+            float rowWidth = count * (PickWidth + 4f) * scale + (count - 1) * CardGap;
+            if (rowWidth > availableWidth)
+                scale *= (availableWidth - (count - 1) * CardGap) / (count * (PickWidth + 4f) * scale);
+            float step = (PickWidth + 4f) * scale + CardGap;
+            float centreY = (CardBottomReserve - CardTopReserve) / 2f;   // middle of the safe band, relative to canvas centre
+            for (int i = 0; i < count && i < pickButtons.Length; i++)
+            {
+                var rect = (RectTransform)pickButtons[i].transform;
+                rect.localScale = new Vector3(scale, scale, 1f);
+                rect.anchoredPosition = new Vector2((i - (count - 1) / 2f) * step, centreY);
+            }
+            cardLayoutSize = canvas.size;
+            cardLayoutCount = count;
+            pickHint.text = count == 4 ? "[1] [2] [3] [4] INSTALL      [ESC] CLOSE" : "[1] [2] [3] INSTALL      [ESC] CLOSE";
         }
 
         void BuildEndCard(RectTransform root)
