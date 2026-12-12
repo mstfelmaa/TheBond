@@ -1,3 +1,4 @@
+using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -8,8 +9,8 @@ using UnityEngine.UI;
 namespace TheBond.Managers
 {
     /// <summary>
-    /// Code-built uGUI title screen: THE BOND, a tagline, PLAY (fresh run, loads Sector 01), CONTROLS (overlay)
-    /// and QUIT. Enter plays, Esc closes the controls overlay.
+    /// Code-built uGUI title screen: THE BOND, a tagline, PLAY (fresh run, loads Sector 01), ARMORY (spend saved CPU on
+    /// permanent weapon unlocks and pick the starting weapon), CONTROLS (overlay) and QUIT. Enter plays, Esc closes an overlay.
     /// </summary>
     public class MainMenu : MonoBehaviour
     {
@@ -21,12 +22,34 @@ namespace TheBond.Managers
 
         [SerializeField] string firstScene = "FirstArena";
 
+        /// <summary>Set before loading the menu (end card "ARMORY / MAIN MENU") to open the armory straight away.</summary>
+        public static bool OpenArmoryOnLoad;
+
+        /// <summary>The armory's weapons, in the order shown, with their display names.</summary>
+        public static readonly (WeaponId weapon, string name, string blurb)[] ArmoryWeapons =
+        {
+            (WeaponId.Handgun, "PISTOL", "Reliable bolt sidearm. Always unlocked."),
+            (WeaponId.Shotgun, "SHOTGUN", "Wide pellet spread for close crowds."),
+            (WeaponId.MeleeBlade, "MELEE BLADE", "Heavy arc slash. Get close, hit hard."),
+        };
+
         Font font;
-        GameObject controlsOverlay;
-        Button playButton, controlsButton, quitButton;
+        GameObject controlsOverlay, armoryOverlay;
+        Button playButton, armoryButton, controlsButton, quitButton;
+        Text armoryCpu, armoryNotice;
+        Text[] weaponStatus;
+        Text[] weaponActionLabels;
+        Button[] weaponActions;
+        Image[] weaponRows;
 
         public string FirstScene => firstScene;
         public bool ControlsVisible => controlsOverlay != null && controlsOverlay.activeSelf;
+        public bool ArmoryVisible => armoryOverlay != null && armoryOverlay.activeSelf;
+        public string ArmoryCpuText => armoryCpu != null ? armoryCpu.text : null;
+        /// <summary>Status line and action button label of armory row <paramref name="i"/> (ArmoryWeapons order), for tests.</summary>
+        public string ArmoryStatus(int i) => weaponStatus[i].text;
+        public string ArmoryAction(int i) => weaponActions[i].gameObject.activeSelf ? weaponActionLabels[i].text : null;
+        public Button ArmoryButton => armoryButton;
         public Button PlayButton => playButton;
         public Button ControlsButton => controlsButton;
         public Button QuitButton => quitButton;
@@ -41,13 +64,31 @@ namespace TheBond.Managers
                 var eventSystem = new GameObject("EventSystem", typeof(EventSystem));
                 eventSystem.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
+            RefreshArmory();
+            if (OpenArmoryOnLoad)
+            {
+                OpenArmoryOnLoad = false;
+                armoryOverlay.SetActive(true);
+            }
         }
+
+        void OnEnable() => RunEconomy.CpuChanged += OnCpuChanged;
+        void OnDisable() => RunEconomy.CpuChanged -= OnCpuChanged;
+        void OnCpuChanged(int _) => RefreshArmory();
 
         void Update()
         {
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (keyboard.escapeKey.wasPressedThisFrame && ControlsVisible) ToggleControls();
+            else if (keyboard.escapeKey.wasPressedThisFrame && ArmoryVisible) ToggleArmory();
+            else if (ArmoryVisible)
+            {
+                if (keyboard.digit1Key.wasPressedThisFrame) ArmoryActivate(0);
+                else if (keyboard.digit2Key.wasPressedThisFrame) ArmoryActivate(1);
+                else if (keyboard.digit3Key.wasPressedThisFrame) ArmoryActivate(2);
+                return;
+            }
             else if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) Play();
         }
 
@@ -59,6 +100,59 @@ namespace TheBond.Managers
         }
 
         public void ToggleControls() => controlsOverlay.SetActive(!controlsOverlay.activeSelf);
+
+        public void ToggleArmory()
+        {
+            armoryNotice.text = "";
+            RefreshArmory();
+            armoryOverlay.SetActive(!armoryOverlay.activeSelf);
+        }
+
+        /// <summary>The armory row's action: unlock with saved CPU, or equip it as the starting weapon. True if it did either.</summary>
+        public bool ArmoryActivate(int index)
+        {
+            if (index < 0 || index >= ArmoryWeapons.Length) return false;
+            var (weapon, name, _) = ArmoryWeapons[index];
+            bool done;
+            if (!RunEconomy.IsWeaponUnlocked(weapon))
+            {
+                int cost = RunEconomy.GetWeaponCost(weapon);
+                done = RunEconomy.TryUnlockWeapon(weapon);
+                if (done) RunEconomy.TryEquipWeapon(weapon);
+                armoryNotice.text = done ? $"{name} UNLOCKED AND EQUIPPED" : $"NEED {cost} CPU  ·  YOU HAVE {RunEconomy.SavedCpu}";
+                armoryNotice.color = done ? Cyan : new Color(1f, 0.45f, 0.4f);
+            }
+            else
+            {
+                done = RunEconomy.TryEquipWeapon(weapon);
+                armoryNotice.text = done ? $"{name} EQUIPPED" : "";
+                armoryNotice.color = Cyan;
+            }
+            RefreshArmory();
+            return done;
+        }
+
+        void RefreshArmory()
+        {
+            if (armoryCpu == null) return;
+            armoryCpu.text = $"SAVED CPU  {RunEconomy.SavedCpu}";
+            WeaponId equipped = RunEconomy.EquippedWeapon;
+            for (int i = 0; i < ArmoryWeapons.Length; i++)
+            {
+                WeaponId weapon = ArmoryWeapons[i].weapon;
+                bool unlocked = RunEconomy.IsWeaponUnlocked(weapon);
+                bool isEquipped = unlocked && weapon == equipped;
+                int cost = RunEconomy.GetWeaponCost(weapon);
+                weaponStatus[i].text = isEquipped ? "EQUIPPED" : unlocked ? "UNLOCKED" : $"LOCKED  ·  {cost} CPU";
+                weaponStatus[i].color = isEquipped ? Cyan : unlocked ? Ivory : Gold;
+                weaponActions[i].gameObject.SetActive(!isEquipped);
+                weaponActionLabels[i].text = unlocked ? "EQUIP" : $"UNLOCK  {cost} CPU";
+                bool affordable = unlocked || RunEconomy.SavedCpu >= cost;
+                weaponActions[i].interactable = affordable;
+                weaponActionLabels[i].color = affordable ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+                weaponRows[i].color = isEquipped ? new Color(0.3f, 0.93f, 1f, 0.12f) : new Color(0.93f, 0.91f, 0.86f, 0.05f);
+            }
+        }
 
         public void Quit()
         {
@@ -98,23 +192,24 @@ namespace TheBond.Managers
             Image(rule.gameObject, Cyan);
 
             playButton = MenuButton(root, "PLAY", new Vector2(124f, 60f), Play);
-            controlsButton = MenuButton(root, "CONTROLS", new Vector2(124f, -16f), ToggleControls);
-            quitButton = MenuButton(root, "QUIT", new Vector2(124f, -92f), Quit);
-            Label("Hint", root, "[ENTER] PLAY", 16, new Color(TextDim.r, TextDim.g, TextDim.b, 0.7f), new Vector2(124f, -170f), new Vector2(400f, 24f));
+            armoryButton = MenuButton(root, "ARMORY", new Vector2(124f, -16f), ToggleArmory);
+            controlsButton = MenuButton(root, "CONTROLS", new Vector2(124f, -92f), ToggleControls);
+            quitButton = MenuButton(root, "QUIT", new Vector2(124f, -168f), Quit);
+            Label("Hint", root, "[ENTER] PLAY", 16, new Color(TextDim.r, TextDim.g, TextDim.b, 0.7f), new Vector2(124f, -246f), new Vector2(400f, 24f));
 
             // Controls overlay: a clean two-column table laid out by a VerticalLayoutGroup (one row per control).
             controlsOverlay = Rect("Controls Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             Image(controlsOverlay, new Color(0.01f, 0.012f, 0.02f, 0.78f));
-            RectTransform card = Rect("Card", (RectTransform)controlsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 600f));
+            RectTransform card = Rect("Card", (RectTransform)controlsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 720f));
             Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
             Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
             RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
             accent.pivot = new Vector2(0.5f, 1f);
             Image(accent.gameObject, Cyan);
-            Text header = Label("Header", card, "CONTROLS", 36, Ivory, new Vector2(0f, 236f), new Vector2(600f, 56f), TextAnchor.MiddleCenter);
+            Text header = Label("Header", card, "CONTROLS", 36, Ivory, new Vector2(0f, 300f), new Vector2(600f, 56f), TextAnchor.MiddleCenter);
             header.fontStyle = FontStyle.Bold;
 
-            RectTransform table = Rect("Controls Table", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(560f, 364f));
+            RectTransform table = Rect("Controls Table", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(560f, 470f));
             var layout = table.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 4f;
             layout.childAlignment = TextAnchor.UpperCenter;
@@ -140,10 +235,76 @@ namespace TheBond.Managers
                 keyCell.fontStyle = FontStyle.Bold;
                 Cell(row, "Action", action, Ivory, TextAnchor.MiddleLeft, 280f);
             }
-            Button close = MenuButton(card, "BACK", new Vector2(0f, -236f), ToggleControls, centred: true);
+            Button close = MenuButton(card, "BACK", new Vector2(0f, -290f), ToggleControls, centred: true);
             ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
-            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -280f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
+            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -334f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
             controlsOverlay.SetActive(false);
+            BuildArmory(root);
+        }
+
+        // Armory: saved CPU, one row per weapon (name, blurb, status, UNLOCK / EQUIP), and BACK.
+        void BuildArmory(RectTransform root)
+        {
+            armoryOverlay = Rect("Armory Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            Image(armoryOverlay, new Color(0.01f, 0.012f, 0.02f, 0.82f));
+            RectTransform card = Rect("Card", (RectTransform)armoryOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 640f));
+            Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
+            Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
+            RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
+            accent.pivot = new Vector2(0.5f, 1f);
+            Image(accent.gameObject, Gold);
+            Label("Header", card, "ARMORY", 40, Ivory, new Vector2(0f, 262f), new Vector2(760f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
+            armoryCpu = Label("Saved CPU", card, "", 28, Gold, new Vector2(0f, 214f), new Vector2(760f, 40f), TextAnchor.MiddleCenter);
+            armoryCpu.fontStyle = FontStyle.Bold;
+            Label("Note", card, "CPU survives death. Your equipped weapon starts every run.", 20, TextDim,
+                new Vector2(0f, 176f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
+
+            int n = ArmoryWeapons.Length;
+            weaponStatus = new Text[n];
+            weaponActions = new Button[n];
+            weaponActionLabels = new Text[n];
+            weaponRows = new Image[n];
+            for (int i = 0; i < n; i++)
+            {
+                int index = i;
+                var (_, name, blurb) = ArmoryWeapons[i];
+                RectTransform row = Rect("Weapon " + name, card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 96f - i * 104f), new Vector2(780f, 92f));
+                weaponRows[i] = Image(row.gameObject, new Color(0.93f, 0.91f, 0.86f, 0.05f));
+                Text label = RowLabel(row, "Name", $"[{i + 1}]  {name}", 28, Color.white, new Vector2(22f, 18f), new Vector2(420f, 36f));
+                label.fontStyle = FontStyle.Bold;
+                RowLabel(row, "Blurb", blurb, 20, TextDim, new Vector2(22f, -20f), new Vector2(480f, 30f));
+                weaponStatus[i] = RowLabel(row, "Status", "", 22, Ivory, new Vector2(330f, 18f), new Vector2(200f, 32f));
+                weaponStatus[i].fontStyle = FontStyle.Bold;
+                Button action = MenuButton(row, "Action", Vector2.zero, () => ArmoryActivate(index), centred: true);
+                var actionRect = (RectTransform)action.transform;
+                actionRect.anchorMin = actionRect.anchorMax = new Vector2(1f, 0.5f);
+                actionRect.pivot = new Vector2(1f, 0.5f);
+                actionRect.anchoredPosition = new Vector2(-18f, 0f);
+                actionRect.sizeDelta = new Vector2(220f, 52f);
+                weaponActions[i] = action;
+                weaponActionLabels[i] = action.GetComponentInChildren<Text>();
+                weaponActionLabels[i].fontSize = 22;
+            }
+            armoryNotice = Label("Notice", card, "", 22, Cyan, new Vector2(0f, -224f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
+            Button back = MenuButton(card, "BACK", new Vector2(0f, -272f), ToggleArmory, centred: true);
+            ((RectTransform)back.transform).sizeDelta = new Vector2(240f, 52f);
+            armoryOverlay.SetActive(false);
+        }
+
+        Text RowLabel(RectTransform row, string name, string text, int size, Color color, Vector2 position, Vector2 box)
+        {
+            RectTransform rect = Rect(name, row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), position, box);
+            rect.pivot = new Vector2(0f, 0.5f);
+            var label = rect.gameObject.AddComponent<Text>();
+            label.font = font;
+            label.text = text;
+            label.fontSize = size;
+            label.color = color;
+            label.alignment = TextAnchor.MiddleLeft;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            return label;
         }
 
         Button MenuButton(RectTransform parent, string text, Vector2 position, UnityEngine.Events.UnityAction action, bool centred = false)
@@ -175,7 +336,7 @@ namespace TheBond.Managers
         public static readonly (string key, string action)[] Controls =
         {
             ("WASD", "Move"), ("MOUSE", "Aim"), ("LMB", "Primary Fire"), ("RMB", "Rail Piercer"),
-            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("E", "Terminal"),
+            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("1 / 2 / 3", "Switch Weapon"), ("E", "Terminal / Memory"), ("ESC", "Pause"),
         };
 
         Text Cell(RectTransform row, string name, string text, Color color, TextAnchor anchor, float width)

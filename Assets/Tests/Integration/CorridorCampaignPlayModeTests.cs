@@ -14,8 +14,8 @@ using Object = UnityEngine.Object;
 namespace TheBond.Integration.Tests
 {
     /// <summary>
-    /// Corridor campaign: baked NavMesh, three-zone corridor shell, laser gates and buff terminals, the boss and
-    /// ability HUD, buff / debuff badges, Bond / Bond Sync synergy, the dark-synth score and the main menu.
+    /// Sector campaign: five distinct floor plans with side treasure rooms and baked NavMesh, laser gates and buff
+    /// terminals, the boss and ability HUD, buff / debuff badges, Bond / Bond Sync synergy, the dark-synth score and the main menu.
     /// </summary>
     public class CorridorCampaignPlayModeTests
     {
@@ -28,6 +28,7 @@ namespace TheBond.Integration.Tests
         public IEnumerator FreshRun()
         {
             Run.GetMethod("ResetRun").Invoke(null, null);
+            RunEconomy.ResetMetaForTests();
             yield return null;
         }
 
@@ -73,52 +74,142 @@ namespace TheBond.Integration.Tests
             Assert.IsTrue((bool)Get(OnFlow("ArenaFlow"), "IsClear"));
         }
 
-        // ---------------------------------------------------------------- Corridor shell and NavMesh
-        [UnityTest]
-        public IEnumerator Corridor_IsLongWindowedWalkwayWithBakedNavMesh([ValueSource(nameof(Arenas))] string arena)
-        {
-            yield return Load(arena);
-            GameObject floor = GameObject.Find("Corridor Floor");
-            Assert.IsNotNull(floor.GetComponent("NavMeshSurface"), "corridor floor carries a NavMeshSurface");
-            Bounds walkway = floor.GetComponentInChildren<BoxCollider>().bounds;
-            Assert.That(walkway.size.x, Is.InRange(96f, 104f), "three-zone corridor length along +X");
-            Assert.That(walkway.size.z, Is.InRange(12f, 14f), "corridor width");
+        // ---------------------------------------------------------------- Floor plans, treasure rooms and NavMesh
+        static readonly string[] Styles = { "Colonnade Boulevard", "Split Lanes / Zigzag", "Reactor Bridges / Central Chamber", "Cross Hub Server Hall", "Rainy Bridge / Octagonal Containment Hall" };
+        static readonly int[] TreasureRooms = { 1, 1, 1, 2, 0 };
 
-            Transform shell = GameObject.Find("Corridor Shell").transform;
+        static Component Layout() => OnFlow("SectorLayout");
+        static RectInt[] Rooms() => (RectInt[])Get(Layout(), "Rooms");
+        static bool InPlan(float x, float z) => (bool)Call(Layout(), "Contains", x, z);
+        static Rect PlanBounds() => (Rect)Get(Layout(), "Bounds");
+
+        [UnityTest]
+        public IEnumerator Layout_IsADistinctWindowedFloorPlanWithBakedNavMesh([ValueSource(nameof(Arenas))] string arena)
+        {
+            int index = Array.IndexOf(Arenas, arena);
+            yield return Load(arena);
+            Assert.AreEqual(Styles[index], Get(Layout(), "Style"), "each sector has its own architectural layout");
+            RectInt[] rooms = Rooms();
+            Assert.GreaterOrEqual(rooms.Length, 5, "several rooms, not one corridor");
+            Rect bounds = PlanBounds();
+            Assert.That(bounds.width, Is.InRange(90f, 104f), "about 100 m from entry to the east door");
+
+            GameObject floor = GameObject.Find("Arena Floor");
+            Assert.IsNotNull(floor.GetComponent("NavMeshSurface"), "the floor carries a NavMeshSurface");
+            Assert.AreEqual(rooms.Length, floor.transform.Find("Ground Colliders").childCount, "one ground collider per room");
+
+            // Tall window bays only on the northernmost edges; every other edge is a low glass parapet.
+            Transform shell = GameObject.Find("Arena Shell").transform;
             Transform[] windows = shell.Cast<Transform>().Where(t => t.name == "Window Bay").ToArray();
-            Assert.GreaterOrEqual(windows.Length, 25, "window bays line the whole north side");
-            Assert.IsTrue(windows.All(w => Mathf.Approximately(w.position.z, 6f)));
+            Assert.GreaterOrEqual(windows.Length, 8, "window bays look out over the city");
+            foreach (Transform w in windows)
+                for (float dz = 1f; dz < 40f; dz += 2f)
+                    Assert.IsFalse(InPlan(w.position.x + 1f, w.position.z + dz), $"window bay at {w.position} hides walkable floor north of it");
             Transform[] parapets = shell.Cast<Transform>().Where(t => t.name == "Glass Parapet").ToArray();
-            Assert.GreaterOrEqual(parapets.Length, 49, "a low glass parapet lines the south edge");
+            Assert.GreaterOrEqual(parapets.Length, 40);
             foreach (Renderer r in parapets.SelectMany(p => p.GetComponentsInChildren<Renderer>()))
-                Assert.LessOrEqual(r.bounds.max.y, 1f, "the camera-side parapet stays low");
-            Assert.IsNotNull(GameObject.Find("South Barrier").GetComponent<BoxCollider>());
+                Assert.LessOrEqual(r.bounds.max.y, 1f, "parapets stay low");
+            Assert.GreaterOrEqual(shell.Cast<Transform>().Count(t => t.name == "Edge Barrier" && t.GetComponent<BoxCollider>() != null), 60, "invisible barriers seal every edge");
             Assert.Greater(GameObject.Find("Megacity Backdrop").transform.childCount, 20, "city backdrop outside the glass");
 
-            // Ceiling light bars every ~11 m with downward fill lights.
             Transform ceiling = GameObject.Find("Ceiling Lights").transform;
-            float[] bars = ceiling.Cast<Transform>().Where(t => t.name == "Ceiling Light Bar").Select(t => t.position.x).OrderBy(x => x).ToArray();
-            Assert.GreaterOrEqual(bars.Length, 8, "light bars along the whole corridor");
-            for (int i = 1; i < bars.Length; i++) Assert.That(bars[i] - bars[i - 1], Is.InRange(9.5f, 12.5f));
+            Assert.GreaterOrEqual(ceiling.Cast<Transform>().Count(t => t.name == "Ceiling Light Bar"), 4);
             Light[] fills = ceiling.Cast<Transform>().Where(t => t.name == "Ceiling Fill").Select(t => t.GetComponent<Light>()).ToArray();
-            Assert.AreEqual(bars.Length, fills.Length);
+            Assert.GreaterOrEqual(fills.Length, rooms.Length);
             Assert.IsTrue(fills.All(f => f.type == LightType.Spot && f.intensity >= 6f && Vector3.Dot(f.transform.forward, Vector3.down) > 0.9f), "bright downward fill");
 
-            // Zone 1 (spawn) is walkable to the first gate; the gate itself blocks until zone 1 is cleared.
+            // Zone 1 is walkable to the first gate; the far end and the plan have NavMesh, the void beyond does not.
             Vector3 spawn = GameObject.Find("Player").transform.position;
+            float gate1 = Field<float>(Zones()[0], "gateX");
             Assert.IsTrue(NavMesh.SamplePosition(spawn, out NavMeshHit start, 1f, NavMesh.AllAreas), "NavMesh under the spawn");
-            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(22f, 0f, -3f), out NavMeshHit end, 1f, NavMesh.AllAreas), "NavMesh before the first gate");
+            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(gate1 - 4f, 0f, -1f), out NavMeshHit end, 1.5f, NavMesh.AllAreas), "NavMesh before the first gate");
             var path = new NavMeshPath();
             Assert.IsTrue(NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path));
             Assert.AreEqual(NavMeshPathStatus.PathComplete, path.status, "zone 1 is walkable");
-            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(84f, 0f, -4f), out _, 1f, NavMesh.AllAreas), "NavMesh at the far end");
-            Assert.IsFalse(NavMesh.SamplePosition(new Vector3(18f, 0f, 9f), out _, 1f, NavMesh.AllAreas), "no NavMesh beyond the glass");
+            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(bounds.xMax - 6f, 0f, -4f), out _, 1.5f, NavMesh.AllAreas), "NavMesh at the far end");
+            Assert.IsFalse(NavMesh.SamplePosition(new Vector3(spawn.x, 0f, bounds.yMax + 4f), out _, 1f, NavMesh.AllAreas), "no NavMesh beyond the glass");
+            Assert.IsFalse(NavMesh.SamplePosition(new Vector3(spawn.x, 0f, bounds.yMin - 4f), out _, 1f, NavMesh.AllAreas), "no NavMesh off the south edge");
 
-            // Woken enemies path on the NavMesh.
+            // Woken enemies (elite guards included) path on the NavMesh.
             Call(OnFlow("EncounterDirector"), "WakeAll");
             yield return null;
             foreach (Health enemy in Enemies())
                 Assert.IsTrue((bool)Get(enemy.GetComponent("EnemyPursuer"), "UsingNavMesh"), $"{enemy.name} at {enemy.transform.position} is not on the NavMesh");
+        }
+
+        [UnityTest]
+        public IEnumerator Layout_SectorSignatureSpacesHaveTheirSize([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            RectInt[] rooms = Rooms();
+            switch (arena)
+            {
+                case "FirstArena":
+                    Assert.IsTrue(rooms.Count(r => r.height == 16 && r.width >= 24) >= 2, "two 16 m wide plazas");
+                    Assert.IsTrue(rooms.Any(r => r.height == 12 && r.width >= 30), "a 12 m colonnade boulevard");
+                    break;
+                case "SecondArena":
+                    Transform divider = GameObject.Find("Arena Shell").transform.Cast<Transform>().First(t => t.name == "Divider Bulkhead");
+                    Assert.IsFalse(InPlan(divider.position.x, divider.position.z + 0.5f) && InPlan(divider.position.x, divider.position.z - 0.5f) && InPlan(divider.position.x, divider.position.z),
+                        "the divider bulkhead stands in a hole between two lanes");
+                    Assert.IsTrue(InPlan(divider.position.x, divider.position.z + 3f) && InPlan(divider.position.x, divider.position.z - 3f), "lanes on both sides of the divider");
+                    break;
+                case "ThirdArena":
+                    RectInt chamber = rooms.Single(r => r.width == 22 && r.height == 22);
+                    var nodes = Object.FindObjectsByType(Type.GetType("TheBond.Combat.ExplosiveNode, Assembly-CSharp", true), FindObjectsSortMode.None).Cast<Component>();
+                    Assert.GreaterOrEqual(nodes.Count(n => chamber.Contains(new Vector2Int(Mathf.FloorToInt(n.transform.position.x), Mathf.FloorToInt(n.transform.position.z)))), 8,
+                        "the 22 x 22 m reactor chamber is packed with explosive nodes");
+                    Assert.IsTrue(rooms.Count(r => Mathf.Min(r.width, r.height) == 6) >= 2, "narrow 6 m reactor bridges in and out");
+                    break;
+                case "FourthArena":
+                    Assert.IsTrue(rooms.Any(r => r.width == 24 && r.height == 20), "24 x 20 m central hub");
+                    break;
+                case "FifthArena":
+                    Assert.IsTrue(rooms.Any(r => Mathf.Min(r.width, r.height) == 4 && Mathf.Max(r.width, r.height) >= 12), "a short narrow rainy entry bridge");
+                    RectInt[] hall = rooms.Where(r => r.xMin >= 58).ToArray();
+                    Assert.AreEqual(26, hall.Max(r => r.xMax) - hall.Min(r => r.xMin), "the containment hall is 26 m long");
+                    Assert.AreEqual(24, hall.Max(r => r.yMax) - hall.Min(r => r.yMin), "and 24 m wide");
+                    Assert.GreaterOrEqual(hall.Length, 3, "stepped corners make it octagonal");
+                    GameObject capsule = GameObject.Find("Containment Capsule (Rescue Objective)");
+                    Assert.Greater(capsule.transform.position.x, hall.Min(r => r.xMin) + 18f, "the capsule frames the hall's east end");
+                    Assert.IsNotNull(GameObject.Find("Capsule Hero Spot").GetComponent<Light>());
+                    break;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TreasureRooms_HoldALootCacheAndAnOptionalEliteGuard([ValueSource(nameof(Arenas))] string arena)
+        {
+            int index = Array.IndexOf(Arenas, arena);
+            yield return Load(arena);
+            Assert.AreEqual(TreasureRooms[index], (int)Get(Layout(), "TreasureRooms"));
+            Component[] caches = Object.FindObjectsByType(Type.GetType("TheBond.Combat.LootCache, Assembly-CSharp", true), FindObjectsSortMode.None).Cast<Component>().ToArray();
+            Assert.AreEqual(TreasureRooms[index], caches.Length, $"{arena} loot caches");
+            Health[] guards = Enemies().Where(e => e.name.StartsWith("Elite Guard")).ToArray();
+            Assert.AreEqual(TreasureRooms[index], guards.Length, "one elite guard per treasure room");
+            foreach (Component cache in caches)
+            {
+                Vector3 p = cache.transform.position;
+                Assert.IsTrue(InPlan(p.x, p.z), "the cache stands on the floor plan");
+                Assert.IsTrue(Mathf.Abs(p.z) > 9f, "the cache sits in a side room off the main route");
+                Assert.IsTrue(guards.Any(g => Vector3.Distance(g.transform.position, p) < 6f), "an elite guard stands watch");
+                Assert.IsTrue(NavMesh.SamplePosition(p + new Vector3(0f, 0f, -2f), out _, 1.5f, NavMesh.AllAreas), "the room is reachable");
+            }
+            foreach (Health guard in guards)
+            {
+                StringAssert.Contains("HeavyEnforcerEnemy", guard.name, "the elite guard is a Heavy Enforcer");
+                Assert.AreEqual(DamageDomain.Physical, guard.Domain);
+                foreach (object zone in Zones())
+                    Assert.IsFalse(Field<Health[]>(zone, "enemies").Contains(guard), "guards never hold a gate shut");
+                Assert.IsFalse(((Behaviour)guard.GetComponent("EnemyPursuer")).enabled, "the guard waits in its room");
+            }
+
+            // Clearing the sector never waits on the treasure rooms.
+            foreach (Health enemy in Enemies().Except(guards))
+                Assert.IsTrue(enemy.TryDamage(10000f, enemy.Domain));
+            yield return null;
+            yield return null;
+            Assert.IsTrue((bool)Get(OnFlow("ArenaFlow"), "IsClear"), "treasure rooms are optional");
         }
 
         [UnityTest]
@@ -128,7 +219,8 @@ namespace TheBond.Integration.Tests
             yield return null;
             Component director = OnFlow("EncounterDirector");
             var pockets = ((IEnumerable)Get(director, "Pockets")).Cast<object>().ToArray();
-            Assert.AreEqual(4, pockets.Length, "Breach A, Breach B, Escalation, Boss climax");
+            Assert.AreEqual(5, pockets.Length, "Breach A, Breach B, Escalation, Boss climax and the treasure room guard");
+            Assert.AreEqual("North Treasure Room Guard", Field<string>(pockets[4], "name"));
             Behaviour Pursuer(object pocket) => ((Health[])pocket.GetType().GetField("enemies").GetValue(pocket))[0].GetComponent("EnemyPursuer") as Behaviour;
             Assert.IsTrue(Pursuer(pockets[0]).enabled, "the opening pocket fights at once");
             Assert.IsFalse(Pursuer(pockets[1]).enabled, "pocket B waits");
@@ -168,13 +260,6 @@ namespace TheBond.Integration.Tests
         {
             foreach (Health enemy in Field<Health[]>(Zones()[index], "enemies"))
                 Assert.IsTrue(enemy.TryDamage(10000f, enemy.Domain));
-            // Zone 2 of Sectors 02-05 opens on its Sync Breach, not on the clear.
-            Component breach = Field<Component>(Zones()[index], "breach");
-            if (breach != null)
-            {
-                breach.GetType().GetMethod("Begin").Invoke(breach, null);
-                breach.GetType().GetMethod("Advance").Invoke(breach, new object[] { 20f });
-            }
             yield return null;
             yield return null;
         }
@@ -209,7 +294,8 @@ namespace TheBond.Integration.Tests
             Assert.IsTrue(Field<Health[]>(zones[1], "enemies").Any(e => e.GetComponent("EnemyDisruptor") != null), "zone 2 has a Digital Disruptor");
             Assert.IsTrue(Field<Health[]>(zones[1], "enemies").Any(e => e.name == "HeavyEnforcerEnemy"), "zone 2 has a Heavy Enforcer");
             Assert.IsTrue(Field<Health[]>(zones[2], "enemies").Any(e => e.GetComponent("EnemyBoss") != null), "zone 3 holds the boss");
-            Assert.AreEqual(arena != "FirstArena", Field<Component>(zones[1], "breach") != null, "Sync Breach in zone 2 of Sectors 02-05");
+            Assert.IsNull(Type.GetType("TheBond.Managers.HackZone, Assembly-CSharp"), "no Sync Breach anywhere");
+            Assert.IsNull(zones[1].GetType().GetField("breach"), "zones open on clear only");
 
             yield return KillZone(0);
             Assert.IsFalse(Field<GameObject>(zones[0], "beams").activeSelf, "zone 1 clear switches the first gate's beams off");
@@ -228,10 +314,10 @@ namespace TheBond.Integration.Tests
             Assert.IsFalse(Field<GameObject>(zones[1], "beams").activeSelf);
             Assert.IsTrue((bool)Get(Field<Component>(zones[1], "terminal"), "IsReady"));
 
-            // With both gates open the corridor is walkable end to end.
+            // With both gates open the sector is walkable end to end.
             yield return null;
             Assert.IsTrue(NavMesh.SamplePosition(GameObject.Find("Player").transform.position, out NavMeshHit start, 1.5f, NavMesh.AllAreas));
-            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(84f, 0f, -4f), out NavMeshHit end, 1.5f, NavMesh.AllAreas));
+            Assert.IsTrue(NavMesh.SamplePosition(new Vector3(PlanBounds().xMax - 6f, 0f, -4f), out NavMeshHit end, 1.5f, NavMesh.AllAreas));
             var path = new NavMeshPath();
             Assert.IsTrue(NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path));
             Assert.AreEqual(NavMeshPathStatus.PathComplete, path.status);
@@ -509,7 +595,7 @@ namespace TheBond.Integration.Tests
             Assert.IsTrue((bool)Get(menu, "ControlsVisible"));
             string overlayText = string.Join(" ", GameObject.Find("Controls Overlay").GetComponentsInChildren<UnityEngine.UI.Text>().Select(t => t.text));
             foreach (string key in new[] { "WASD", "Move", "MOUSE", "Aim", "LMB", "Primary Fire", "RMB", "Rail Piercer",
-                         "SPACE / SHIFT", "Dash", "Q", "Bond Sync", "E", "Terminal" })
+                         "SPACE / SHIFT", "Dash", "Q", "Bond Sync", "1 / 2 / 3", "Switch Weapon", "E", "Terminal", "ESC", "Pause" })
                 StringAssert.Contains(key, overlayText);
 
             // The table is laid out by layout groups: rows never overlap and key / action cells sit side by side.
@@ -518,7 +604,7 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(table.GetComponent<UnityEngine.UI.VerticalLayoutGroup>());
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(table);
             Rect[] rows = table.Cast<RectTransform>().Select(WorldRect).ToArray();
-            Assert.AreEqual(7, rows.Length, "one row per control");
+            Assert.AreEqual(9, rows.Length, "one row per control");
             for (int i = 0; i < rows.Length; i++)
             {
                 for (int j = i + 1; j < rows.Length; j++)

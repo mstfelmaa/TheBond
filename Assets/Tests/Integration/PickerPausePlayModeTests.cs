@@ -25,7 +25,11 @@ namespace TheBond.Integration.Tests
         }.Where(b => b != null).ToArray();
 
         [SetUp]
-        public void SetUp() => PlayerUpgradeRun.Reset();
+        public void SetUp()
+        {
+            System.Type.GetType("TheBond.Managers.NarrativeRun, Assembly-CSharp", true).GetMethod("ResetRun").Invoke(null, null);
+            RunEconomy.ResetMetaForTests();
+        }
 
         [TearDown]
         public void TearDown()

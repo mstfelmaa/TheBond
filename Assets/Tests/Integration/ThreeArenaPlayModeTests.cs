@@ -17,7 +17,8 @@ namespace TheBond.Integration.Tests
 
         // Mixed rosters: melee + ranged physical, slow + fast digital.
         // Sector 03 is physical-heavy (reactor deck), Sector 04 digital-heavy (data vault).
-        static readonly int[] Physical = { 9, 10, 15, 4, 9 };
+        // Physical counts include the optional elite guard of each side treasure room (S1-S3 one, S4 two, S5 none).
+        static readonly int[] Physical = { 10, 11, 16, 6, 9 };
         static readonly int[] Digital = { 7, 8, 4, 17, 10 };
         static int Index(string arena) => System.Array.IndexOf(Arenas, arena);
         static int ExpectedPhysical(string arena) => Physical[Index(arena)];

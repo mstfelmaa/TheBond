@@ -166,6 +166,19 @@ namespace TheBond.Managers
             SceneManager.LoadScene(nextScene);
         }
 
+        /// <summary>Title screen scene (Build Settings index 0).</summary>
+        public const string MainMenuScene = "MainMenu";
+
+        /// <summary>Ends the run and goes back to the title screen; with <paramref name="openArmory"/> the armory opens on arrival.
+        /// Saved CPU, unlocks and the loadout are kept (RunEconomy saves them as they change).</summary>
+        public void LoadMainMenu(bool openArmory = false)
+        {
+            NarrativeRun.ResetRun();
+            MainMenu.OpenArmoryOnLoad = openArmory;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(MainMenuScene);
+        }
+
         /// <summary>Full-run retry: Bond back to 50, back to the first sector with the retry line.</summary>
         public void RetryRun()
         {

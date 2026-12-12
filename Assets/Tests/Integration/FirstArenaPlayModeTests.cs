@@ -17,6 +17,7 @@ namespace TheBond.Integration.Tests
         [UnitySetUp]
         public IEnumerator LoadArena()
         {
+            RunEconomy.ResetMetaForTests();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
         }
 
@@ -45,7 +46,7 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(partner);
             Assert.AreSame(player.transform, Field(FindComponent(partner, "PartnerFollower"), "followTarget"));
             var enemies = GameObject.Find("Enemies").GetComponentsInChildren<Health>();
-            Assert.AreEqual(16, enemies.Length, "3 zones: 9 physical (incl. heavy + boss), 7 digital (incl. disruptor)");
+            Assert.AreEqual(17, enemies.Length, "3 zones: 9 physical (incl. heavy + boss), 7 digital (incl. disruptor), plus the treasure room's elite guard");
             foreach (Health enemy in enemies)
             {
                 Transform expected = enemy.Domain == DamageDomain.Physical ? player.transform : partner.transform;

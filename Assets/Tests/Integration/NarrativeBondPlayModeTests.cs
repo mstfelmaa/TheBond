@@ -21,6 +21,7 @@ namespace TheBond.Integration.Tests
         public IEnumerator FreshRun()
         {
             Run.GetMethod("ResetRun").Invoke(null, null);
+            RunEconomy.ResetMetaForTests();
             yield return null;
         }
 
