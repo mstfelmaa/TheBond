@@ -35,6 +35,12 @@ namespace TheBond.Partner
 
         public Health CurrentTarget { get; private set; }
 
+        /// <summary>Raised after each accepted hit (the beam and zap play at the same moment).</summary>
+        public event System.Action<Health> Attacked;
+
+        /// <summary>Number of accepted hits (for tests and debugging).</summary>
+        public int SuccessfulAttacks { get; private set; }
+
         void Awake()
         {
             if (follower == null) follower = GetComponent<PartnerFollower>();
@@ -66,6 +72,8 @@ namespace TheBond.Partner
             {
                 ShowBeam(hitTarget);
                 if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
+                SuccessfulAttacks++;
+                Attacked?.Invoke(CurrentTarget);
             }
         }
 

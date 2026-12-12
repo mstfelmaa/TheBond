@@ -186,7 +186,15 @@ namespace TheBond.Combat.Tests
             Assert.Greater(digitalLight.color.r, digitalLight.color.g, "digital enemy light should be purple");
             Assert.Less(digitalLight.range, partnerLight.range, "digital enemy light is the smaller one");
 
-            foreach (GameObject actor in new[] { partner, digital, physical })
+            // The animated security robot keeps its own PBR material (emission map, HDR x2) plus the
+            // amber GlowLight; it must still glow, just not via a COMBAT *_Glow material.
+            float robotEmission = physical.transform.Find("Model").GetComponentsInChildren<Renderer>()
+                .SelectMany(r => r.sharedMaterials)
+                .Where(m => m != null && m.IsKeywordEnabled("_EMISSION"))
+                .Select(m => m.GetColor("_EmissionColor").maxColorComponent).DefaultIfEmpty(0f).Max();
+            Assert.GreaterOrEqual(robotEmission, 1f, "security robot material should be emissive");
+
+            foreach (GameObject actor in new[] { partner, digital })
             {
                 float maxEmission = actor.transform.Find("Model").GetComponentsInChildren<Renderer>()
                     .SelectMany(r => r.sharedMaterials)
