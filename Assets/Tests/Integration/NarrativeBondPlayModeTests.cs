@@ -94,12 +94,9 @@ namespace TheBond.Integration.Tests
             int afterFirst = 50 + (first == 0 ? 10 : -10);
             AssertBond(afterFirst);
             Assert.IsFalse(string.IsNullOrEmpty((string)Get(hud, "ReactionText")), "partner reacts");
-            Assert.IsFalse((bool)Get(hud, "PrimaryButtonEnabled"), "NEXT SECTOR also waits for an upgrade");
-            Assert.IsTrue((bool)Get(hud, "UpgradeCardsVisible"));
+            Assert.IsTrue((bool)Get(hud, "PrimaryButtonEnabled"), "NEXT SECTOR unlocks after the reply");
             Call(hud, "ChooseReply", 1 - first);
             AssertBond(afterFirst);   // the delta applies once
-            Call(hud, "ChooseUpgrade", 0);
-            Assert.IsTrue((bool)Get(hud, "PrimaryButtonEnabled"));
 
             Component flow = Flow();
             Call(flow, "LoadNextSector");

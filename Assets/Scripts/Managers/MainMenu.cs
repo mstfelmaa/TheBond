@@ -16,6 +16,7 @@ namespace TheBond.Managers
         static readonly Color Cyan = new Color(0.3f, 0.93f, 1f);
         static readonly Color Gold = new Color(1f, 0.74f, 0.32f);
         static readonly Color TextDim = new Color(0.8f, 0.78f, 0.74f);
+        static readonly Color Ivory = new Color(0.93f, 0.91f, 0.86f);
         static readonly Color ButtonIdle = new Color(0.3f, 0.93f, 1f, 0.16f);
 
         [SerializeField] string firstScene = "FirstArena";
@@ -101,30 +102,47 @@ namespace TheBond.Managers
             quitButton = MenuButton(root, "QUIT", new Vector2(124f, -92f), Quit);
             Label("Hint", root, "[ENTER] PLAY", 16, new Color(TextDim.r, TextDim.g, TextDim.b, 0.7f), new Vector2(124f, -170f), new Vector2(400f, 24f));
 
-            // Controls overlay.
+            // Controls overlay: a clean two-column table laid out by a VerticalLayoutGroup (one row per control).
             controlsOverlay = Rect("Controls Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
-            Image(controlsOverlay, new Color(0.01f, 0.012f, 0.02f, 0.72f));
-            RectTransform card = Rect("Card", (RectTransform)controlsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 520f));
-            Image(card.gameObject, new Color(0.025f, 0.04f, 0.065f, 0.95f));
-            RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 4f));
+            Image(controlsOverlay, new Color(0.01f, 0.012f, 0.02f, 0.78f));
+            RectTransform card = Rect("Card", (RectTransform)controlsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 600f));
+            Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
+            Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
+            RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
             accent.pivot = new Vector2(0.5f, 1f);
             Image(accent.gameObject, Cyan);
-            Text header = Label("Header", card, "CONTROLS", 40, Cyan, new Vector2(0f, 200f), new Vector2(600f, 60f), TextAnchor.MiddleCenter);
+            Text header = Label("Header", card, "CONTROLS", 36, Ivory, new Vector2(0f, 236f), new Vector2(600f, 56f), TextAnchor.MiddleCenter);
             header.fontStyle = FontStyle.Bold;
-            string[,] rows =
+
+            RectTransform table = Rect("Controls Table", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(560f, 364f));
+            var layout = table.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 4f;
+            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            foreach (var (key, action) in Controls)
             {
-                { "WASD", "Move" }, { "MOUSE", "Aim" }, { "LEFT CLICK", "Shoot" }, { "SPACE", "Dash" },
-                { "1 / 2 / 3", "Choose reply / upgrade" }, { "R", "Restart sector" },
-            };
-            for (int i = 0; i < rows.GetLength(0); i++)
-            {
-                float y = 120f - i * 46f;
-                Label("Key", card, rows[i, 0], 24, Gold, new Vector2(-40f, y), new Vector2(260f, 36f), TextAnchor.MiddleRight).fontStyle = FontStyle.Bold;
-                Label("Action", card, rows[i, 1], 24, Color.white, new Vector2(240f, y), new Vector2(380f, 36f), TextAnchor.MiddleLeft);
+                var row = new GameObject("Row " + key, typeof(RectTransform)).GetComponent<RectTransform>();
+                row.SetParent(table, false);
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+                Image(row.gameObject, new Color(0.93f, 0.91f, 0.86f, 0.05f));
+                var rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                rowLayout.padding = new RectOffset(18, 18, 0, 0);
+                rowLayout.spacing = 24f;
+                rowLayout.childAlignment = TextAnchor.MiddleLeft;
+                rowLayout.childControlWidth = true;
+                rowLayout.childControlHeight = true;
+                rowLayout.childForceExpandWidth = false;
+                rowLayout.childForceExpandHeight = true;
+                Text keyCell = Cell(row, "Key", key, Gold, TextAnchor.MiddleRight, 200f);
+                keyCell.fontStyle = FontStyle.Bold;
+                Cell(row, "Action", action, Ivory, TextAnchor.MiddleLeft, 280f);
             }
-            Button close = MenuButton(card, "BACK", new Vector2(0f, -200f), ToggleControls, centred: true);
-            ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 56f);
-            Label("Hint", card, "[ESC] BACK", 16, TextDim, new Vector2(0f, -244f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
+            Button close = MenuButton(card, "BACK", new Vector2(0f, -236f), ToggleControls, centred: true);
+            ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
+            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -280f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
             controlsOverlay.SetActive(false);
         }
 
@@ -151,6 +169,46 @@ namespace TheBond.Managers
             label.rectTransform.offsetMax = Vector2.zero;
             label.fontStyle = FontStyle.Bold;
             return button;
+        }
+
+        /// <summary>The control table, in the order it is shown.</summary>
+        public static readonly (string key, string action)[] Controls =
+        {
+            ("WASD", "Move"), ("MOUSE", "Aim"), ("LMB", "Primary Fire"), ("RMB", "Rail Piercer"),
+            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("E", "Terminal"),
+        };
+
+        Text Cell(RectTransform row, string name, string text, Color color, TextAnchor anchor, float width)
+        {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(row, false);
+            var element = rect.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = width;
+            element.minWidth = width;
+            var label = rect.gameObject.AddComponent<Text>();
+            label.font = font;
+            label.text = text;
+            label.fontSize = 22;
+            label.color = color;
+            label.alignment = anchor;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        static void Hairlines(RectTransform rect, Color color)
+        {
+            foreach (var (min, max, size) in new[]
+            {
+                (new Vector2(0f, 1f), Vector2.one, new Vector2(0f, 1f)), (Vector2.zero, new Vector2(1f, 0f), new Vector2(0f, 1f)),
+                (Vector2.zero, new Vector2(0f, 1f), new Vector2(1f, 0f)), (new Vector2(1f, 0f), Vector2.one, new Vector2(1f, 0f)),
+            })
+            {
+                RectTransform edge = Rect("Hairline", rect, min, max, Vector2.zero, size);
+                edge.pivot = new Vector2(min.x == max.x ? min.x : 0.5f, min.y == max.y ? min.y : 0.5f);
+                Image(edge.gameObject, color).raycastTarget = false;
+            }
         }
 
         static RectTransform Rect(string name, RectTransform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 size)

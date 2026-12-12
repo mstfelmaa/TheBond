@@ -16,8 +16,8 @@ namespace TheBond.Integration.Tests
         public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
 
         // Mixed rosters: melee + ranged physical, slow + fast digital.
-        static int ExpectedPhysical(string arena) => arena == "FirstArena" ? 5 : arena == "SecondArena" ? 6 : 7;
-        static int ExpectedDigital(string arena) => arena == "FirstArena" ? 4 : arena == "SecondArena" ? 4 : 6;
+        static int ExpectedPhysical(string arena) => arena == "FirstArena" ? 9 : arena == "SecondArena" ? 8 : 8;
+        static int ExpectedDigital(string arena) => arena == "FirstArena" ? 7 : arena == "SecondArena" ? 7 : 8;
         static string ExpectedNext(string arena) => arena == "FirstArena" ? "SecondArena" : arena == "SecondArena" ? "ThirdArena" : "FirstArena";
 
         static IEnumerator Load(string arena)
