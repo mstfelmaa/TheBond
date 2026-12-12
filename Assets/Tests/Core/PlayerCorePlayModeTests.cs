@@ -11,6 +11,12 @@ namespace TheBond.Tests.Core
     {
         private readonly System.Collections.Generic.List<GameObject> spawned = new System.Collections.Generic.List<GameObject>();
 
+        [UnitySetUp]
+        public IEnumerator IsolateScene()
+        {
+            yield return CoreTestScene.LoadIsolated();
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -27,6 +33,7 @@ namespace TheBond.Tests.Core
             var h = go.AddComponent<Health>();
             JsonUtility.FromJsonOverwrite("{\"maxHealth\":100,\"domain\":" + (int)domain + "}", h);
             spawned.Add(go);
+            CoreTestScene.SyncPhysics();
             return h;
         }
 
