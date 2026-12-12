@@ -56,6 +56,9 @@ namespace TheBond.Managers
         public const int MaxCards = 4;
         /// <summary>Card width target as a share of the canvas width, the gap between cards, and the safe areas the row
         /// keeps clear: side margins, the HP / Bond / badge block above, the hint and ability bar below.</summary>
+        /// <summary>Card art height as a share of the card face. The art keeps its 2:3 sprite aspect and hangs from the
+        /// top edge; at 0.88 the lowest emblem in the set (~78% down the sprite) ends above the band (top 70% of the card).</summary>
+        public const float CardArtScale = 0.88f;
         public const float CardWidthShare = 0.23f, CardGap = 48f, CardSideMargin = 60f, CardTopReserve = 320f, CardBottomReserve = 170f;
         /// <summary>Seconds each radio comms line stays on the banner.</summary>
         public const float CommsSeconds = 4f;
@@ -828,15 +831,25 @@ namespace TheBond.Managers
                 button.onClick.AddListener(() => PickTerminalCard(index));
                 pickButtons[i] = button;
 
-                RectTransform art = Stretch(new GameObject("Art", typeof(RectTransform)).GetComponent<RectTransform>(), rim);
-                art.offsetMin = new Vector2(2f, 2f);
-                art.offsetMax = new Vector2(-2f, -2f);
+                // Face: the card inside the 2 px rim, on a near-black backing.
+                RectTransform face = Stretch(new GameObject("Face", typeof(RectTransform)).GetComponent<RectTransform>(), rim);
+                face.offsetMin = new Vector2(2f, 2f);
+                face.offsetMax = new Vector2(-2f, -2f);
+                AddImage(face.gameObject, new Color(0.015f, 0.018f, 0.024f, 1f)).raycastTarget = false;
+
+                // Art hangs from the top at its native 2:3 aspect (never stretched), sized so every emblem clears the band.
+                RectTransform art = new GameObject("Art", typeof(RectTransform)).GetComponent<RectTransform>();
+                art.SetParent(face, false);
+                art.anchorMin = new Vector2(0.5f - CardArtScale / 2f, 1f - CardArtScale);
+                art.anchorMax = new Vector2(0.5f + CardArtScale / 2f, 1f);
+                art.offsetMin = art.offsetMax = Vector2.zero;
                 pickArt[i] = AddImage(art.gameObject, Color.white);
+                pickArt[i].preserveAspect = true;
                 pickArt[i].raycastTarget = false;
 
-                // Bottom 30% obsidian band with category, title and one-line effect.
+                // Bottom 30% obsidian band with category, title and one-line effect, over the plain lower part of the art.
                 RectTransform band = new GameObject("Band", typeof(RectTransform)).GetComponent<RectTransform>();
-                band.SetParent(art, false);
+                band.SetParent(face, false);
                 band.anchorMin = Vector2.zero;
                 band.anchorMax = new Vector2(1f, PickBand);
                 band.offsetMin = Vector2.zero;

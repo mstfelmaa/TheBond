@@ -100,6 +100,18 @@ namespace TheBond.Integration.Tests
                         Rect textRect = InCanvas(text.rectTransform, root);
                         Assert.IsTrue(bandRect.Contains(textRect.min + Vector2.one * 0.5f) && bandRect.Contains(textRect.max - Vector2.one * 0.5f), $"{line} sits inside the band");
                     }
+                    // Art keeps the sprite's aspect and its emblem area (top 70% of the art) stays clear of the band.
+                    Image art = card.GetComponentsInChildren<Image>(true).First(t => t.name == "Art");
+                    Assert.IsTrue(art.preserveAspect, "card art is never stretched");
+                    Rect artRect = InCanvas(art.rectTransform, root);
+                    if (art.sprite != null)
+                        Assert.AreEqual(art.sprite.rect.width / art.sprite.rect.height, artRect.width / artRect.height,
+                            0.02f * art.sprite.rect.width / art.sprite.rect.height, $"{where}: art keeps the sprite aspect");
+                    Rect emblem = Rect.MinMaxRect(artRect.xMin, artRect.yMax - 0.7f * artRect.height, artRect.xMax, artRect.yMax);
+                    Assert.IsFalse(emblem.Overlaps(bandRect), $"{where}: the emblem area {emblem} overlaps the band {bandRect}");
+                    Rect cardRect = InCanvas(card, root);
+                    Assert.AreEqual(cardRect.yMax, artRect.yMax, 0.01f * cardRect.height + 2f, $"{where}: art hangs from the top of the card");
+
                     var button = card.GetComponent<Button>();
                     Assert.AreEqual(Selectable.Transition.ColorTint, button.transition, "hover tints, it never scales into a neighbour");
                 }
