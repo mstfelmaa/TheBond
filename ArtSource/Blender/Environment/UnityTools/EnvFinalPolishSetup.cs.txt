@@ -1,0 +1,110 @@
+// TheBond environment "final showcase polish" setup + verification (Unity 6000.3.30f1, URP). Reference copy, kept outside
+// Assets so it never compiles. To rerun: copy into Assets/Models/Environment/Editor/EnvFinalPolishSetup.cs, run
+//   Unity -batchmode -projectPath <repo> -executeMethod EnvFinalPolishSetup.Run -quit -logFile <log>
+// then delete the copy, its .meta and the Editor folder. It (1) sets importers for the polished textures (WindowGrid and
+// HoloUI at 2048, new WindowGrid normal map), (2) adds that normal map to materials 11/12, (3) verifies the five rebuilt
+// FBX (identity transforms, bounds, tris, slots all on kit materials) and every scene under Assets/Scenes (missing or pink
+// materials, missing prefab assets), (4) renders a lit preview strip to <repo>/../EnvFinalPolish_preview.png. Nothing is saved
+// to any scene.
+using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering;
+
+public static class EnvFinalPolishSetup {
+  const string Root = "Assets/Models/Environment/", Tex = Root + "Textures/", MatDir = Root + "Materials/";
+  static readonly string[] Props = { "ENV_CityTower_A", "ENV_CityTower_B", "ENV_HoloBillboard_4x2", "ENV_Barricade_2x1", "ENV_FloorDetail_2x2" };
+
+  public static void Run() {
+    var log = new StringBuilder();
+    // 1. texture importers (only the sets this pass touched)
+    foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Tex.TrimEnd('/') })) {
+      var p = AssetDatabase.GUIDToAssetPath(guid);
+      if (!(p.Contains("T_Env_WindowGrid_") || p.Contains("T_Env_HoloUI_"))) continue;
+      var ti = (TextureImporter)AssetImporter.GetAtPath(p); bool normal = p.EndsWith("_Normal.png"), changed = false;
+      if (ti.maxTextureSize != 2048) { ti.maxTextureSize = 2048; changed = true; }
+      if (normal && ti.textureType != TextureImporterType.NormalMap) {
+        ti.textureType = TextureImporterType.NormalMap; ti.sRGBTexture = false; ti.anisoLevel = 8; ti.wrapMode = TextureWrapMode.Repeat;
+        ti.mipmapEnabled = true; ti.textureCompression = TextureImporterCompression.CompressedHQ; changed = true;
+      }
+      if (changed) { ti.SaveAndReimport(); log.AppendLine("importer updated: " + p); }
+    }
+    // 2. window materials get the new mullion/glass normal map
+    var wn = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "T_Env_WindowGrid_Normal.png");
+    foreach (var n in new[] { "11 Tower windows amber", "12 Tower windows teal" }) {
+      var m = AssetDatabase.LoadAssetAtPath<Material>(MatDir + n + ".mat");
+      m.SetTexture("_BumpMap", wn); m.SetFloat("_BumpScale", 1.0f); m.EnableKeyword("_NORMALMAP"); EditorUtility.SetDirty(m);
+      log.AppendLine(n + ": _BumpMap=" + (wn != null ? wn.name : "NULL"));
+    }
+    AssetDatabase.SaveAssets();
+    Verify(log);
+    Preview(log);
+    Debug.Log("ENVPOLISH>\n" + log);
+  }
+
+  static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
+
+  static void Verify(StringBuilder log) {
+    log.AppendLine("scriptCompilationFailed=" + EditorUtility.scriptCompilationFailed);
+    foreach (var name in Props) {
+      var p = Root + name + ".fbx"; var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+      int nonId = 0, tris = 0, bad = 0, nonKit = 0; bool first = true, uvs = true; Bounds b = new Bounds();
+      foreach (var t in go.GetComponentsInChildren<Transform>(true)) {
+        if (t.localPosition.sqrMagnitude > 1e-10f || Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.01f || (t.localScale - Vector3.one).sqrMagnitude > 1e-10f) nonId++;
+        var mf = t.GetComponent<MeshFilter>(); if (mf == null) continue;
+        var mesh = mf.sharedMesh; tris += mesh.triangles.Length / 3; if (mesh.uv == null || mesh.uv.Length == 0) uvs = false;
+        foreach (var v in mesh.vertices) { var w = go.transform.InverseTransformPoint(t.TransformPoint(v)); if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w); }
+        foreach (var m in t.GetComponent<MeshRenderer>().sharedMaterials) { if (Bad(m)) bad++; else if (!AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) nonKit++; }
+      }
+      log.AppendLine(name + ": children=" + (go.transform.childCount) + " nonIdentity=" + nonId + " tris=" + tris + " uvs=" + uvs + " badMats=" + bad + " nonKitMats=" + nonKit +
+                     " min=" + b.min.ToString("F3") + " max=" + b.max.ToString("F3"));
+    }
+    var bb = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "ENV_HoloBillboard_4x2.fbx").transform.Find("Billboard screen");
+    log.AppendLine("Billboard screen child: " + (bb != null ? "present, slots=" + bb.GetComponent<MeshRenderer>().sharedMaterials.Length + " (" + bb.GetComponent<MeshRenderer>().sharedMaterial.name + ")" : "MISSING"));
+    foreach (var sg in AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" })) {
+      var sp = AssetDatabase.GUIDToAssetPath(sg); EditorSceneManager.OpenScene(sp, OpenSceneMode.Single);
+      int slots = 0, badM = 0, missingPrefab = 0, inst = 0;
+      foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (var m in r.sharedMaterials) { slots++; if (Bad(m) && !(r is ParticleSystemRenderer && m == null)) { badM++; if (badM <= 5) log.AppendLine("  BAD material slot on " + r.name); } }
+      foreach (var g in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        if (PrefabUtility.IsPrefabAssetMissing(g)) missingPrefab++;
+        if (PrefabUtility.IsOutermostPrefabInstanceRoot(g)) { var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(g); if (src != null && Props.Any(n => AssetDatabase.GetAssetPath(src) == Root + n + ".fbx")) inst++; }
+      }
+      log.AppendLine(sp + ": materialSlots=" + slots + " missingOrPink=" + badM + " missingPrefabAssets=" + missingPrefab + " polishedPropInstances=" + inst);
+    }
+  }
+
+  // Lit preview strip of the five props from the game's ~45 degree orthographic angle (temporary scene, not saved).
+  static void Preview(StringBuilder log) {
+    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+    RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.16f, 0.18f, 0.24f);
+    var sun = new GameObject("Key").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.1f; sun.color = new Color(0.85f, 0.9f, 1f);
+    sun.transform.rotation = Quaternion.Euler(40, -35, 0); sun.shadows = LightShadows.Soft;
+    var rim = new GameObject("Rim").AddComponent<Light>(); rim.type = LightType.Directional; rim.intensity = 0.5f; rim.color = new Color(0.9f, 0.3f, 0.8f);
+    rim.transform.rotation = Quaternion.Euler(20, 150, 0);
+    var floorAsset = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "ENV_Floor_2x2.fbx");
+    var frames = new List<(string name, Vector3 c, float size)> {
+      ("ENV_CityTower_A", new Vector3(0, 16, 0), 40), ("ENV_CityTower_B", new Vector3(0, 19, 0), 46),
+      ("ENV_HoloBillboard_4x2", new Vector3(0, 1, 0), 5.0f), ("ENV_Barricade_2x1", new Vector3(0, 0.5f, 0), 3.2f), ("ENV_FloorDetail_2x2", new Vector3(-1, 0, -1), 3.6f) };
+    const int S = 720; var strip = new Texture2D(S * frames.Count, S, TextureFormat.RGB24, false);
+    var camGo = new GameObject("Cam"); var cam = camGo.AddComponent<Camera>(); cam.orthographic = true; cam.clearFlags = CameraClearFlags.SolidColor;
+    cam.backgroundColor = new Color(0.03f, 0.035f, 0.05f); cam.allowHDR = true; cam.nearClipPlane = 0.05f; cam.farClipPlane = 400;
+    var rt = new RenderTexture(S, S, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { antiAliasing = 4 };
+    for (int i = 0; i < frames.Count; i++) {
+      var f = frames[i]; var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Root + f.name + ".fbx"));
+      var extra = new List<GameObject>();
+      if (f.name == "ENV_FloorDetail_2x2") for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (x != 0 || z != 0) {
+        var t = (GameObject)PrefabUtility.InstantiatePrefab(floorAsset); t.transform.position = new Vector3(x * 2, 0, z * 2); extra.Add(t); }
+      if (f.name == "ENV_HoloBillboard_4x2") cam.transform.rotation = Quaternion.Euler(20, 200, 0); else cam.transform.rotation = Quaternion.Euler(40, 215, 0);
+      cam.transform.position = f.c - cam.transform.forward * 150; cam.orthographicSize = f.size * 0.5f;
+      cam.targetTexture = rt; cam.Render();
+      RenderTexture.active = rt; var tmp = new Texture2D(S, S, TextureFormat.RGBAHalf, false); tmp.ReadPixels(new Rect(0, 0, S, S), 0, 0); tmp.Apply();
+      var px = tmp.GetPixels();
+      for (int k = 0; k < px.Length; k++) { var c = px[k]; c = new Color(c.r / (1 + c.r), c.g / (1 + c.g), c.b / (1 + c.b)) * 1.35f;
+        px[k] = new Color(Mathf.Pow(Mathf.Clamp01(c.r), 1 / 2.2f), Mathf.Pow(Mathf.Clamp01(c.g), 1 / 2.2f), Mathf.Pow(Mathf.Clamp01(c.b), 1 / 2.2f)); }
+      strip.SetPixels(i * S, 0, S, S, px); Object.DestroyImmediate(tmp);
+      Object.DestroyImmediate(go); foreach (var e in extra) Object.DestroyImmediate(e);
+    }
+    RenderTexture.active = null; cam.targetTexture = null;
+    var outPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../../EnvFinalPolish_preview.png"));
+    System.IO.File.WriteAllBytes(outPath, strip.EncodeToPNG()); log.AppendLine("preview: " + outPath);
+  }
+}
