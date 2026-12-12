@@ -63,6 +63,16 @@ namespace TheBond.Partner
             }
         }
         public bool IsFlaring => FlareAmount > 0.001f;
+        /// <summary>True while the partner is offline: rings slow almost to a stop, the core shrinks and the light dims.</summary>
+        public bool IsDimmed { get; private set; }
+        float _dim; // 0..1 eased towards IsDimmed
+
+        /// <summary>Dims (offline) or restores the core.</summary>
+        public void SetDimmed(bool dimmed)
+        {
+            if (dimmed && !IsDimmed && flareLight != null && !IsFlaring && _dim <= 0.001f) _baseLightIntensity = flareLight.intensity;
+            IsDimmed = dimmed;
+        }
         public int FlareCount { get; private set; }
         public float InnerAngle => _innerAngle;
         public float MidAngle => _midAngle;
@@ -125,8 +135,9 @@ namespace TheBond.Partner
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
-            float flare = FlareAmount;
-            float spin = 1f + (flareSpinBoost - 1f) * flare;
+            _dim = Mathf.MoveTowards(_dim, IsDimmed ? 1f : 0f, dt * 3f);
+            float flare = IsDimmed ? 0f : FlareAmount;
+            float spin = (1f + (flareSpinBoost - 1f) * flare) * Mathf.Lerp(1f, 0.12f, _dim);
 
             _innerAngle = Mathf.Repeat(_innerAngle + innerSpeed * spin * dt, 360f);
             _midAngle = Mathf.Repeat(_midAngle + midSpeed * spin * dt, 360f);
@@ -138,7 +149,7 @@ namespace TheBond.Partner
 
             if (core != null)
             {
-                core.localScale = _core.Scale * (1f + flareCoreScale * flare);
+                core.localScale = _core.Scale * (1f + flareCoreScale * flare) * Mathf.Lerp(1f, 0.6f, _dim);
                 core.localRotation = _core.Rotation * Quaternion.Euler(0f, _outerAngle * -0.5f, 0f);
             }
 
@@ -164,7 +175,7 @@ namespace TheBond.Partner
             }
 
             if (flareLight != null && _baseLightIntensity > 0f)
-                flareLight.intensity = _baseLightIntensity * (1f + (flareLightBoost - 1f) * flare);
+                flareLight.intensity = _baseLightIntensity * (1f + (flareLightBoost - 1f) * flare) * Mathf.Lerp(1f, 0.15f, _dim);
         }
 
         static void Ring(Transform t, Rest rest, Vector3 axis, float angle, float scale)

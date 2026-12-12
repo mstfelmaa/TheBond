@@ -44,6 +44,10 @@ namespace TheBond.Partner
         public float CurrentWidth { get; private set; }
         public float CurrentAlpha { get; private set; }
 
+        /// <summary>True while the partner is offline: the tether is drawn faint and thin.</summary>
+        public bool IsDimmed { get; private set; }
+        public void SetDimmed(bool dimmed) => IsDimmed = dimmed;
+
         public static Tier TierFor(int bondValue) =>
             bondValue >= HighThreshold ? Tier.High : bondValue <= LowThreshold ? Tier.Low : Tier.Balanced;
 
@@ -108,6 +112,12 @@ namespace TheBond.Partner
                     break;
             }
             width *= Mathf.Lerp(1f, 0.45f, stretch); // thins as they drift apart
+            if (IsDimmed)
+            {
+                float flick = Mathf.PerlinNoise(time * 7f, 0.71f) > 0.6f ? 0.5f : 0.15f;
+                color = new Color(color.r * 0.4f, color.g * 0.45f, color.b * 0.55f, color.a * flick);
+                width *= 0.35f;
+            }
             CurrentWidth = width;
             CurrentAlpha = color.a;
 

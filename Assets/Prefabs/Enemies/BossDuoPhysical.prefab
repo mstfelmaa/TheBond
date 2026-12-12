@@ -1,0 +1,302 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4409658048061840377
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1451188530264924109}
+  - component: {fileID: 4546298293728318205}
+  m_Layer: 0
+  m_Name: AuraLight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1451188530264924109
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4409658048061840377}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.2, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1950701866256691640}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!108 &4546298293728318205
+Light:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4409658048061840377}
+  m_Enabled: 0
+  serializedVersion: 12
+  m_Type: 2
+  m_Color: {r: 1, g: 0.1, b: 0.2, a: 1}
+  m_Intensity: 5
+  m_Range: 5
+  m_SpotAngle: 30
+  m_InnerSpotAngle: 21.80208
+  m_CookieSize2D: {x: 0.5, y: 0.5}
+  m_Shadows:
+    m_Type: 0
+    m_Resolution: -1
+    m_CustomResolution: -1
+    m_Strength: 1
+    m_Bias: 0.05
+    m_NormalBias: 0.4
+    m_NearPlane: 0.2
+    m_CullingMatrixOverride:
+      e00: 1
+      e01: 0
+      e02: 0
+      e03: 0
+      e10: 0
+      e11: 1
+      e12: 0
+      e13: 0
+      e20: 0
+      e21: 0
+      e22: 1
+      e23: 0
+      e30: 0
+      e31: 0
+      e32: 0
+      e33: 1
+    m_UseCullingMatrixOverride: 0
+  m_Cookie: {fileID: 0}
+  m_DrawHalo: 0
+  m_Flare: {fileID: 0}
+  m_RenderMode: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingLayerMask: 1
+  m_Lightmapping: 4
+  m_LightShadowCasterMode: 0
+  m_AreaSize: {x: 1, y: 1}
+  m_BounceIntensity: 1
+  m_ColorTemperature: 6570
+  m_UseColorTemperature: 0
+  m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_UseBoundingSphereOverride: 0
+  m_UseViewFrustumForShadowCasterCull: 1
+  m_ForceVisible: 0
+  m_ShadowRadius: 0
+  m_ShadowAngle: 0
+  m_LightUnit: 1
+  m_LuxAtDistance: 1
+  m_EnableSpotReflector: 1
+--- !u!1001 &4281658768151263718
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3057422567891626201, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.17
+      objectReference: {fileID: 0}
+    - target: {fileID: 3057422567891626201, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 2.08
+      objectReference: {fileID: 0}
+    - target: {fileID: 3057422567891626201, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.17
+      objectReference: {fileID: 0}
+    - target: {fileID: 3057422567891626201, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.04
+      objectReference: {fileID: 0}
+    - target: {fileID: 4786757911938597188, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_Name
+      value: BossDuoPhysical
+      objectReference: {fileID: 0}
+    - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: maxHealth
+      value: 260
+      objectReference: {fileID: 0}
+    - target: {fileID: 4983142458380938832, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: contactAttack
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 5232126771801882926, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: offset.y
+      value: 2.9
+      objectReference: {fileID: 0}
+    - target: {fileID: 6029020523125191065, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: cpuCount
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 6029020523125191065, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: ramChips
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6029020523125191065, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: ramAmount
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 6029020523125191065, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: scatterRadius
+      value: 1.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412147808263187494, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412147808263187494, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412147808263187494, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.3
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 4103846214526550712, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+    m_RemovedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1451188530264924109}
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4786757911938597188, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5094177344487117683}
+    - targetCorrespondingSourceObject: {fileID: 4786757911938597188, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8142499925570596761}
+    - targetCorrespondingSourceObject: {fileID: 4786757911938597188, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5231040266357888451}
+  m_SourcePrefab: {fileID: 100100000, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+--- !u!4 &1950701866256691640 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2340122440249395294, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+  m_PrefabInstance: {fileID: 4281658768151263718}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8720792982404708514 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4786757911938597188, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+  m_PrefabInstance: {fileID: 4281658768151263718}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5094177344487117683
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8720792982404708514}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0f2760df885006041b704ea6078e4b8d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyBoss
+  bossDisplayName: TWIN VANGUARD
+--- !u!114 &8142499925570596761
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8720792982404708514}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
+  staggerDamage: 47
+  staggerDuration: 2.8
+  decayDelay: 2
+  decayPerSecond: 0.12
+  immunityAfterStagger: 1.5
+  phaseTwoThreshold: 0.5
+  pauseWhileStaggered: []
+  kneelTarget: {fileID: 0}
+  kneelPitch: 22
+  kneelDrop: 0.35
+  sparkBurst: {fileID: 1222836414684396788, guid: 6eafebcb6a00b3a4192bbb727baaf64d, type: 3}
+  sparkInterval: 0.45
+  combatAudio: {fileID: 0}
+  staggerSound: 3
+--- !u!114 &5231040266357888451
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8720792982404708514}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3d7524fafdb49942b22138ee95bcc3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossTwinVanguard
+  pursuer: {fileID: 0}
+  projectilePrefab: {fileID: 6277359680282364000, guid: f0f9df45e7df66644a7514f1583fb526, type: 3}
+  telegraphMaterial: {fileID: 2100000, guid: c453c7f13caafdd4fbc543b5997c6872, type: 2}
+  combatAudio: {fileID: 0}
+  muzzleHeight: 1.3
+  targetAimHeight: 1
+  twin: {fileID: 0}
+  flankDistance: 5.5
+  moveSpeed: 3.2
+  orbitDegrees: 25
+  burstInterval: 1.7
+  burstShots: 3
+  burstSpacing: 0.14
+  auraLight: {fileID: 4546298293728318205}
+  auraColor: {r: 1, g: 0.1, b: 0.2, a: 1}
+  auraIntensity: 5
