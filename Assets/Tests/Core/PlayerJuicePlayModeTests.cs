@@ -17,6 +17,12 @@ namespace TheBond.Tests.Core
         private const string ProjectilePrefabPath = "Assets/Prefabs/Player/PlayerProjectile.prefab";
         private readonly List<GameObject> spawned = new List<GameObject>();
 
+        [UnitySetUp]
+        public IEnumerator IsolateScene()
+        {
+            yield return CoreTestScene.LoadIsolated();
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -43,7 +49,7 @@ namespace TheBond.Tests.Core
                 JsonUtility.FromJsonOverwrite("{\"maxHealth\":100,\"domain\":" + (int)domain.Value + "}", h);
             }
             spawned.Add(go);
-            Physics.SyncTransforms(); // make the new collider visible to queries before the next physics step
+            CoreTestScene.SyncPhysics(); // make the new collider visible to queries before the next physics step
             return go;
         }
 
@@ -95,6 +101,7 @@ namespace TheBond.Tests.Core
 
             aim.SetAimPoint(new Vector3(220.19f, 1.3f, 30f));
             yield return null;
+            yield return new WaitForEndOfFrame(); // compare after LateUpdate, i.e. what is actually rendered
             Assert.IsTrue(line.enabled);
             Assert.That(Vector3.Distance(line.GetPosition(0), muzzle.position), Is.LessThan(0.01f), "beam starts at the muzzle");
             Assert.That(Vector3.Distance(muzzle.position, laser.EndPoint), Is.EqualTo(25f).Within(0.05f), "open space: full length");
@@ -130,6 +137,15 @@ namespace TheBond.Tests.Core
             Transform muzzle = player.transform.Find("Visual/WeaponSocket_R/Muzzle");
             Assert.That(Vector3.Distance(laser.EndPoint, muzzle.position), Is.LessThan(0.01f), "no beam through a wall the player hugs");
             Assert.AreSame(wall.GetComponent<Collider>(), laser.HitCollider);
+            Assert.IsFalse(laser.GetComponent<LineRenderer>().enabled, "collapsed beam is hidden, not drawn as a dot");
+
+            // step back off the wall: the beam reappears and starts exactly at the muzzle tip
+            Object.Destroy(wall);
+            yield return null;
+            yield return new WaitForEndOfFrame(); // compare after LateUpdate, i.e. what is actually rendered
+            var line = laser.GetComponent<LineRenderer>();
+            Assert.IsTrue(line.enabled);
+            Assert.That(Vector3.Distance(line.GetPosition(0), muzzle.position), Is.LessThan(0.001f), "beam attached to the muzzle tip");
         }
 
         [UnityTest]
@@ -185,6 +201,49 @@ namespace TheBond.Tests.Core
             yield return new WaitForSeconds(0.8f);
             Assert.That(bob.VisualOffset.magnitude, Is.LessThan(0.005f), "returns to rest when idle");
             Assert.That(bob.LeanAngle, Is.LessThan(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator Readability_LocatorRingAndFillLight()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Transform ring = prefab.transform.Find("LocatorRing");
+            Assert.IsNotNull(ring, "LocatorRing child missing");
+            Assert.AreEqual(0.03f, ring.localPosition.y, 0.0001f);
+            Assert.AreEqual(0f, new Vector2(ring.localPosition.x, ring.localPosition.z).magnitude, 0.0001f);
+            Assert.AreEqual(0, ring.GetComponentsInChildren<Collider>(true).Length, "ring must not collide");
+            Assert.That(Mathf.Abs(Vector3.Dot(ring.forward, Vector3.up)), Is.GreaterThan(0.9999f), "ring lies flat on the floor (TransformZ alignment along the vertical)");
+            var lr = ring.GetComponent<LineRenderer>();
+            Assert.IsNotNull(lr);
+            Assert.IsTrue(lr.loop);
+            Assert.That(lr.widthMultiplier, Is.InRange(0.01f, 0.05f), "thin ring");
+            Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, lr.shadowCastingMode);
+            Color c = lr.sharedMaterial.GetColor("_BaseColor");
+            Assert.Greater(c.maxColorComponent, 1f, "HDR ring colour");
+            Assert.GreaterOrEqual(c.b, c.r, "cool white / cyan tint");
+
+            var flashRenderers = new SerializedObject(prefab.GetComponent<PlayerHitFlash>()).FindProperty("renderers");
+            for (int i = 0; i < flashRenderers.arraySize; i++)
+                Assert.AreNotSame(lr, flashRenderers.GetArrayElementAtIndex(i).objectReferenceValue, "hit flash must ignore the ring");
+
+            Transform fill = prefab.transform.Find("PlayerFillLight");
+            Assert.IsNotNull(fill, "PlayerFillLight child missing");
+            var light = fill.GetComponent<Light>();
+            Assert.AreEqual(LightType.Point, light.type);
+            Assert.AreEqual(2.6f, light.range, 0.001f);
+            Assert.AreEqual(1.1f, light.intensity, 0.001f);
+            Assert.AreEqual(LightShadows.None, light.shadows);
+            Assert.IsTrue(light.enabled);
+            Assert.GreaterOrEqual(light.color.r, light.color.b, "warm/white fill");
+
+            // runtime: ring follows the player, the light stays on, and taking damage never tints the ring
+            var player = SpawnPlayer(new Vector3(320f, 0f, 0f));
+            yield return null;
+            Assert.IsTrue(player.GetComponent<Health>().TryDamage(10f, DamageDomain.Physical));
+            yield return null;
+            var ringRenderer = player.transform.Find("LocatorRing").GetComponent<LineRenderer>();
+            Assert.IsFalse(ringRenderer.HasPropertyBlock(), "hit flash must not touch the ring");
+            Assert.IsTrue(player.transform.Find("PlayerFillLight").GetComponent<Light>().enabled);
         }
 
         [UnityTest]

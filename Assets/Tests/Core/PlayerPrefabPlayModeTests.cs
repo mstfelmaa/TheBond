@@ -17,6 +17,12 @@ namespace TheBond.Tests.Core
         private const string PlayerPrefabPath = "Assets/Prefabs/Player/Player.prefab";
         private readonly List<GameObject> spawned = new List<GameObject>();
 
+        [UnitySetUp]
+        public IEnumerator IsolateScene()
+        {
+            yield return CoreTestScene.LoadIsolated();
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -42,6 +48,7 @@ namespace TheBond.Tests.Core
             var h = go.AddComponent<Health>();
             JsonUtility.FromJsonOverwrite("{\"maxHealth\":100,\"domain\":" + (int)domain + "}", h);
             spawned.Add(go);
+            CoreTestScene.SyncPhysics();
             return h;
         }
 
@@ -118,6 +125,7 @@ namespace TheBond.Tests.Core
             wall.transform.position = new Vector3(80f, 1.5f, 0.6f);   // inner face at z=0.45: player capsule touches it
             wall.transform.localScale = new Vector3(6f, 3f, 0.3f);
             spawned.Add(wall);
+            CoreTestScene.SyncPhysics(); // wall was created at the origin and then moved; register its real pose
             var behind = Target(new Vector3(80f, 1.3f, 4f), DamageDomain.Physical, new Vector3(2f, 2.6f, 1f));
             yield return null;
             player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(80f, 1.3f, 4f));

@@ -19,6 +19,8 @@ namespace TheBond.Player
         [SerializeField, Min(0.5f)] private float maxDistance = 25f;
         [SerializeField] private bool passThroughOtherDomain = true;
         [SerializeField] private LayerMask mask = ~0;
+        [Tooltip("Beams shorter than this (e.g. muzzle pressed into a wall) are hidden.")]
+        [SerializeField, Min(0f)] private float minVisibleLength = 0.05f;
 
         private readonly RaycastHit[] hits = new RaycastHit[16];
 
@@ -73,8 +75,9 @@ namespace TheBond.Player
             }
 
             EndPoint = origin + dir * length;
-            line.SetPosition(0, origin);
+            line.SetPosition(0, origin); // always the live muzzle tip: no detached gap
             line.SetPosition(1, EndPoint);
+            line.enabled = length > minVisibleLength; // collapsed against a hugged wall: hide instead of drawing a stray dot
         }
 
         private bool IsBlocking(Collider c, Transform owner)
