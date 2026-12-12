@@ -20,6 +20,8 @@ namespace TheBond.Managers
         [SerializeField] Light glow;
 
         public bool IsRead { get; private set; }
+        /// <summary>True while the Operative is inside the E-interact radius (drives the HUD prompt).</summary>
+        public bool PlayerInRange { get; private set; }
         public int SectorNumber => sectorNumber;
         public int Index => index;
         public NarrativeLine Line => CampaignScript.GetMemory(sectorNumber, index);
@@ -41,6 +43,7 @@ namespace TheBond.Managers
             Vector3 d = player.position - transform.position;
             d.y = 0f;
             float distance = d.magnitude;
+            PlayerInRange = distance <= interactRadius;
             Keyboard keyboard = Keyboard.current;
             if (distance <= walkByRadius || (distance <= interactRadius && keyboard != null && keyboard.eKey.wasPressedThisFrame))
                 Trigger();
@@ -53,6 +56,7 @@ namespace TheBond.Managers
         {
             if (IsRead) return;
             IsRead = true;
+            PlayerInRange = false;
             if (glow != null) glow.intensity = 0.4f;
             Read?.Invoke(this);
         }
