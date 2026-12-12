@@ -44,9 +44,8 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(player);
             Assert.IsNotNull(partner);
             Assert.AreSame(player.transform, Field(FindComponent(partner, "PartnerFollower"), "followTarget"));
-            var enemies = Object.FindObjectsByType<Health>(FindObjectsSortMode.None)
-                .Where(h => h.name == "PhysicalEnemy" || h.name == "DigitalEnemy").ToArray();
-            Assert.AreEqual(6, enemies.Length);
+            var enemies = GameObject.Find("Enemies").GetComponentsInChildren<Health>();
+            Assert.AreEqual(9, enemies.Length, "3 melee + 2 ranged physical, 3 digital + 1 fast digital");
             foreach (Health enemy in enemies)
             {
                 Transform expected = enemy.Domain == DamageDomain.Physical ? player.transform : partner.transform;
@@ -60,8 +59,7 @@ namespace TheBond.Integration.Tests
         {
             Assert.IsFalse(FlowValue("IsClear"));
             Assert.IsFalse(FlowValue("IsGameOver"));
-            foreach (Health enemy in Object.FindObjectsByType<Health>(FindObjectsSortMode.None)
-                .Where(h => h.name == "PhysicalEnemy" || h.name == "DigitalEnemy").ToArray())
+            foreach (Health enemy in GameObject.Find("Enemies").GetComponentsInChildren<Health>())
                 Assert.IsTrue(enemy.TryDamage(1000f, enemy.Domain));
             yield return null;
             Assert.IsTrue(FlowValue("IsClear"));

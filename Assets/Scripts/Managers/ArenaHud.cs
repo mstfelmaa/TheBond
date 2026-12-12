@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using TheBond.Narrative;
+using TheBond.Player;
 using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -14,8 +15,10 @@ namespace TheBond.Managers
     /// <summary>
     /// Code-built uGUI HUD for the arenas: sector header, health bar, Bond readout, remaining enemies per domain,
     /// the arrival dialogue strip and the end-of-sector overlay (ARENA CLEAR + reply choice + NEXT SECTOR / RESTART,
-    /// SIGNAL LOST + memories + RESTART, or the final BODY SECURED // MISSION COMPLETE + ending + PLAY AGAIN).
-    /// Keys: 1 / 2 pick a reply, R restarts, Enter continues once the reply is picked.
+    /// SIGNAL LOST + memories + RESTART, or the final BODY SECURED // MISSION COMPLETE + ending + PLAY AGAIN),
+    /// buff/debuff badges under BOND (player statuses plus the partner's Bond synergy) and, on the Sector 01 / 02
+    /// clear, three upgrade cards after the reply.
+    /// Keys: 1 / 2 pick a reply, then 1 / 2 / 3 an upgrade, R restarts, Enter continues once both are picked.
     /// Text is pixel-snapped (Canvas.pixelPerfect) and sized in whole reference pixels so it stays sharp.
     /// </summary>
     public class ArenaHud : MonoBehaviour
@@ -30,6 +33,9 @@ namespace TheBond.Managers
         static readonly Color PhysicalPartnerText = new Color(1f, 0.88f, 0.72f);
         static readonly Color ButtonIdle = new Color(0.3f, 0.93f, 1f, 0.18f);
         static readonly Color ButtonReady = new Color(0.3f, 0.93f, 1f, 0.5f);
+        static readonly Color Gold = new Color(1f, 0.78f, 0.3f);
+        static readonly Color DebuffRed = new Color(1f, 0.25f, 0.42f);
+        const float CardWidth = 960f, CardTall = 720f, CardShort = 560f;
 
         /// <summary>Seconds each arrival line stays on screen.</summary>
         public const float SecondsPerLine = 3.5f;
@@ -67,6 +73,16 @@ namespace TheBond.Managers
         IReadOnlyList<NarrativeLine> arrival;
         int arrivalIndex = -1;
         float arrivalLineEnds;
+        RectTransform card;
+        RectTransform badgeRow;
+        readonly List<string> badgeLabels = new List<string>();
+        float nextBadgeTick;
+        PlayerStats stats;
+        BondSynergy synergy;
+        Text upgradeHeader;
+        Button[] upgradeButtons;
+        Text[] upgradeTitles;
+        Text[] upgradeEffects;
 
         public void Configure(ArenaFlow arenaFlow) => flow = arenaFlow;
 
@@ -103,6 +119,12 @@ namespace TheBond.Managers
         /// <summary>Label of the overlay's secondary button when shown, or null, for tests.</summary>
         public string SecondaryButtonLabel => secondaryButton != null && secondaryButton.gameObject.activeSelf ? secondaryLabel.text : null;
 
+        /// <summary>Text of every buff/debuff badge under BOND, in order (player statuses, then the partner), for tests.</summary>
+        public string[] BadgeLabels => badgeLabels.ToArray();
+
+        /// <summary>True while the three upgrade cards are on the clear card, for tests.</summary>
+        public bool UpgradeCardsVisible => upgradeButtons != null && upgradeButtons[0].gameObject.activeSelf;
+
         void Awake()
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -118,6 +140,60 @@ namespace TheBond.Managers
 
         void OnDisable() => NarrativeRun.Bond.Changed -= OnBondChanged;
 
+        void OnDestroy()
+        {
+            if (stats != null) stats.StatusesChanged -= RefreshBadges;
+            if (synergy != null) synergy.Changed -= RefreshBadges;
+        }
+
+        // Pill badges: player statuses (buffs first, then debuffs) and the partner's synergy state.
+        void RefreshBadges()
+        {
+            if (badgeRow == null) return;
+            for (int i = badgeRow.childCount - 1; i >= 0; i--)
+            {
+                GameObject old = badgeRow.GetChild(i).gameObject;
+                old.transform.SetParent(null, false);
+                if (Application.isPlaying) Destroy(old); else DestroyImmediate(old);
+            }
+            badgeLabels.Clear();
+            float x = 0f;
+            if (stats != null)
+                foreach (ActiveStatus status in stats.ActiveStatuses)
+                {
+                    string label = status.Label;
+                    if (!float.IsInfinity(status.Remaining)) label += $"  {Mathf.CeilToInt(status.Remaining)}s";
+                    Color accent = status.IsDebuff ? (status.AccentColor.maxColorComponent > 0f ? status.AccentColor : DebuffRed) : status.AccentColor;
+                    x += Badge(label, accent, status.IsDebuff, x) + 8f;
+                }
+            if (synergy != null)
+            {
+                if (synergy.Link == BondSynergy.PartnerLink.Synced) x += Badge("PARTNER SYNC +25%", Cyan, false, x) + 8f;
+                else if (synergy.Link == BondSynergy.PartnerLink.Static) x += Badge("PARTNER STATIC -15%", DebuffRed, true, x) + 8f;
+            }
+            if (NarrativeRun.PartnerOverdrive > 0)
+                Badge(NarrativeRun.PartnerOverdrive > 1 ? $"NEURAL OVERDRIVE x{NarrativeRun.PartnerOverdrive}" : "NEURAL OVERDRIVE", Cyan, false, x);
+        }
+
+        float Badge(string text, Color accent, bool debuff, float x)
+        {
+            accent.a = 1f;
+            RectTransform border = Box("Badge", badgeRow, new Vector2(0f, 1f), new Vector2(x, 0f), new Vector2(10f, 30f));
+            Image frame = AddImage(border.gameObject, accent);
+            frame.raycastTarget = false;
+            RectTransform inner = Stretch(new GameObject("Fill", typeof(RectTransform)).GetComponent<RectTransform>(), border);
+            inner.offsetMin = new Vector2(2f, 2f);
+            inner.offsetMax = new Vector2(-2f, -2f);
+            AddImage(inner.gameObject, debuff ? new Color(0.16f, 0.02f, 0.06f, 0.92f) : new Color(0.02f, 0.05f, 0.07f, 0.92f)).raycastTarget = false;
+            Text label = Label("Label", border, text, 16, Color.Lerp(accent, Color.white, 0.35f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
+            Stretch(label.rectTransform, border);
+            label.fontStyle = FontStyle.Bold;
+            float width = Mathf.Ceil(label.preferredWidth) + 28f;
+            border.sizeDelta = new Vector2(width, 30f);
+            badgeLabels.Add(text);
+            return width;
+        }
+
         void OnBondChanged(int value)
         {
             if (bondText != null) bondText.text = value.ToString();
@@ -126,6 +202,11 @@ namespace TheBond.Managers
         void Start()
         {
             if (flow == null) return;
+            stats = flow.PlayerStats;
+            if (stats != null) stats.StatusesChanged += RefreshBadges;
+            synergy = GetComponent<BondSynergy>();
+            if (synergy != null) synergy.Changed += RefreshBadges;
+            RefreshBadges();
             arrival = flow.ArrivalLines;
             arrivalTexts = new string[arrival.Count];
             for (int i = 0; i < arrival.Count; i++) arrivalTexts[i] = arrival[i].Text;
@@ -165,6 +246,49 @@ namespace TheBond.Managers
             reactionText.gameObject.SetActive(true);
             reactionText.text = picked.Value.Reaction.Text;
             reactionText.color = SpeakerColor(picked.Value.Reaction.Speaker);
+            if (flow.UpgradeOffered && !flow.UpgradeResolved) ShowUpgradeCards();
+            else
+            {
+                SetPrimaryEnabled(true);
+                hintText.text = "[ENTER] NEXT SECTOR    [R] RESTART";
+            }
+        }
+
+        void ShowUpgradeCards()
+        {
+            upgradeHeader.gameObject.SetActive(true);
+            for (int i = 0; i < upgradeButtons.Length; i++)
+            {
+                UpgradeCard upgrade = NarrativeRun.UpgradeCards[i];
+                bool available = flow.CanChooseUpgrade(i);
+                upgradeButtons[i].gameObject.SetActive(true);
+                upgradeButtons[i].interactable = available;
+                ((Image)upgradeButtons[i].targetGraphic).color = available ? new Color(upgrade.Accent.r, upgrade.Accent.g, upgrade.Accent.b, 0.16f) : new Color(1f, 1f, 1f, 0.04f);
+                upgradeTitles[i].text = $"[{i + 1}]  {upgrade.Title}";
+                upgradeTitles[i].color = available ? Color.white : TextDim;
+                upgradeEffects[i].text = available ? upgrade.Effect : "ALREADY INSTALLED";
+                upgradeEffects[i].color = available ? upgrade.Accent : TextDim;
+            }
+            SetPrimaryEnabled(false);
+            hintText.text = "[1] / [2] / [3] UPGRADE    [R] RESTART";
+        }
+
+        /// <summary>Picks upgrade card 0, 1 or 2 on the clear card (same as clicking it or pressing 1 / 2 / 3).</summary>
+        public void ChooseUpgrade(int index)
+        {
+            if (flow == null || !OverlayVisible || !flow.ChoiceResolved || flow.UpgradeResolved) return;
+            if (!flow.ChooseUpgrade(index)) return;
+            for (int i = 0; i < upgradeButtons.Length; i++)
+            {
+                upgradeButtons[i].interactable = false;
+                UpgradeCard upgrade = NarrativeRun.UpgradeCards[i];
+                ((Image)upgradeButtons[i].targetGraphic).color = i == index
+                    ? new Color(upgrade.Accent.r, upgrade.Accent.g, upgrade.Accent.b, 0.5f) : new Color(1f, 1f, 1f, 0.04f);
+                upgradeTitles[i].color = i == index ? Color.white : TextDim;
+                if (i == index) upgradeEffects[i].text = upgrade.Effect + "  //  INSTALLED";
+                upgradeEffects[i].color = i == index ? Color.white : TextDim;
+            }
+            RefreshBadges();
             SetPrimaryEnabled(true);
             hintText.text = "[ENTER] NEXT SECTOR    [R] RESTART";
         }
@@ -184,20 +308,37 @@ namespace TheBond.Managers
             physicalText.text = $"PHYSICAL   {flow.RemainingEnemies(DamageDomain.Physical)}";
             digitalText.text = $"DIGITAL   {flow.RemainingEnemies(DamageDomain.Digital)}";
 
+            if (stats != null && Time.unscaledTime >= nextBadgeTick)
+            {
+                // Timed statuses count down on their badges.
+                nextBadgeTick = Time.unscaledTime + 0.25f;
+                foreach (ActiveStatus status in stats.ActiveStatuses)
+                    if (!float.IsInfinity(status.Remaining)) { RefreshBadges(); break; }
+            }
+
             bool ended = flow.IsClear || flow.IsGameOver;
             if (ended && !overlay.activeSelf) ShowOverlay();
             if (!ended && subtitleStrip.activeSelf && Time.unscaledTime >= arrivalLineEnds)
                 ShowArrivalLine(arrivalIndex + 1);
             if (!ended || Keyboard.current == null) return;
             Keyboard keyboard = Keyboard.current;
+            bool one = keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame;
+            bool two = keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame;
+            bool three = keyboard.digit3Key.wasPressedThisFrame || keyboard.numpad3Key.wasPressedThisFrame;
             if (flow.IsClear && !flow.ChoiceResolved)
             {
-                if (keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame) ChooseReply(0);
-                else if (keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame) ChooseReply(1);
+                if (one) ChooseReply(0);
+                else if (two) ChooseReply(1);
+            }
+            else if (flow.IsClear && !flow.UpgradeResolved)
+            {
+                if (one) ChooseUpgrade(0);
+                else if (two) ChooseUpgrade(1);
+                else if (three) ChooseUpgrade(2);
             }
             if (keyboard.rKey.wasPressedThisFrame && (flow.IsGameOver || !flow.IsFinalSector))
                 flow.Restart();
-            else if (flow.IsClear && flow.ChoiceResolved && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+            else if (flow.IsClear && flow.ReadyToAdvance && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                 flow.LoadNextSector();
         }
 
@@ -214,6 +355,9 @@ namespace TheBond.Managers
             promptText.gameObject.SetActive(false);
             reactionText.gameObject.SetActive(false);
             foreach (Button reply in replyButtons) reply.gameObject.SetActive(false);
+            upgradeHeader.gameObject.SetActive(false);
+            foreach (Button upgrade in upgradeButtons) upgrade.gameObject.SetActive(false);
+            card.sizeDelta = new Vector2(CardWidth, CardShort);
             SetPrimaryEnabled(true);
             if (!clear)
             {
@@ -261,6 +405,15 @@ namespace TheBond.Managers
                     SetPrimaryEnabled(false);
                     hintText.text = "[1] / [2] REPLY    [R] RESTART";
                 }
+                if (flow.UpgradeOffered) card.sizeDelta = new Vector2(CardWidth, CardTall);
+                if (flow.ChoiceResolved && flow.UpgradeOffered && !flow.UpgradeResolved) ShowUpgradeCards();
+                if (flow.ClearChoice != null && flow.ChoiceResolved && flow.ChosenOption.HasValue)
+                {
+                    // Re-shown card (e.g. reply already picked): keep the reaction visible.
+                    reactionText.gameObject.SetActive(true);
+                    reactionText.text = flow.ChosenOption.Value.Reaction.Text;
+                    reactionText.color = SpeakerColor(flow.ChosenOption.Value.Reaction.Speaker);
+                }
             }
         }
 
@@ -280,7 +433,7 @@ namespace TheBond.Managers
         void SetPrimaryEnabled(bool enabled)
         {
             primaryButton.interactable = enabled;
-            ((Image)primaryButton.targetGraphic).color = enabled && flow != null && flow.IsClear && flow.ClearChoice != null ? ButtonReady : ButtonIdle;
+            ((Image)primaryButton.targetGraphic).color = enabled && flow != null && flow.IsClear && (flow.ClearChoice != null || flow.UpgradeOffered) ? ButtonReady : ButtonIdle;
             primaryLabel.color = enabled ? Color.white : new Color(1f, 1f, 1f, 0.35f);
         }
 
@@ -347,6 +500,9 @@ namespace TheBond.Managers
             bondText = Label("Value", bond, NarrativeRun.Bond.Value.ToString(), 26, Cyan, TextAnchor.MiddleRight, new Vector2(-18f, -6f), new Vector2(200f, 32f), right: true);
             bondText.fontStyle = FontStyle.Bold;
 
+            // Below BOND: buff / debuff pill badges.
+            badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(32f, -184f), new Vector2(900f, 30f));
+
             // Bottom-centre: non-blocking arrival dialogue strip.
             RectTransform strip = Box("Dialogue Strip", root, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1200f, 64f));
             AddImage(strip.gameObject, new Color(0.02f, 0.03f, 0.05f, 0.7f)).raycastTarget = false;
@@ -374,13 +530,13 @@ namespace TheBond.Managers
             // Centre: end-of-sector overlay.
             overlay = Stretch(new GameObject("Overlay", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
             AddImage(overlay, new Color(0.01f, 0.015f, 0.03f, 0.6f));
-            RectTransform card = Box("Card", (RectTransform)overlay.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 560f));
+            card = Box("Card", (RectTransform)overlay.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(CardWidth, CardShort));
             card.pivot = new Vector2(0.5f, 0.5f);
             AddImage(card.gameObject, new Color(0.025f, 0.04f, 0.065f, 0.94f));
             overlayAccent = AccentBar(card, Cyan, vertical: false);
-            overlayTitle = Label("Title", card, "", 56, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -36f), new Vector2(860f, 72f), centre: true);
+            overlayTitle = Label("Title", card, "", 56, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -36f), new Vector2(CardWidth, 72f), centre: true);
             overlayTitle.fontStyle = FontStyle.Bold;
-            overlaySubtitle = Label("Subtitle", card, "", 22, TextDim, TextAnchor.MiddleCenter, new Vector2(0f, -110f), new Vector2(860f, 30f), centre: true);
+            overlaySubtitle = Label("Subtitle", card, "", 22, TextDim, TextAnchor.MiddleCenter, new Vector2(0f, -110f), new Vector2(CardWidth, 30f), centre: true);
 
             // Narrative: memories / ending lines, or the partner's question with two replies and his reaction.
             dialogueText = Label("Dialogue", card, "", 24, OperativeText, TextAnchor.UpperCenter, new Vector2(0f, -164f), new Vector2(780f, 240f), centre: true);
@@ -394,19 +550,45 @@ namespace TheBond.Managers
             for (int i = 0; i < 2; i++)
             {
                 int index = i;
-                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", new Vector2(0f, -226f - i * 60f), new Vector2(780f, 50f), 20, top: true, out replyLabels[i]);
+                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", new Vector2(0f, -204f - i * 58f), new Vector2(820f, 48f), 20, top: true, out replyLabels[i]);
                 replyLabels[i].fontStyle = FontStyle.Normal;
                 replyButtons[i].onClick.AddListener(() => ChooseReply(index));
             }
-            reactionText = Label("Reaction", card, "", 22, Cyan, TextAnchor.UpperCenter, new Vector2(0f, -350f), new Vector2(780f, 56f), centre: true);
+            reactionText = Label("Reaction", card, "", 22, Cyan, TextAnchor.UpperCenter, new Vector2(0f, -324f), new Vector2(820f, 30f), centre: true);
             reactionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // Upgrade picker: three cards after the reply on the Sector 01 / 02 clear.
+            upgradeHeader = Label("Upgrade Header", card, "CHOOSE AN UPGRADE", 18, Gold, TextAnchor.MiddleCenter, new Vector2(0f, -372f), new Vector2(CardWidth, 26f), centre: true);
+            upgradeHeader.fontStyle = FontStyle.Bold;
+            upgradeButtons = new Button[3];
+            upgradeTitles = new Text[3];
+            upgradeEffects = new Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int index = i;
+                upgradeButtons[i] = MakeButton(card, $"Upgrade {i + 1}", new Vector2((i - 1) * 300f, -408f), new Vector2(284f, 112f), 20, top: true, out upgradeTitles[i]);
+                RectTransform cardRect = (RectTransform)upgradeButtons[i].transform;
+                upgradeTitles[i].rectTransform.offsetMin = new Vector2(10f, 52f);
+                upgradeTitles[i].rectTransform.offsetMax = new Vector2(-10f, -12f);
+                upgradeEffects[i] = Label("Effect", cardRect, "", 20, Gold, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
+                Stretch(upgradeEffects[i].rectTransform, cardRect);
+                upgradeEffects[i].rectTransform.offsetMin = new Vector2(10f, 14f);
+                upgradeEffects[i].rectTransform.offsetMax = new Vector2(-10f, -58f);
+                upgradeEffects[i].fontStyle = FontStyle.Bold;
+                upgradeButtons[i].onClick.AddListener(() => ChooseUpgrade(index));
+                upgradeButtons[i].gameObject.SetActive(false);
+            }
+            upgradeHeader.gameObject.SetActive(false);
 
             primaryButton = MakeButton(card, "Primary Button", new Vector2(-130f, 86f), new Vector2(240f, 56f), 24, top: false, out primaryLabel);
             primaryButton.onClick.AddListener(() => primaryAction?.Invoke());
             secondaryButton = MakeButton(card, "Restart Button", new Vector2(130f, 86f), new Vector2(240f, 56f), 24, top: false, out secondaryLabel);
             secondaryLabel.text = "RESTART";
             secondaryButton.onClick.AddListener(() => secondaryAction?.Invoke());
-            hintText = Label("Hint", card, "", 16, TextDim, TextAnchor.MiddleCenter, new Vector2(0f, -524f), new Vector2(860f, 22f), centre: true);
+            RectTransform hint = Box("Hint", card, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(CardWidth, 22f));
+            hint.pivot = new Vector2(0.5f, 0.5f);
+            hintText = Label("Text", hint, "", 16, TextDim, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
+            Stretch(hintText.rectTransform, hint);
             overlay.SetActive(false);
         }
 

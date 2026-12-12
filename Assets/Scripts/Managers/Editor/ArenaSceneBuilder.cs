@@ -4,48 +4,68 @@ using TheBond.Managers;
 using TheBond.Partner;
 using TheBond.Player;
 using TheBond.Shared;
+using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace TheBond.Managers.EditorTools
 {
+    /// <summary>
+    /// Builds the main menu and the three corridor sectors. Each sector is a long walkway high on a megastructure
+    /// running along +X (X -10..46, Z -6..6): monumental window bays on the north (+Z) side look down onto a hazy
+    /// megacity, a low glass parapet lines the camera-side south edge so nothing tall ever hides the player, and
+    /// a baked NavMeshSurface lets NavMeshAgent enemies path around cover. Enemies sit in pockets that wake up as
+    /// the player advances (EncounterDirector).
+    /// </summary>
     public static class ArenaSceneBuilder
     {
         const string GameSceneFolder = "Assets/Scenes/Game/";
         const string MaterialFolder = "Assets/Scenes/Game/Materials";
         const string Env = "Assets/Models/Environment/";
+        const string EnemyFolder = "Assets/Prefabs/Enemies/";
+
+        // Corridor footprint.
+        const float X0 = -10f, X1 = 46f, ZSouth = -6f, ZNorth = 6f;
+        static readonly Vector3 PlayerSpawn = new Vector3(-6f, 0f, 0f);
 
         static readonly Color Cyan = new Color(0.2f, 0.9f, 1f);
         static readonly Color SoftCyan = new Color(0.3f, 0.85f, 1f);
-        static readonly Color Purple = new Color(0.68f, 0.35f, 1f);
         static readonly Color Amber = new Color(1f, 0.6f, 0.2f);
+        static readonly Color HazeGold = new Color(0.941f, 0.608f, 0.165f);    // #F09B2A
+        static readonly Color BurntAmber = new Color(0.784f, 0.392f, 0.063f);  // #C86410
+        static readonly Color NeonMagenta = new Color(1f, 0.071f, 0.408f);     // #FF1268
+        static readonly Color NeonCyan = new Color(0f, 0.847f, 1f);            // #00D8FF
+        static readonly Color DeepTeal = new Color(0.071f, 0.478f, 0.58f);     // #127A94
+        static readonly Color Warning = new Color(1f, 0.16f, 0.1f);
 
         // Data pillar accents: cyan strips sit on the Unity +/-Z faces, purple on +/-X. The 45 degree camera
         // looks along +X+Z, so yaw 45 turns a cyan face toward it and yaw -45 a purple one.
         const float CyanPillarYaw = 45f;
         const float PurplePillarYaw = -45f;
 
-        /// <summary>Builds all three arenas and registers them, in order, in Build Settings.</summary>
+        /// <summary>Builds the main menu and all three sectors and registers them, in order, in Build Settings.</summary>
         [MenuItem("TheBond/Integration/Build All Arenas")]
         public static void Build()
         {
+            BuildMainMenu();
             BuildFirstArena();
             BuildSecondArena();
             BuildThirdArena();
             RegisterBuildScenes();
-            Debug.Log("[ArenaSceneBuilder] Built FirstArena, SecondArena and ThirdArena and registered them in Build Settings.");
+            Debug.Log("[ArenaSceneBuilder] Built MainMenu, FirstArena, SecondArena and ThirdArena and registered them in Build Settings.");
         }
 
         static void RegisterBuildScenes()
         {
             var scenes = new List<EditorBuildSettingsScene>();
-            foreach (string name in new[] { "FirstArena", "SecondArena", "ThirdArena" })
+            foreach (string name in new[] { "MainMenu", "FirstArena", "SecondArena", "ThirdArena" })
                 scenes.Add(new EditorBuildSettingsScene(GameSceneFolder + name + ".unity", true));
-            // Keep any other scene that was already listed, after the arenas and disabled, so builds start in FirstArena.
+            // Keep any other scene that was already listed, after the game scenes and disabled.
             foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
                 if (!existing.path.StartsWith(GameSceneFolder))
                     scenes.Add(new EditorBuildSettingsScene(existing.path, false));
@@ -53,49 +73,79 @@ namespace TheBond.Managers.EditorTools
         }
 
         // ---------------------------------------------------------------- Sector looks
-        // Each sector gets its own grade and key/fill colours: warm vs cool contrast with a distinct identity.
-        static readonly SectorLook EntryLook = new SectorLook
+        static readonly SectorLook GoldenHaze = new SectorLook
         {
-            // Deep navy-slate shadows, warm amber/tungsten key, crisp cyan accents.
+            // Golden-amber dust haze, deep brown-slate shadows (#1E0F06), warm low sun through the window bays.
             ProfilePath = GameSceneFolder + "FirstArenaVolumeProfile.asset",
-            Ambient = new Color(0.07f, 0.095f, 0.17f),
-            KeyColor = new Color(1f, 0.8f, 0.58f), KeyIntensity = 1.05f, KeyRotation = Quaternion.Euler(56f, -35f, 0f),
-            FillColor = new Color(0.42f, 0.66f, 1f), FillIntensity = 0.38f,
-            Background = new Color(0.015f, 0.02f, 0.04f),
-            ColorFilter = new Color(1f, 0.97f, 0.94f), BloomTint = new Color(1f, 0.9f, 0.78f), Saturation = 14f,
+            Ambient = new Color(0.16f, 0.095f, 0.05f),
+            KeyColor = new Color(1f, 0.66f, 0.3f), KeyIntensity = 1.7f, KeyRotation = Quaternion.Euler(30f, 205f, 0f),
+            FillColor = new Color(0.35f, 0.62f, 0.75f), FillIntensity = 0.22f,
+            Fog = new Color(0.47f, 0.27f, 0.08f), FogStart = 16f, FogEnd = 92f,
+            ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 16f,
+            Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
 
-        static readonly SectorLook CorridorLook = new SectorLook
+        static readonly SectorLook NeonPassage = new SectorLook
         {
-            // Rich indigo / violet aisles, electric cyan pillars, pools of light down the centre lane.
+            // Deep indigo-violet night, vivid magenta / electric cyan neon pools on the wet floor.
             ProfilePath = GameSceneFolder + "SecondArenaVolumeProfile.asset",
-            Ambient = new Color(0.075f, 0.06f, 0.17f),
-            KeyColor = new Color(0.66f, 0.56f, 1f), KeyIntensity = 0.7f, KeyRotation = Quaternion.Euler(62f, -40f, 0f),
-            FillColor = new Color(0.3f, 0.8f, 1f), FillIntensity = 0.35f,
-            Background = new Color(0.02f, 0.012f, 0.045f),
-            ColorFilter = new Color(0.94f, 0.92f, 1f), BloomTint = new Color(0.82f, 0.78f, 1f), Saturation = 16f,
+            Ambient = new Color(0.075f, 0.055f, 0.16f),
+            KeyColor = new Color(0.6f, 0.48f, 1f), KeyIntensity = 0.55f, KeyRotation = Quaternion.Euler(55f, 215f, 0f),
+            FillColor = new Color(0.2f, 0.75f, 1f), FillIntensity = 0.25f,
+            Fog = new Color(0.075f, 0.035f, 0.15f), FogStart = 22f, FogEnd = 120f,
+            ColorFilter = new Color(0.95f, 0.9f, 1f), BloomTint = new Color(1f, 0.55f, 0.85f), Saturation = 18f,
+            Shadow = new Color(0.03f, 0.015f, 0.07f),
         };
 
-        static readonly SectorLook ContainmentLook = new SectorLook
+        static readonly SectorLook RainyTeal = new SectorLook
         {
-            // Cold cyan hero light on the capsule against deep dark-blue walls, red/amber perimeter warnings.
+            // Rainy teal / midnight-blue skyline (#071E2B, #127A94), cold cyan hero light on the capsule.
             ProfilePath = GameSceneFolder + "ThirdArenaVolumeProfile.asset",
-            Ambient = new Color(0.045f, 0.065f, 0.14f),
-            KeyColor = new Color(0.6f, 0.76f, 1f), KeyIntensity = 0.6f, KeyRotation = Quaternion.Euler(64f, -30f, 0f),
-            FillColor = new Color(0.36f, 0.55f, 0.95f), FillIntensity = 0.32f,
-            Background = new Color(0.01f, 0.015f, 0.035f),
-            ColorFilter = new Color(0.9f, 0.96f, 1f), BloomTint = new Color(0.7f, 0.95f, 1f), Saturation = 12f,
+            Ambient = new Color(0.04f, 0.1f, 0.13f),
+            KeyColor = new Color(0.55f, 0.82f, 1f), KeyIntensity = 0.65f, KeyRotation = Quaternion.Euler(58f, 210f, 0f),
+            FillColor = new Color(0.07f, 0.48f, 0.58f), FillIntensity = 0.3f,
+            Fog = new Color(0.027f, 0.118f, 0.169f), FogStart = 20f, FogEnd = 105f,
+            ColorFilter = new Color(0.88f, 0.98f, 1f), BloomTint = new Color(0.6f, 0.95f, 1f), Saturation = 12f,
+            Shadow = new Color(0.01f, 0.04f, 0.06f),
         };
 
-        static readonly Color Tungsten = new Color(1f, 0.72f, 0.42f);
-        static readonly Color Violet = new Color(0.55f, 0.32f, 1f);
-        static readonly Color ElectricCyan = new Color(0.25f, 0.95f, 1f);
-        static readonly Color Warning = new Color(1f, 0.16f, 0.1f);
-
-        // Floor detail helpers: tile roots are on the 2 m grid (x, z in -8..10); a root covers X/Z [root-2, root].
-        static IEnumerable<Vector2Int> Column(int x, int fromZ, int toZ, int step)
+        static readonly SectorLook MenuLook = new SectorLook
         {
-            for (int z = fromZ; z <= toZ; z += step) yield return new Vector2Int(x, z);
+            ProfilePath = GameSceneFolder + "MainMenuVolumeProfile.asset",
+            Ambient = new Color(0.17f, 0.1f, 0.05f),
+            KeyColor = new Color(1f, 0.64f, 0.28f), KeyIntensity = 1.6f, KeyRotation = Quaternion.Euler(14f, 195f, 0f),
+            FillColor = new Color(0.3f, 0.55f, 0.7f), FillIntensity = 0.2f,
+            Fog = new Color(0.55f, 0.32f, 0.1f), FogStart = 12f, FogEnd = 170f,
+            ColorFilter = new Color(1f, 0.92f, 0.8f), BloomTint = new Color(1f, 0.75f, 0.42f), Saturation = 14f,
+            Shadow = new Color(0.118f, 0.059f, 0.024f),
+        };
+
+        enum Kind { Physical, Ranged, Digital, Fast }
+
+        readonly struct Spawn
+        {
+            public readonly Kind Kind;
+            public readonly Vector3 Position;
+            public Spawn(Kind kind, float x, float z) { Kind = kind; Position = new Vector3(x, 0f, z); }
+        }
+
+        sealed class PocketSpec
+        {
+            public readonly string Name;
+            public readonly float TriggerX;
+            public readonly Spawn[] Spawns;
+            public PocketSpec(string name, float triggerX, params Spawn[] spawns) { Name = name; TriggerX = triggerX; Spawns = spawns; }
+        }
+
+        static Spawn P(float x, float z) => new Spawn(Kind.Physical, x, z);
+        static Spawn R(float x, float z) => new Spawn(Kind.Ranged, x, z);
+        static Spawn D(float x, float z) => new Spawn(Kind.Digital, x, z);
+        static Spawn F(float x, float z) => new Spawn(Kind.Fast, x, z);
+
+        // Floor-detail tiles: roots on the 2 m grid (x -8..46, z -4..6); a root covers X/Z [root-2, root].
+        static IEnumerable<Vector2Int> Row(int z, int fromX, int toX, int step)
+        {
+            for (int x = fromX; x <= toX; x += step) yield return new Vector2Int(x, z);
         }
 
         static Vector2Int[] Tiles(params IEnumerable<Vector2Int>[] groups)
@@ -105,366 +155,672 @@ namespace TheBond.Managers.EditorTools
             return new List<Vector2Int>(all).ToArray();
         }
 
-        // ---------------------------------------------------------------- Sector 01: Entry
+        // Height that puts something at depth z (metres north of the walkway centre) into the window band of the
+        // 45 degree orthographic camera for a player level with it: screen-up = z + 0.707 * y.
+        static float WindowBandY(float z, float screenUp) => (screenUp - z) / 0.707f;
+
+        // ---------------------------------------------------------------- Sector 01: Golden haze corridor
         [MenuItem("TheBond/Integration/Build Arena/01 First Arena")]
         public static void BuildFirstArena()
         {
-            // Detail-tile spine runs from the south wall straight to the security door (X 0..2), plus a cross bar.
-            var arena = new ArenaBuild("SECTOR 01 // ENTRY", "SecondArena", false, EntryLook,
-                Tiles(Column(2, -8, 10, 2), new[] { new Vector2Int(-2, 2), new Vector2Int(6, 2), new Vector2Int(-6, -4), new Vector2Int(8, -6) }));
-            Transform d = arena.Dressing;
-            Transform l = arena.Lights;
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(3.6f, 0f, 9.2f), d, 180f);
-            PlaceProp(Load(Env + "ENV_DataPillar_1x1x3.fbx"), "Data Pillar", new Vector3(-2.6f, 0f, 9.2f), d, CyanPillarYaw);
-            PlaceProp(Load(Env + "ENV_DataPillar_1x1x3.fbx"), "Data Pillar", new Vector3(6.8f, 0f, 9.2f), d, CyanPillarYaw);
-            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            // Server clusters on the north-west and east walls.
-            PlaceProp(rack, "Server Rack", new Vector3(-4.2f, 0f, 9.35f), d);
-            PlaceProp(rack, "Server Rack", new Vector3(-5.3f, 0f, 9.35f), d);
-            PlaceProp(rack, "Server Rack", new Vector3(9.35f, 0f, 4.2f), d, 90f);
-            PlaceProp(rack, "Server Rack", new Vector3(9.35f, 0f, 5.25f), d, 90f);
-            PlaceProp(rack, "Server Rack", new Vector3(9.35f, 0f, -3.2f), d, 90f);
-            // Low cover, no longer mirror-perfect: slight angles break the sterile symmetry.
+            // A dashed guide line down the centre lane, with cross-hatches at each encounter pocket.
+            var arena = new ArenaBuild("SECTOR 01 // GOLDEN HAZE CORRIDOR", "SecondArena", false, GoldenHaze, BurntAmber,
+                Tiles(Row(2, -6, 46, 4), Row(0, 6, 6, 1), Row(4, 6, 6, 1), Row(0, 22, 22, 1), Row(4, 22, 22, 1), Row(0, 38, 38, 1), Row(4, 38, 38, 1)));
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            PlaceProp(barricade, "Barricade", new Vector3(-4f, 0f, 2.5f), d, 12f);
-            PlaceProp(barricade, "Barricade", new Vector3(4.2f, 0f, 2.8f), d, -8f);
-            PlaceProp(barricade, "Barricade", new Vector3(-5f, 0f, -5.5f), d);
-            PlaceProp(barricade, "Barricade", new Vector3(5f, 0f, -5.3f), d, 20f);
-            // Angled crate clusters near the walls.
+            PlaceProp(barricade, "Barricade", new Vector3(-1.5f, 0f, 1.5f), d, 70f);
+            PlaceProp(barricade, "Barricade", new Vector3(10f, 0f, -2f), d, 15f);
+            PlaceProp(barricade, "Barricade", new Vector3(13f, 0f, 3f), d, -20f);
+            PlaceProp(barricade, "Barricade", new Vector3(27f, 0f, -1f), d, 25f);
+            PlaceProp(barricade, "Barricade", new Vector3(30f, 0f, 3.6f), d, -10f);
+            PlaceProp(barricade, "Barricade", new Vector3(41f, 0f, -0.5f), d, 80f);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            PlaceProp(crate, "Industrial Crate", new Vector3(-8.9f, 0f, -3.4f), d, 24f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(8.9f, 0f, -6.2f), d, 28f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(9f, 0f, 7.4f), d, 22f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(8.3f, 0f, 8.9f), d, -18f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-6.6f, 0f, 9.15f), d, 31f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(3.6f, 0f, -9f), d, 18f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(4.9f, 0f, -8.95f), d, -25f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-3.6f, 0f, -9f), d, 33f);
-            // Cyan terminal and pillar accents, warm tungsten wall pools, cyan floor accents along the spine.
-            PointLight(l, "Terminal Glow", new Vector3(3.6f, 1.3f, 8.7f), ElectricCyan, 1.6f, 3f);
-            PointLight(l, "Data Pillar Glow", new Vector3(-2.6f, 2.2f, 8.5f), SoftCyan, 1.2f, 3.5f);
-            PointLight(l, "Data Pillar Glow", new Vector3(6.8f, 2.2f, 8.5f), SoftCyan, 1.2f, 3.5f);
-            foreach (Vector3 p in new[] { new Vector3(-6.5f, 2.6f, 9.3f), new Vector3(5.2f, 2.6f, 9.3f), new Vector3(9.3f, 2.6f, 1f), new Vector3(9.3f, 2.6f, -6.5f) })
-                PointLight(l, "Tungsten Wall Pool", p, Tungsten, 1.6f, 4.5f);
-            foreach (float z in new[] { -6f, -1f, 4f })
-                PointLight(l, "Floor Spine Accent", new Vector3(1f, 0.35f, z), ElectricCyan, 0.9f, 2.2f);
-            arena.Finish(new Vector3(0f, 0f, -2f),
-                new[] { new Vector3(-7f, 0f, 6f), new Vector3(7f, 0f, 6f), new Vector3(6f, 0f, -7f) },
-                new[] { new Vector3(-7f, 0f, -7f), new Vector3(0f, 0f, 8f), new Vector3(8f, 0f, 0f) },
-                "FirstArena");
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 24f), (-7.4f, 5.15f, -12f), (8f, 5f, 30f), (15f, -5f, 18f), (16.2f, -4.85f, -22f),
+                         (24.5f, 5f, 33f), (31f, -5f, 15f), (44f, -5f, 28f), (44.4f, 4.6f, -16f) })
+                PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            foreach (float x in new[] { 7f, 20f, 33f })
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
+            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
+            PlaceProp(rack, "Server Rack", new Vector3(44.6f, 0f, -3f), d, 90f);
+            PlaceProp(rack, "Server Rack", new Vector3(44.6f, 0f, -4.05f), d, 90f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(45.3f, 0f, 3.4f), d, -90f);
+
+            // Golden sun pools under each window bay, cyan guide accents, burnt-amber rim along the parapet.
+            for (float x = -6f; x <= 42f; x += 8f)
+                PointLight(l, "Window Sun Pool", new Vector3(x, 3f, 5f), HazeGold, 2.4f, 7.5f);
+            for (float x = -4f; x <= 44f; x += 8f)
+                PointLight(l, "Guide Line Accent", new Vector3(x, 0.35f, 1f), Cyan, 0.8f, 2.4f);
+            for (float x = -4f; x <= 44f; x += 12f)
+                PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), BurntAmber, 1.3f, 4f);
+            PointLight(l, "Terminal Glow", new Vector3(44.8f, 1.3f, 3.4f), SoftCyan, 1.4f, 3f);
+
+            // Slanted monoliths and distant overpasses in the golden haze.
+            GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
+            Towers(b, towerA, 32f, 11, new[] { 22f, 34f, 48f, 64f }, -6f, 120f, 11f, 1.3f, 2.1f, 5f);
+            Overpass(b, 19f, WindowBandY(19f, 5.2f), -10f, 130f, 3.5f);
+            Overpass(b, 40f, WindowBandY(40f, 4.2f), -4f, 140f, 4.5f);
+
+            arena.Finish("FirstArena", 1, new[]
+            {
+                new PocketSpec("Pocket A", float.NegativeInfinity, D(2f, 3f), D(3f, -2.5f), D(5f, 1f), P(6.5f, -3.6f)),
+                new PocketSpec("Pocket B", 10f, P(18f, 2.8f), F(20.5f, 0f), R(23f, -3.2f)),
+                new PocketSpec("Pocket C", 25f, P(34.5f, -2f), R(38f, 3f)),
+            });
         }
 
-        // ---------------------------------------------------------------- Sector 02: Server Corridor
+        // ---------------------------------------------------------------- Sector 02: Neon magenta passage
         [MenuItem("TheBond/Integration/Build Arena/02 Second Arena")]
         public static void BuildSecondArena()
         {
-            // Checkered "data bus" pattern down the centre lane (X -2..2).
-            var arena = new ArenaBuild("SECTOR 02 // SERVER CORRIDOR", "ThirdArena", false, CorridorLook,
-                Tiles(Column(0, -6, 10, 4), Column(2, -8, 8, 4), new[] { new Vector2Int(-4, 8), new Vector2Int(8, 8), new Vector2Int(-6, -6), new Vector2Int(8, -6) }));
-            Transform d = arena.Dressing;
-            Transform l = arena.Lights;
-            // Four rack rows (Z -1..5) form two server aisles on each side of an open central lane.
-            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            foreach (float x in new[] { -7f, -4f, 4f, 7f })
-                for (float z = -0.5f; z <= 4.5f; z += 1f)
-                    PlaceProp(rack, "Server Rack", new Vector3(x, 0f, z), d, x < 0f ? 90f : -90f);
-            // Extra rack cluster on the north wall, west of the door.
-            PlaceProp(rack, "Server Rack", new Vector3(-2.4f, 0f, 9.35f), d);
-            PlaceProp(rack, "Server Rack", new Vector3(-3.45f, 0f, 9.35f), d);
-            // Alternating cyan / purple data pillars cap each row end.
-            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            int index = 0;
-            foreach (float z in new[] { -2f, 6f })
-                foreach (float x in new[] { -7f, -4f, 4f, 7f })
-                {
-                    bool cyan = index++ % 2 == 0;
-                    PlaceProp(pillar, cyan ? "Data Pillar (Cyan)" : "Data Pillar (Purple)", new Vector3(x, 0f, z), d, cyan ? CyanPillarYaw : PurplePillarYaw);
-                    PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, z - 0.8f), cyan ? ElectricCyan : Violet, 1.3f, 3.2f);
-                }
-            // Indigo / violet light inside the server aisles.
-            foreach (float x in new[] { -5.5f, 5.5f, -8.5f, 8.5f })
-                foreach (float z in new[] { 0.5f, 3.5f })
-                    PointLight(l, "Aisle Violet", new Vector3(x, 1.8f, z), Violet, 1.4f, 3.4f);
-            // Dramatic downlight pools along the centre lane, alternating cyan and pale violet.
-            int pool = 0;
-            foreach (float z in new[] { -6f, -2f, 2f, 6f })
-                SpotLight(l, "Centre Lane Pool", new Vector3(0f, 6f, z), new Vector3(0f, 0f, z), pool++ % 2 == 0 ? ElectricCyan : new Color(0.75f, 0.68f, 1f), 14f, 9f, 48f);
+            // Zig-zag pathway between the two lanes.
+            var arena = new ArenaBuild("SECTOR 02 // NEON MAGENTA PASSAGE", "ThirdArena", false, NeonPassage, NeonMagenta,
+                Tiles(Row(0, -6, 46, 8), Row(2, -2, 46, 8), Row(4, 2, 46, 8)));
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            PlaceProp(barricade, "Barricade", new Vector3(-1.5f, 0f, 1.5f), d, 15f);
-            PlaceProp(barricade, "Barricade", new Vector3(1.5f, 0f, 4.5f), d, -20f);
-            PlaceProp(barricade, "Barricade", new Vector3(-6f, 0f, -5.5f), d);
-            PlaceProp(barricade, "Barricade", new Vector3(6f, 0f, -5.5f), d, 25f);
+            PlaceProp(barricade, "Barricade", new Vector3(0f, 0f, -0.5f), d, 80f);
+            PlaceProp(barricade, "Barricade", new Vector3(11f, 0f, 2f), d, -15f);
+            PlaceProp(barricade, "Barricade", new Vector3(12f, 0f, -3f), d, 20f);
+            PlaceProp(barricade, "Barricade", new Vector3(26f, 0f, 0f), d, 85f);
+            PlaceProp(barricade, "Barricade", new Vector3(29f, 0f, -4f), d, 10f);
+            PlaceProp(barricade, "Barricade", new Vector3(41f, 0f, 2.5f), d, -25f);
+            var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
+            PlaceProp(rack, "Server Rack", new Vector3(24.5f, 0f, 5.05f), d);
+            PlaceProp(rack, "Server Rack", new Vector3(25.55f, 0f, 5.05f), d);
+            PlaceProp(rack, "Server Rack", new Vector3(39f, 0f, -5.05f), d);
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            int n = 0;
+            foreach (float x in new[] { 6f, 14f, 32f, 44f })
+            {
+                bool cyan = n++ % 2 == 0;
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, cyan ? CyanPillarYaw : PurplePillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), cyan ? NeonCyan : NeonMagenta, 1.4f, 3.5f);
+            }
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            PlaceProp(crate, "Industrial Crate", new Vector3(-8.9f, 0f, -8.9f), d, 21f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-7.6f, 0f, -9.1f), d, -14f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(8.9f, 0f, -8.9f), d, -27f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(5.6f, 0f, 8.9f), d, 27f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-4.75f, 0f, 9.1f), d, 34f);
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(3.6f, 0f, 9.2f), d, 180f);
-            PointLight(l, "Terminal Glow", new Vector3(3.6f, 1.3f, 8.7f), ElectricCyan, 1.4f, 3f);
-            arena.Finish(new Vector3(0f, 0f, -4f),
-                new[] { new Vector3(-8.6f, 0f, 8f), new Vector3(8.6f, 0f, 8f), new Vector3(-8.6f, 0f, -7.5f), new Vector3(8.6f, 0f, -7.5f) },
-                new[] { new Vector3(-5.5f, 0f, 3f), new Vector3(5.5f, 0f, 3f), new Vector3(0f, 0f, 8f), new Vector3(2.5f, 0f, -8.5f) },
-                "SecondArena");
+            foreach (var (x, z, yaw) in new[] { (-8.5f, -4.8f, 21f), (-7.3f, -5.1f, -14f), (19f, -5f, 27f), (33.5f, 5f, 34f), (44f, -4.7f, -20f) })
+                PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(45.3f, 0f, 3.4f), d, -90f);
+
+            // Magenta / cyan light pools on the wet floor, alternating sides down the passage.
+            n = 0;
+            for (float x = -6f; x <= 42f; x += 6f)
+            {
+                bool magenta = n++ % 2 == 0;
+                PointLight(l, magenta ? "Magenta Pool" : "Cyan Pool", new Vector3(x, 1.3f, magenta ? 3.6f : -3.6f), magenta ? NeonMagenta : NeonCyan, 3.2f, 6f);
+            }
+            for (float x = -2f; x <= 42f; x += 11f)
+                PointLight(l, "Window Neon Spill", new Vector3(x, 3.2f, 5.2f), new Color(0.55f, 0.3f, 1f), 1.6f, 6f);
+
+            // Skyscrapers, neon billboards and steel skybridges just beyond the glass.
+            GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
+            Towers(b, towerB, 38f, 22, new[] { 24f, 36f, 50f, 66f }, -6f, 124f, 10f, 1.2f, 1.9f, 0f);
+            Material magentaAd = BillboardMaterial("M_Billboard_Magenta", NeonMagenta);
+            Material cyanAd = BillboardMaterial("M_Billboard_Cyan", NeonCyan);
+            n = 0;
+            for (float x = 4f; x <= 112f; x += 13f)
+            {
+                bool magenta = n++ % 2 == 0;
+                float z = magenta ? 11f : 15f;
+                Billboard(b, new Vector3(x, WindowBandY(z, 3.2f), z), 205f, magenta ? 2.4f : 2.8f, magenta ? magentaAd : cyanAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(z, 4.6f), z - 2f), magenta ? NeonMagenta : NeonCyan, 6f, 14f);
+            }
+            Overpass(b, 9.5f, WindowBandY(9.5f, 3.6f), -12f, 130f, 1.6f);
+            Overpass(b, 27f, WindowBandY(27f, 5f), -8f, 140f, 3f);
+
+            arena.Finish("SecondArena", 2, new[]
+            {
+                new PocketSpec("Pocket A", float.NegativeInfinity, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
+                new PocketSpec("Pocket B", 8f, P(16f, 2f), D(18f, -0.5f), R(20.5f, -3.2f), F(22f, 3f)),
+                new PocketSpec("Pocket C", 22f, P(32f, -2f), R(36f, 3f), F(38f, -1f)),
+            });
         }
 
-        // ---------------------------------------------------------------- Sector 03: Containment Chamber
+        // ---------------------------------------------------------------- Sector 03: Rainy teal containment
         [MenuItem("TheBond/Integration/Build Arena/03 Third Arena")]
         public static void BuildThirdArena()
         {
-            // Detail tiles lead from the south entry up to the capsule (X -2..2), plus a ring of service wells.
-            var arena = new ArenaBuild("SECTOR 03 // CONTAINMENT", "FirstArena", true, ContainmentLook,
-                Tiles(Column(0, -8, 4, 4), Column(2, -6, 6, 4), new[] { new Vector2Int(-4, -2), new Vector2Int(6, -2), new Vector2Int(-6, 6), new Vector2Int(8, 6) }));
-            Transform d = arena.Dressing;
-            Transform l = arena.Lights;
-            // Rescue objective: the capsule holding the partner's physical body, central-north in front of the door,
-            // under a cold cyan hero spotlight.
-            PlaceProp(Load(Env + "ENV_ContainmentCapsule.fbx"), "Containment Capsule (Rescue Objective)", new Vector3(0f, 0f, 7f), d);
-            SpotLight(l, "Capsule Hero Spot", new Vector3(0f, 7.5f, 3.2f), new Vector3(0f, 0.7f, 7f), new Color(0.55f, 0.95f, 1f), 26f, 13f, 40f);
-            PointLight(l, "Capsule Glow", new Vector3(0f, 1.8f, 6.3f), Cyan, 3.5f, 6f);
-            PointLight(l, "Capsule Under Glow", new Vector3(0f, 0.4f, 5.9f), Cyan, 2.5f, 3.5f);
-            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            foreach (Vector3 p in new[] { new Vector3(-2.2f, 0f, 7.4f), new Vector3(2.2f, 0f, 7.4f), new Vector3(-4.5f, 0f, 8.8f), new Vector3(4.5f, 0f, 8.8f) })
-            {
-                PlaceProp(pillar, "Data Pillar", p, d, CyanPillarYaw);
-                PointLight(l, "Data Pillar Glow", p + new Vector3(0f, 2.2f, -0.8f), SoftCyan, 1.1f, 3.2f);
-            }
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(-6.5f, 0f, 8.9f), d, 180f);
-            PointLight(l, "Terminal Glow", new Vector3(-6.5f, 1.3f, 8.4f), SoftCyan, 1.4f, 3f);
-            // Tactical barricade ring around the chamber centre, open to the south where the operative enters.
+            // The pathway converges on the capsule at the far east end.
+            var arena = new ArenaBuild("SECTOR 03 // RAINY TEAL CONTAINMENT", "FirstArena", true, RainyTeal, DeepTeal,
+                Tiles(Row(2, -6, 30, 6), Row(2, 32, 38, 2), Row(0, 34, 34, 1), Row(4, 34, 34, 1)));
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
+            // The rescue objective: the capsule holding his physical body, under a cold hero spotlight.
+            PlaceProp(Load(Env + "ENV_ContainmentCapsule.fbx"), "Containment Capsule (Rescue Objective)", new Vector3(40.5f, 0f, 0.5f), d);
+            SpotLight(l, "Capsule Hero Spot", new Vector3(37f, 8f, -2.5f), new Vector3(40.5f, 0.7f, 0.5f), new Color(0.55f, 0.95f, 1f), 34f, 15f, 36f);
+            PointLight(l, "Capsule Glow", new Vector3(40.5f, 1.8f, -0.3f), Cyan, 3.5f, 6f);
+            PointLight(l, "Capsule Under Glow", new Vector3(40.5f, 0.4f, -0.6f), Cyan, 2.5f, 3.5f);
+
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            Vector3 ringCentre = new Vector3(0f, 0f, 0.5f);
-            foreach (float angle in new[] { 30f, 90f, 150f, 210f, 330f })
+            PlaceProp(barricade, "Barricade (Capsule Ring)", new Vector3(37.2f, 0f, -2.4f), d, 20f);
+            PlaceProp(barricade, "Barricade (Capsule Ring)", new Vector3(37.2f, 0f, 3.2f), d, -20f);
+            PlaceProp(barricade, "Barricade (Capsule Ring)", new Vector3(43.3f, 0f, -2.6f), d, -30f);
+            PlaceProp(barricade, "Barricade (Capsule Ring)", new Vector3(43.3f, 0f, 3.4f), d, 30f);
+            PlaceProp(barricade, "Barricade", new Vector3(0f, 0f, 1f), d, 70f);
+            PlaceProp(barricade, "Barricade", new Vector3(10f, 0f, -2.5f), d, 15f);
+            PlaceProp(barricade, "Barricade", new Vector3(22.5f, 0f, 2.8f), d, -20f);
+            PlaceProp(barricade, "Barricade", new Vector3(23f, 0f, -3.6f), d, 10f);
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            foreach (float x in new[] { 8f, 20f, 32f })
             {
-                float rad = angle * Mathf.Deg2Rad;
-                Vector3 position = ringCentre + new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * 4.5f;
-                PlaceProp(barricade, "Barricade (Ring)", position, d, -(angle + 90f));
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), SoftCyan, 1.1f, 3.2f);
             }
-            // Server clusters on the east wall and angled crate stacks in the corners.
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            PlaceProp(rack, "Server Rack", new Vector3(9.35f, 0f, 5.6f), d, 90f);
-            PlaceProp(rack, "Server Rack", new Vector3(9.35f, 0f, 6.65f), d, 90f);
+            PlaceProp(rack, "Server Rack", new Vector3(44.6f, 0f, -4.6f), d, 90f);
+            PlaceProp(rack, "Server Rack", new Vector3(44.6f, 0f, -3.55f), d, 90f);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            PlaceProp(crate, "Industrial Crate", new Vector3(8.9f, 0f, 3f), d, 28f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-8.9f, 0f, 3f), d, -24f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(8.9f, 0f, -8.9f), d, 33f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(7.6f, 0f, -9.05f), d, -12f);
-            PlaceProp(crate, "Industrial Crate", new Vector3(-8.9f, 0f, -8.9f), d, 19f);
-            // Red / amber warning lights around the perimeter.
-            foreach (Vector3 p in new[] { new Vector3(-9.2f, 2.4f, -9.2f), new Vector3(9.2f, 2.4f, -9.2f), new Vector3(-9.2f, 2.4f, 9.2f), new Vector3(9.2f, 2.4f, 9.2f) })
-                PointLight(l, "Warning Light (Red)", p, Warning, 1.6f, 4f);
-            foreach (Vector3 p in new[] { new Vector3(-9.3f, 2.4f, -1f), new Vector3(9.3f, 2.4f, -1f), new Vector3(-4.5f, 2.4f, -9.3f), new Vector3(4.5f, 2.4f, -9.3f) })
-                PointLight(l, "Warning Light (Amber)", p, Amber, 1.2f, 3.5f);
-            arena.Finish(new Vector3(0f, 0f, -7.5f),
-                new[] { new Vector3(-8.5f, 0f, 8.5f), new Vector3(8.5f, 0f, 8.5f), new Vector3(-8.5f, 0f, -1f), new Vector3(8.5f, 0f, -1f), new Vector3(0f, 0f, 1f) },
-                new[] { new Vector3(-6f, 0f, 4.5f), new Vector3(6f, 0f, 4.5f), new Vector3(-7f, 0f, -6f), new Vector3(7f, 0f, -6f), new Vector3(0f, 0f, 9f) },
-                "ThirdArena");
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 19f), (15f, -5f, 28f), (27f, 5f, -24f), (30f, -5f, 33f) })
+                PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(44.9f, 0f, 3.6f), d, -90f);
+            PointLight(l, "Terminal Glow", new Vector3(44.4f, 1.3f, 3.6f), SoftCyan, 1.4f, 3f);
+
+            // Red / amber containment warnings along the window line and the parapet.
+            int n = 0;
+            for (float x = -4f; x <= 44f; x += 8f)
+            {
+                bool red = n++ % 2 == 0;
+                PointLight(l, red ? "Warning Light (Red)" : "Warning Light (Amber)", new Vector3(x, 2.8f, 5.3f), red ? Warning : Amber, 1.4f, 4.5f);
+            }
+            for (float x = 0f; x <= 40f; x += 10f)
+                PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), DeepTeal, 1.6f, 4f);
+
+            // Illuminated teal towers and a glowing billboard in the rain.
+            GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
+            Towers(b, towerB, 38f, 33, new[] { 22f, 34f, 48f, 64f }, -6f, 124f, 10.5f, 1.2f, 2f, 0f);
+            Material tealAd = BillboardMaterial("M_Billboard_Teal", new Color(0.2f, 0.95f, 1f));
+            foreach (float x in new[] { 10f, 46f, 84f })
+            {
+                Billboard(b, new Vector3(x, WindowBandY(13f, 3.2f), 13f), 205f, 2.6f, tealAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(13f, 4.6f), 11f), NeonCyan, 6f, 14f);
+            }
+            Overpass(b, 30f, WindowBandY(30f, 4.8f), -8f, 140f, 3.5f);
+
+            arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.38f));
+            arena.Finish("ThirdArena", 3, new[]
+            {
+                new PocketSpec("Pocket A", float.NegativeInfinity, P(3f, -3f), D(4f, 3f), F(6.5f, 0f)),
+                new PocketSpec("Pocket B", 6f, P(14f, 2f), D(16f, -1f), R(18f, -3.5f), F(19f, 3.2f)),
+                new PocketSpec("Pocket C", 18f, P(26f, -2f), D(27.5f, 1f), R(30f, 0f), F(31f, -3.5f)),
+                new PocketSpec("Capsule Guard", 28f, P(36f, 3.6f), R(36f, -3.8f)),
+            });
         }
 
-        /// <summary>Per-sector grade and key / fill lighting.</summary>
+        // ---------------------------------------------------------------- Main menu
+        [MenuItem("TheBond/Integration/Build Main Menu")]
+        public static void BuildMainMenu()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ApplyLighting(MenuLook);
+
+            // A short window gallery high above a golden megacity.
+            var set = new GameObject("Gallery").transform;
+            GameObject floorModel = Load(Env + "ENV_Floor_2x2.fbx");
+            for (int x = -10; x <= 22; x += 2)
+                for (int z = -4; z <= 6; z += 2)
+                    Place(floorModel, "Floor", new Vector3(x, 0f, z), set);
+            GameObject window = Load(Env + "ENV_WindowWall_4x4.fbx");
+            for (float x = -14f; x <= 22f; x += 4f)
+                NoGlassShadow(Place(window, "Window Bay", new Vector3(x, 0f, 6f), set, 180f));
+            var lights = new GameObject("Accent Lights").transform;
+            for (float x = -6f; x <= 18f; x += 8f)
+                PointLight(lights, "Window Sun Pool", new Vector3(x, 3f, 5f), HazeGold, 2.2f, 7f);
+
+            // Perspective vista: the towers stand at their full height in the haze.
+            var backdrop = new GameObject("Megacity Backdrop").transform;
+            var rng = new System.Random(5);
+            GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
+            GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
+            for (int i = 0; i < 22; i++)
+            {
+                float z = 30f + i * 7f + (float)rng.NextDouble() * 6f;
+                float x = -50f + (float)rng.NextDouble() * 110f;
+                float scale = 1.2f + (float)rng.NextDouble() * 1.4f;
+                GameObject model = i % 3 == 0 ? towerB : towerA;
+                GameObject tower = Place(model, "City Tower", new Vector3(x, -40f - (float)rng.NextDouble() * 20f, z), backdrop, (float)rng.NextDouble() * 360f);
+                tower.transform.localScale = Vector3.one * scale;
+            }
+            Overpass(backdrop, 34f, -7f, -40f, 60f, 2.5f);
+            Overpass(backdrop, 70f, 14f, -60f, 80f, 4f);
+
+            var cameraObject = new GameObject("Main Camera");
+            cameraObject.tag = "MainCamera";
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.fieldOfView = 46f;
+            camera.farClipPlane = 600f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = MenuLook.Fog;
+            cameraObject.transform.SetPositionAndRotation(new Vector3(4f, 1.7f, -4.5f), Quaternion.LookRotation(new Vector3(0f, 3.4f, 34f)));
+            cameraObject.AddComponent<AudioListener>();
+            ConfigureCameraData(camera);
+            AddVolume(MenuLook);
+
+            var menu = new GameObject("Main Menu");
+            menu.AddComponent<MainMenu>();
+            menu.AddComponent<ArenaAudio>();
+
+            EditorSceneManager.SaveScene(scene, GameSceneFolder + "MainMenu.unity");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ArenaSceneBuilder] Built MainMenu.");
+        }
+
+        // ---------------------------------------------------------------- Shared corridor shell
+        /// <summary>Per-sector grade, haze and key / fill lighting.</summary>
         sealed class SectorLook
         {
             public string ProfilePath;
-            public Color Ambient, KeyColor, FillColor, Background, ColorFilter, BloomTint;
-            public float KeyIntensity, FillIntensity, Saturation;
+            public Color Ambient, KeyColor, FillColor, Fog, ColorFilter, BloomTint, Shadow;
+            public float KeyIntensity, FillIntensity, Saturation, FogStart, FogEnd;
             public Quaternion KeyRotation;
         }
 
-        /// <summary>Shared arena shell: lighting, floor, skirt, perimeter, door, camera, volume, actors, flow, audio, HUD.</summary>
+        static void ApplyLighting(SectorLook look)
+        {
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = look.Ambient;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = look.Fog;
+            RenderSettings.fogStartDistance = look.FogStart;
+            RenderSettings.fogEndDistance = look.FogEnd;
+            Directional("Key Light", look.KeyColor, look.KeyIntensity, look.KeyRotation, true);
+            Directional("Fill Light", look.FillColor, look.FillIntensity, Quaternion.Euler(35f, look.KeyRotation.eulerAngles.y + 180f, 0f), false);
+        }
+
+        static void ConfigureCameraData(Camera camera)
+        {
+            UniversalAdditionalCameraData cameraData = camera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            cameraData.antialiasingQuality = AntialiasingQuality.High;
+        }
+
+        static void AddVolume(SectorLook look)
+        {
+            var volume = new GameObject("Global Volume").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.sharedProfile = BuildVolumeProfile(look);
+        }
+
         sealed class ArenaBuild
         {
             readonly Scene scene;
             readonly string sectorTitle;
             readonly string nextScene;
             readonly bool finalSector;
+            readonly SectorLook look;
+            readonly GameObject floor;
+            Color rainColor;
+            bool rain;
             public readonly Transform Dressing;
             public readonly Transform Lights;
+            public readonly Transform Backdrop;
 
-            readonly SectorLook look;
-
-            public ArenaBuild(string sectorTitle, string nextScene, bool finalSector, SectorLook look, Vector2Int[] detailTiles)
+            public ArenaBuild(string sectorTitle, string nextScene, bool finalSector, SectorLook look, Color facadeBand, Vector2Int[] detailTiles)
             {
                 this.look = look;
                 this.sectorTitle = sectorTitle;
                 this.nextScene = nextScene;
                 this.finalSector = finalSector;
                 scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                ApplyLighting(look);
 
-                // Moody facility lighting per sector: dark ambient, angled key light with soft shadows, and a soft
-                // unshadowed fill from the opposite azimuth so dark robots and racks still read out of shadow.
-                RenderSettings.ambientMode = AmbientMode.Flat;
-                RenderSettings.ambientLight = look.Ambient;
-                Directional("Directional Light", look.KeyColor, look.KeyIntensity, look.KeyRotation, true);
-                Directional("Fill Light", look.FillColor, look.FillIntensity, Quaternion.Euler(35f, look.KeyRotation.eulerAngles.y + 180f, 0f), false);
-
-                var floor = new GameObject("Arena Floor");
-                var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-                ground.name = "Ground Collider";
+                // Walkway: wet concrete tiles on the 2 m grid over one box collider (the NavMesh bakes on it).
+                floor = new GameObject("Corridor Floor");
+                var ground = new GameObject("Ground Collider");
                 ground.transform.SetParent(floor.transform);
-                ground.transform.localScale = new Vector3(2f, 1f, 2f);
-                Object.DestroyImmediate(ground.GetComponent<MeshRenderer>());
-                var floorModel = Load(Env + "ENV_Floor_2x2.fbx");
-                var floorDetailModel = Load(Env + "ENV_FloorDetail_2x2.fbx");
-                // Detail tiles share ENV_Floor_2x2's pivot and flat Z 0 top; a fixed scatter breaks repetition.
+                var groundCollider = ground.AddComponent<BoxCollider>();
+                groundCollider.center = new Vector3((X0 + X1) / 2f, -0.1f, 0f);
+                groundCollider.size = new Vector3(X1 - X0, 0.2f, ZNorth - ZSouth);
+                GameObject floorModel = Load(Env + "ENV_Floor_2x2.fbx");
+                GameObject detailModel = Load(Env + "ENV_FloorDetail_2x2.fbx");
                 var details = new HashSet<Vector2Int>(detailTiles);
-                for (int x = -8; x <= 10; x += 2)
-                    for (int z = -8; z <= 10; z += 2)
+                for (int x = (int)X0 + 2; x <= (int)X1; x += 2)
+                    for (int z = (int)ZSouth + 2; z <= (int)ZNorth; z += 2)
                     {
                         bool detail = details.Contains(new Vector2Int(x, z));
-                        Place(detail ? floorDetailModel : floorModel, detail ? "Floor Detail" : "Floor", new Vector3(x, 0f, z), floor.transform);
+                        Place(detail ? detailModel : floorModel, detail ? "Floor Detail" : "Floor", new Vector3(x, 0f, z), floor.transform);
                     }
-                BuildSkirt();
 
-                // Kit models extend toward Unity -X/-Z from their root, so each edge uses the yaw that keeps
-                // the 0.18 m wall inside the 20 x 20 m footprint with its detail side facing the arena.
-                var walls = new GameObject("Perimeter");
-                var wallModel = Load(Env + "ENV_Wall_2x3.fbx");
-                var cornerModel = Load(Env + "ENV_Corner_2x2x3.fbx");
-                var doorModel = Load(Env + "ENV_SecurityDoor_2x3.fbx");
-                for (int i = -6; i <= 8; i += 2)
+                var shell = new GameObject("Corridor Shell").transform;
+                // North: monumental window bays (yaw 180 puts the corridor face at Z 6, the exterior beyond).
+                GameObject window = Load(Env + "ENV_WindowWall_4x4.fbx");
+                for (float x = X0; x < X1; x += 4f)
+                    NoGlassShadow(Place(window, "Window Bay", new Vector3(x, 0f, ZNorth), shell, 180f));
+                // South (camera side) and west end: low glass parapet, never taller than 0.9 m.
+                GameObject parapet = Load(Env + "ENV_GlassParapet_2x1.fbx");
+                for (float x = X0; x < X1; x += 2f)
+                    NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x + 2f, 0f, ZSouth), shell));
+                for (float z = ZSouth; z < ZNorth; z += 2f)
+                    NoGlassShadow(Place(parapet, "Glass Parapet (West)", new Vector3(X0, 0f, z), shell, 90f));
+                // East end: facility wall with the sector's security door.
+                GameObject wall = Load(Env + "ENV_Wall_2x3.fbx");
+                GameObject door = Load(Env + "ENV_SecurityDoor_2x3.fbx");
+                for (float z = ZSouth; z < ZNorth; z += 2f)
                 {
-                    Place(i == 2 ? doorModel : wallModel, i == 2 ? "North Security Door" : "North Wall", new Vector3(i, 0f, 10f), walls.transform);
-                    Place(wallModel, "South Wall", new Vector3(i - 2, 0f, -10f), walls.transform, 180f);
-                    Place(wallModel, "West Wall", new Vector3(-10f, 0f, i), walls.transform, -90f);
-                    Place(wallModel, "East Wall", new Vector3(10f, 0f, i - 2), walls.transform, 90f);
+                    bool isDoor = Mathf.Approximately(z, 0f);
+                    Place(isDoor ? door : wall, isDoor ? "East Security Door" : "East Wall", new Vector3(X1, 0f, z), shell, 90f);
                 }
-                Place(cornerModel, "Corner NE", new Vector3(10f, 0f, 10f), walls.transform);
-                Place(cornerModel, "Corner NW", new Vector3(-10f, 0f, 10f), walls.transform, -90f);
-                Place(cornerModel, "Corner SE", new Vector3(10f, 0f, -10f), walls.transform, 90f);
-                Place(cornerModel, "Corner SW", new Vector3(-10f, 0f, -10f), walls.transform, 180f);
-                Barrier(walls.transform, "North Collider", new Vector3(0f, 1.5f, 10f), new Vector3(20f, 3f, 0.3f));
-                Barrier(walls.transform, "South Collider", new Vector3(0f, 1.5f, -10f), new Vector3(20f, 3f, 0.3f));
-                Barrier(walls.transform, "West Collider", new Vector3(-10f, 1.5f, 0f), new Vector3(0.3f, 3f, 20f));
-                Barrier(walls.transform, "East Collider", new Vector3(10f, 1.5f, 0f), new Vector3(0.3f, 3f, 20f));
+                PointLight(shell, "Security Door Glow", new Vector3(45.2f, 2.4f, 1f), Amber, 1.8f, 4f);
+                // Invisible barriers: 3 m tall behind the parapets for movement, 4 m along the window wall.
+                Barrier(shell, "North Barrier", new Vector3((X0 + X1) / 2f, 2f, ZNorth + 0.25f), new Vector3(X1 - X0, 4f, 0.5f));
+                Barrier(shell, "South Barrier", new Vector3((X0 + X1) / 2f, 1.5f, ZSouth - 0.1f), new Vector3(X1 - X0, 3f, 0.3f));
+                Barrier(shell, "West Barrier", new Vector3(X0 - 0.1f, 1.5f, 0f), new Vector3(0.3f, 3f, ZNorth - ZSouth));
+                Barrier(shell, "East Barrier", new Vector3(X1, 1.5f, 0f), new Vector3(0.3f, 3f, ZNorth - ZSouth));
+                BuildFacade(shell, look, facadeBand);
 
                 Dressing = new GameObject("Set Dressing").transform;
                 Lights = new GameObject("Accent Lights").transform;
-                PointLight(Lights, "Security Door Glow", new Vector3(1f, 2.4f, 9.2f), Amber, 1.8f, 4f);
+                Backdrop = new GameObject("Megacity Backdrop").transform;
             }
 
-            public void Finish(Vector3 playerSpawn, Vector3[] physicalSpawns, Vector3[] digitalSpawns, string sceneName)
+            public void AddRain(Color color)
             {
-                GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", playerSpawn, null);
-                GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", playerSpawn + new Vector3(-1.5f, 0f, -1f), null);
+                rain = true;
+                rainColor = color;
+            }
+
+            public void Finish(string sceneName, int sectorNumber, PocketSpec[] pockets)
+            {
+                BakeNavMesh(floor, sceneName);
+
+                GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", PlayerSpawn, null);
+                GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", PlayerSpawn + new Vector3(-1.5f, 0f, -1f), null);
                 partner.GetComponent<PartnerFollower>().SetFollowTarget(player.transform);
 
                 var cameraObject = new GameObject("Main Camera");
                 cameraObject.tag = "MainCamera";
                 Camera camera = cameraObject.AddComponent<Camera>();
                 camera.orthographic = true;
+                camera.farClipPlane = 400f;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = look.Background;
+                camera.backgroundColor = look.Fog;
                 cameraObject.AddComponent<AudioListener>();
-                UniversalAdditionalCameraData cameraData = camera.GetUniversalAdditionalCameraData();
-                cameraData.renderPostProcessing = true;
-                cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-                cameraData.antialiasingQuality = AntialiasingQuality.High;
-                var volume = new GameObject("Global Volume").AddComponent<Volume>();
-                volume.isGlobal = true;
-                volume.priority = 1f;
-                volume.sharedProfile = BuildVolumeProfile(look);
+                ConfigureCameraData(camera);
+                AddVolume(look);
                 var rig = cameraObject.AddComponent<TopDownCameraRig>();
                 rig.Target = player.transform;
                 rig.SnapToTarget();
                 player.GetComponent<PlayerMotor>().CameraTransform = cameraObject.transform;
                 player.GetComponent<PlayerAim>().AimCamera = camera;
+                if (rain) Rain(cameraObject.transform, player.transform.position, rainColor);
 
                 var enemyRoot = new GameObject("Enemies");
                 var enemyHealth = new List<Health>();
-                GameObject physical = Load("Assets/Prefabs/Enemies/PhysicalEnemy.prefab");
-                GameObject digital = Load("Assets/Prefabs/Enemies/DigitalEnemy.prefab");
-                foreach (Vector3 position in physicalSpawns)
+                var encounterPockets = new List<EncounterDirector.Pocket>();
+                foreach (PocketSpec spec in pockets)
                 {
-                    GameObject enemy = Place(physical, "PhysicalEnemy", position, enemyRoot.transform);
-                    enemy.GetComponent<EnemyPursuer>().SetTarget(player.transform);
-                    enemyHealth.Add(enemy.GetComponent<Health>());
-                }
-                foreach (Vector3 position in digitalSpawns)
-                {
-                    GameObject enemy = Place(digital, "DigitalEnemy", position, enemyRoot.transform);
-                    enemy.GetComponent<EnemyPursuer>().SetTarget(partner.transform);
-                    enemyHealth.Add(enemy.GetComponent<Health>());
+                    var pocket = new EncounterDirector.Pocket { name = spec.Name, triggerX = spec.TriggerX };
+                    var health = new List<Health>();
+                    var behaviours = new List<Behaviour>();
+                    foreach (Spawn spawn in spec.Spawns)
+                    {
+                        string prefabName = PrefabName(spawn.Kind);
+                        GameObject enemy = Place(Load(EnemyFolder + prefabName + ".prefab"), prefabName, spawn.Position, enemyRoot.transform, -90f);
+                        bool physical = spawn.Kind == Kind.Physical || spawn.Kind == Kind.Ranged;
+                        var pursuer = enemy.GetComponent<EnemyPursuer>();
+                        pursuer.SetTarget(physical ? player.transform : partner.transform);
+                        behaviours.Add(pursuer);
+                        if (enemy.TryGetComponent(out EnemyRangedAttack ranged)) behaviours.Add(ranged);
+                        if (enemy.TryGetComponent(out EnemyContactAttack contact)) behaviours.Add(contact);
+                        Health h = enemy.GetComponent<Health>();
+                        health.Add(h);
+                        enemyHealth.Add(h);
+                    }
+                    pocket.enemies = health.ToArray();
+                    pocket.behaviours = behaviours.ToArray();
+                    encounterPockets.Add(pocket);
                 }
 
                 var flow = new GameObject("Arena Flow").AddComponent<ArenaFlow>();
                 flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
                 flow.ConfigureSector(sectorTitle, nextScene, finalSector);
-                flow.ConfigureNarrative(sceneName == "FirstArena" ? 1 : sceneName == "SecondArena" ? 2 : 3, "FirstArena");
+                flow.ConfigureNarrative(sectorNumber, "FirstArena");
+                flow.gameObject.AddComponent<EncounterDirector>().Configure(player.transform, encounterPockets);
+                flow.gameObject.AddComponent<BondSynergy>().Configure(player.GetComponent<PlayerStats>(), partner.GetComponent<PartnerAutoAttack>());
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
                 flow.gameObject.AddComponent<ArenaHud>().Configure(flow);
                 EditorSceneManager.SaveScene(scene, GameSceneFolder + sceneName + ".unity");
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[ArenaSceneBuilder] Built {sceneName}: {physicalSpawns.Length} physical + {digitalSpawns.Length} digital enemies.");
+                Debug.Log($"[ArenaSceneBuilder] Built {sceneName}: " + Roster(pockets));
             }
 
-            static void Directional(string name, Color color, float intensity, Quaternion rotation, bool shadows)
+            static string Roster(PocketSpec[] pockets)
             {
-                var go = new GameObject(name);
-                Light light = go.AddComponent<Light>();
-                light.type = LightType.Directional;
-                light.color = color;
-                light.intensity = intensity;
-                light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
-                light.shadowStrength = 0.85f;
-                go.transform.rotation = rotation;
+                var counts = new Dictionary<Kind, int>();
+                foreach (PocketSpec p in pockets)
+                    foreach (Spawn s in p.Spawns)
+                        counts[s.Kind] = counts.TryGetValue(s.Kind, out int c) ? c + 1 : 1;
+                int Get(Kind k) => counts.TryGetValue(k, out int v) ? v : 0;
+                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast digital in {pockets.Length} pockets.";
             }
 
-            // Dark industrial floor frame outside the walls, so the arena sits inside a larger facility
-            // instead of floating in a void. Visual only: no colliders.
-            static void BuildSkirt()
+            static string PrefabName(Kind kind) => kind switch
             {
-                var skirt = new GameObject("Outer Floor Skirt");
-                Material slab = SkirtMaterial("M_ArenaSkirt", new Color(0.055f, 0.062f, 0.078f), Color.black, 0.35f);
-                Material trim = SkirtMaterial("M_ArenaSkirtTrim", new Color(0.04f, 0.12f, 0.14f), new Color(0.05f, 0.35f, 0.45f), 0.6f);
-                const float inner = 10f, width = 8f, outer = inner + width;
-                Slab(skirt.transform, "Skirt North", new Vector3(0f, -0.11f, inner + width / 2f), new Vector3(outer * 2f, 0.2f, width), slab);
-                Slab(skirt.transform, "Skirt South", new Vector3(0f, -0.11f, -inner - width / 2f), new Vector3(outer * 2f, 0.2f, width), slab);
-                Slab(skirt.transform, "Skirt West", new Vector3(-inner - width / 2f, -0.11f, 0f), new Vector3(width, 0.2f, inner * 2f), slab);
-                Slab(skirt.transform, "Skirt East", new Vector3(inner + width / 2f, -0.11f, 0f), new Vector3(width, 0.2f, inner * 2f), slab);
-                // Thin service-light strip running around the skirt a metre outside the walls.
-                const float t = 11.2f, strip = 0.08f;
-                Slab(skirt.transform, "Skirt Trim North", new Vector3(0f, -0.005f, t), new Vector3(t * 2f + strip, 0.02f, strip), trim);
-                Slab(skirt.transform, "Skirt Trim South", new Vector3(0f, -0.005f, -t), new Vector3(t * 2f + strip, 0.02f, strip), trim);
-                Slab(skirt.transform, "Skirt Trim West", new Vector3(-t, -0.005f, 0f), new Vector3(strip, 0.02f, t * 2f), trim);
-                Slab(skirt.transform, "Skirt Trim East", new Vector3(t, -0.005f, 0f), new Vector3(strip, 0.02f, t * 2f), trim);
-            }
+                Kind.Physical => "PhysicalEnemy",
+                Kind.Ranged => "RangedPhysicalEnemy",
+                Kind.Digital => "DigitalEnemy",
+                _ => "FastDigitalEnemy",
+            };
 
-            static void Slab(Transform parent, string name, Vector3 position, Vector3 size, Material material)
+            // The corridor's outer skin drops away below the parapet: dark cladding with lit bands.
+            static void BuildFacade(Transform parent, SectorLook look, Color band)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                go.name = name;
-                Object.DestroyImmediate(go.GetComponent<Collider>());
-                go.transform.SetParent(parent);
-                go.transform.position = position;
-                go.transform.localScale = size;
-                var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                var facade = new GameObject("Outer Facade").transform;
+                facade.SetParent(parent);
+                Material slab = SceneMaterial("M_FacadeSlab", new Color(0.05f, 0.05f, 0.06f), Color.black, 0.55f);
+                Material lit = SceneMaterial("M_FacadeBand_" + ColorUtility.ToHtmlStringRGB(band), band * 0.25f, band * 2.2f, 0.6f);
+                float length = X1 - X0 + 4f, centre = (X0 + X1) / 2f;
+                Slab(facade, "Facade South", new Vector3(centre, -20.2f, ZSouth - 0.75f), new Vector3(length, 40f, 1.2f), slab);
+                Slab(facade, "Facade West", new Vector3(X0 - 0.8f, -20.2f, 0f), new Vector3(1.2f, 40f, ZNorth - ZSouth + 2f), slab);
+                foreach (float y in new[] { -1.6f, -5.2f, -9.4f, -14f })
+                    Slab(facade, "Facade Light Band", new Vector3(centre, y, ZSouth - 1.38f), new Vector3(length, 0.12f, 0.06f), lit);
+                Slab(facade, "Walkway Underside", new Vector3(centre, -0.6f, 0f), new Vector3(length, 0.8f, ZNorth - ZSouth + 1.4f), slab);
             }
+        }
 
-            static Material SkirtMaterial(string name, Color baseColor, Color emission, float smoothness)
+        // ---------------------------------------------------------------- Helpers
+        static void BakeNavMesh(GameObject floor, string sceneName)
+        {
+            // Bakes over every collider in the scene so far (floor, shell barriers, cover); actors come later.
+            var surface = floor.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.All;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = ~0;
+            surface.BuildNavMesh();
+            string path = GameSceneFolder + sceneName + "NavMesh.asset";
+            if (AssetDatabase.LoadAssetAtPath<NavMeshData>(path) != null) AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(surface.navMeshData, path);
+        }
+
+        static void NoGlassShadow(GameObject instance)
+        {
+            // Glass stays out of the shadow map so the low sun streams through the window bays.
+            foreach (Renderer r in instance.GetComponentsInChildren<Renderer>())
+                if (r.name.ToLowerInvariant().Contains("glass"))
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        /// <summary>
+        /// Megacity towers below the walkway. From the 45 degree orthographic camera the window bays look down onto
+        /// the city, so each tower's crown is set to land in the window band for a player level with it.
+        /// </summary>
+        static void Towers(Transform parent, GameObject model, float modelHeight, int seed, float[] rows, float fromX, float toX, float spacing,
+            float minScale, float maxScale, float maxTilt)
+        {
+            var rng = new System.Random(seed);
+            foreach (float row in rows)
             {
-                if (!AssetDatabase.IsValidFolder(MaterialFolder))
-                    AssetDatabase.CreateFolder("Assets/Scenes/Game", "Materials");
-                string path = MaterialFolder + "/" + name + ".mat";
-                var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (material == null)
+                float x = fromX + (float)rng.NextDouble() * spacing;
+                while (x < toX)
                 {
-                    material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                    AssetDatabase.CreateAsset(material, path);
+                    float z = row + ((float)rng.NextDouble() - 0.5f) * 5f;
+                    float scale = Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble());
+                    float top = WindowBandY(z, 4.6f) + Mathf.Lerp(-3f, 5f, (float)rng.NextDouble());
+                    float yaw = (float)rng.NextDouble() * 360f;
+                    GameObject tower = Place(model, "City Tower", new Vector3(x, top - modelHeight * scale, z), parent, yaw);
+                    tower.transform.localScale = Vector3.one * scale;
+                    if (maxTilt > 0f)
+                        tower.transform.rotation = Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * maxTilt, 0f, ((float)rng.NextDouble() - 0.5f) * maxTilt) * tower.transform.rotation;
+                    x += spacing * Mathf.Lerp(0.75f, 1.25f, (float)rng.NextDouble());
                 }
-                material.SetColor("_BaseColor", baseColor);
-                material.SetFloat("_Smoothness", smoothness);
-                material.SetFloat("_Metallic", 0.4f);
-                if (emission.maxColorComponent > 0f)
-                {
-                    material.EnableKeyword("_EMISSION");
-                    material.SetColor("_EmissionColor", emission);
-                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-                }
-                EditorUtility.SetDirty(material);
-                return material;
             }
+        }
+
+        static void Overpass(Transform parent, float z, float y, float fromX, float toX, float scale)
+        {
+            GameObject model = Load(Env + "ENV_OverheadBridge_6x2.fbx");
+            float step = 6f * scale;
+            for (float x = fromX; x < toX; x += step)
+            {
+                GameObject span = Place(model, "Overpass Span", new Vector3(x + step / 2f, y, z), parent);
+                span.transform.localScale = Vector3.one * scale;
+            }
+        }
+
+        static void Billboard(Transform parent, Vector3 position, float yaw, float scale, Material screen)
+        {
+            GameObject sign = Place(Load(Env + "ENV_HoloBillboard_4x2.fbx"), "Holo Billboard", position, parent, yaw);
+            sign.transform.localScale = Vector3.one * scale;
+            foreach (Renderer r in sign.GetComponentsInChildren<Renderer>())
+                if (r.name == "Billboard screen") r.sharedMaterial = screen;
+        }
+
+        static Material BillboardMaterial(string name, Color tint)
+        {
+            string path = MaterialFolder + "/" + name + ".mat";
+            var source = AssetDatabase.LoadAssetAtPath<Material>(Env + "Materials/13 Holo billboard.mat");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                EnsureMaterialFolder();
+                material = new Material(source);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else material.CopyPropertiesFromMaterial(source);
+            material.SetColor("_BaseColor", tint);
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", tint * 3f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static void Rain(Transform camera, Vector3 target, Color color)
+        {
+            // Lightweight stretched-streak rain that follows the camera (world-space particles, world-down velocity).
+            var go = new GameObject("Rain");
+            go.transform.SetParent(camera, false);
+            go.transform.position = target + new Vector3(0f, 11f, 0f);
+            go.transform.rotation = Quaternion.identity;
+            var ps = go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.duration = 1f;
+            main.startLifetime = 0.55f;
+            main.startSpeed = 0f;
+            main.startSize = 0.035f;
+            main.startColor = color;
+            main.maxParticles = 1400;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Shape;
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.rateOverTime = 2200f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(34f, 0.5f, 34f);
+            ParticleSystem.VelocityOverLifetimeModule velocity = ps.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-2.2f);
+            velocity.y = new ParticleSystem.MinMaxCurve(-24f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-1.2f);
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.velocityScale = 0.022f;
+            renderer.lengthScale = 1f;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.sharedMaterial = RainMaterial(color);
+        }
+
+        static Material RainMaterial(Color color)
+        {
+            string path = MaterialFolder + "/M_RainStreak.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                EnsureMaterialFolder();
+                material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            // Transparent, additive streaks.
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 2f);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            material.SetInt("_DstBlend", (int)BlendMode.One);
+            material.SetInt("_ZWrite", 0);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            material.SetColor("_BaseColor", color);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static void EnsureMaterialFolder()
+        {
+            if (!AssetDatabase.IsValidFolder(MaterialFolder))
+                AssetDatabase.CreateFolder("Assets/Scenes/Game", "Materials");
+        }
+
+        static Material SceneMaterial(string name, Color baseColor, Color emission, float smoothness)
+        {
+            EnsureMaterialFolder();
+            string path = MaterialFolder + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetColor("_BaseColor", baseColor);
+            material.SetFloat("_Smoothness", smoothness);
+            material.SetFloat("_Metallic", 0.4f);
+            if (emission.maxColorComponent > 0f)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", emission);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static void Slab(Transform parent, string name, Vector3 position, Vector3 size, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent);
+            go.transform.position = position;
+            go.transform.localScale = size;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        static void Directional(string name, Color color, float intensity, Quaternion rotation, bool shadows)
+        {
+            var go = new GameObject(name);
+            Light light = go.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = color;
+            light.intensity = intensity;
+            light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+            light.shadowStrength = 0.85f;
+            go.transform.rotation = rotation;
         }
 
         static VolumeProfile BuildVolumeProfile(SectorLook look)
@@ -479,24 +835,30 @@ namespace TheBond.Managers.EditorTools
 
             var bloom = Override<Bloom>(profile);
             bloom.threshold.Override(0.85f);
-            bloom.intensity.Override(0.65f);
-            bloom.scatter.Override(0.65f);
+            bloom.intensity.Override(0.75f);
+            bloom.scatter.Override(0.7f);
             bloom.tint.Override(look.BloomTint);
 
             Override<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
 
             var vignette = Override<Vignette>(profile);
-            vignette.intensity.Override(0.28f);
+            vignette.intensity.Override(0.3f);
             vignette.smoothness.Override(0.45f);
-            vignette.color.Override(new Color(0.01f, 0.015f, 0.035f));
+            vignette.color.Override(look.Shadow);
 
             Override<ChromaticAberration>(profile).intensity.Override(0.06f);
 
             var color = Override<ColorAdjustments>(profile);
-            color.contrast.Override(16f);
+            color.contrast.Override(18f);
             color.saturation.Override(look.Saturation);
-            color.postExposure.Override(0.15f);
+            color.postExposure.Override(0.2f);
             color.colorFilter.Override(look.ColorFilter);
+
+            // Shadows pushed toward the sector's shadow hue, highlights toward its bloom tint.
+            var split = Override<SplitToning>(profile);
+            split.shadows.Override(Color.Lerp(Color.grey, look.Shadow * 4f, 0.6f));
+            split.highlights.Override(Color.Lerp(Color.grey, look.BloomTint, 0.35f));
+            split.balance.Override(-15f);
 
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();

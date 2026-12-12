@@ -15,7 +15,9 @@ namespace TheBond.Integration.Tests
     {
         public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
 
-        static int ExpectedPerDomain(string arena) => arena == "FirstArena" ? 3 : arena == "SecondArena" ? 4 : 5;
+        // Mixed rosters: melee + ranged physical, slow + fast digital.
+        static int ExpectedPhysical(string arena) => arena == "FirstArena" ? 5 : arena == "SecondArena" ? 6 : 7;
+        static int ExpectedDigital(string arena) => arena == "FirstArena" ? 4 : arena == "SecondArena" ? 4 : 6;
         static string ExpectedNext(string arena) => arena == "FirstArena" ? "SecondArena" : arena == "SecondArena" ? "ThirdArena" : "FirstArena";
 
         static IEnumerator Load(string arena)
@@ -36,16 +38,16 @@ namespace TheBond.Integration.Tests
         static void Call(Component c, string method) => c.GetType().GetMethod(method).Invoke(c, null);
         static object Field(Component c, string name) => new SerializedObject(c).FindProperty(name).objectReferenceValue;
 
-        static Health[] Enemies() => Object.FindObjectsByType<Health>(FindObjectsSortMode.None)
-            .Where(h => h.name == "PhysicalEnemy" || h.name == "DigitalEnemy").ToArray();
+        static Health[] Enemies() => GameObject.Find("Enemies").GetComponentsInChildren<Health>();
 
         [Test]
-        public void BuildSettings_ListArenasFirstInOrder()
+        public void BuildSettings_ListMainMenuThenArenasInOrder()
         {
+            string[] expected = new[] { "MainMenu" }.Concat(Arenas).Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray();
             var enabled = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-            CollectionAssert.AreEqual(Arenas.Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray(), enabled.Take(3).ToArray());
-            for (int i = 0; i < 3; i++)
-                Assert.AreEqual($"Assets/Scenes/Game/{Arenas[i]}.unity", EditorBuildSettings.scenes[i].path);
+            CollectionAssert.AreEqual(expected, enabled.Take(4).ToArray());
+            for (int i = 0; i < 4; i++)
+                Assert.AreEqual(expected[i], EditorBuildSettings.scenes[i].path, $"Build Settings index {i}");
         }
 
         [UnityTest]
@@ -62,8 +64,10 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(Camera.main.GetComponent<AudioListener>());
 
             Health[] enemies = Enemies();
-            Assert.AreEqual(ExpectedPerDomain(arena), enemies.Count(e => e.Domain == DamageDomain.Physical));
-            Assert.AreEqual(ExpectedPerDomain(arena), enemies.Count(e => e.Domain == DamageDomain.Digital));
+            Assert.AreEqual(ExpectedPhysical(arena), enemies.Count(e => e.Domain == DamageDomain.Physical));
+            Assert.AreEqual(ExpectedDigital(arena), enemies.Count(e => e.Domain == DamageDomain.Digital));
+            foreach (string prefab in new[] { "PhysicalEnemy", "RangedPhysicalEnemy", "DigitalEnemy", "FastDigitalEnemy" })
+                Assert.IsTrue(enemies.Any(e => e.name == prefab), $"{arena} roster lacks {prefab}");
             foreach (Health enemy in enemies)
             {
                 Transform expected = enemy.Domain == DamageDomain.Physical ? player.transform : partner.transform;
