@@ -125,6 +125,10 @@ namespace TheBond.Managers
         PlayerStats stats;
         PlayerAltFire altFire;
         PlayerMotor motor;
+        // Picker pause: player controls switched off while the terminal picker freezes time, and the frame they come back on.
+        readonly List<Behaviour> pausedControls = new List<Behaviour>();
+        bool pausedForPicker;
+        int resumeControlsFrame = -1;
         PlayerBondSync bondSync;
         BondSynergy synergy;
         ZoneDirector zones;
@@ -155,6 +159,8 @@ namespace TheBond.Managers
         public float SyncFill01 => syncFill != null ? syncFill.anchorMax.x : 0f;
         public string SyncStateText => syncState != null ? syncState.text : null;
         public bool TerminalPickerVisible => picker != null && picker.activeSelf;
+        /// <summary>True while the buff terminal picker holds the game paused (Time.timeScale 0, player controls off).</summary>
+        public bool PausedForPicker => pausedForPicker;
         public BuffTerminal OpenTerminal => TerminalPickerVisible ? openTerminal : null;
         public bool MemoryPromptVisible => memoryPrompt != null && memoryPrompt.activeSelf;
         public bool BreachVisible => breachGroup != null && breachGroup.activeSelf;
@@ -198,6 +204,7 @@ namespace TheBond.Managers
         // ------------------------------------------------------------------ Lifecycle
         void Awake()
         {
+            Time.timeScale = 1f;   // a fresh arena never starts frozen, whatever the last scene left behind
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BuildCanvas();
             EnsureEventSystem();
@@ -209,10 +216,15 @@ namespace TheBond.Managers
             OnBondChanged(NarrativeRun.Bond.Value);
         }
 
-        void OnDisable() => NarrativeRun.Bond.Changed -= OnBondChanged;
+        void OnDisable()
+        {
+            NarrativeRun.Bond.Changed -= OnBondChanged;
+            ResumeFromPicker(immediate: true);
+        }
 
         void OnDestroy()
         {
+            ResumeFromPicker(immediate: true);
             if (stats != null) stats.StatusesChanged -= RefreshBadges;
             if (synergy != null) synergy.Changed -= OnSynergyChanged;
             if (zones != null)
@@ -402,6 +414,48 @@ namespace TheBond.Managers
             if (flow != null && (flow.IsClear || flow.IsGameOver)) return;
             openTerminal = terminal;
             ShowCards(terminal.Offer);
+            PauseForPicker();
+        }
+
+        /// <summary>Freezes gameplay while a card is chosen: time stops (enemies, projectiles, timers, HackZone) and the
+        /// player's move / dash / fire / alt-fire / Bond Sync / aim components are switched off so a card click can
+        /// never fire a shot. The UI keeps working on unscaled time.</summary>
+        void PauseForPicker()
+        {
+            resumeControlsFrame = -1;
+            if (!pausedForPicker)
+            {
+                pausedForPicker = true;
+                if (flow != null && flow.Player != null)
+                {
+                    GameObject player = flow.Player.gameObject;
+                    foreach (Behaviour control in new Behaviour[]
+                             {
+                                 player.GetComponent<PlayerMotor>(), player.GetComponent<PlayerShooter>(), player.GetComponent<PlayerAltFire>(),
+                                 player.GetComponent<PlayerBondSync>(), player.GetComponent<PlayerAim>()
+                             })
+                        if (control != null && control.enabled && !pausedControls.Contains(control)) { control.enabled = false; pausedControls.Add(control); }
+                }
+            }
+            Time.timeScale = 0f;
+        }
+
+        /// <summary>Restores time at once. Player controls come back the frame after (so the click that picked a card is
+        /// not read as a shot), or at once when <paramref name="immediate"/> (disable, destroy, scene change).</summary>
+        void ResumeFromPicker(bool immediate)
+        {
+            if (!pausedForPicker && pausedControls.Count == 0) return;
+            pausedForPicker = false;
+            Time.timeScale = 1f;
+            if (immediate) RestoreControls();
+            else resumeControlsFrame = Time.frameCount + 1;
+        }
+
+        void RestoreControls()
+        {
+            resumeControlsFrame = -1;
+            foreach (Behaviour control in pausedControls) if (control != null) control.enabled = true;
+            pausedControls.Clear();
         }
 
         /// <summary>Shows up to MaxCards cards on the picker without a terminal behind them (layout QA and tests);
@@ -446,6 +500,7 @@ namespace TheBond.Managers
         {
             picker.SetActive(false);
             openTerminal = null;
+            ResumeFromPicker(immediate: false);
         }
 
         // ------------------------------------------------------------------ Clear card
@@ -470,6 +525,7 @@ namespace TheBond.Managers
 
         void Update()
         {
+            if (resumeControlsFrame >= 0 && Time.frameCount >= resumeControlsFrame) RestoreControls();
             if (flow == null) return;
             Health player = flow.Player;
             if (player != null)
