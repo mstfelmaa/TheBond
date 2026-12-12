@@ -16,6 +16,8 @@ namespace TheBond.Player
         [Tooltip("Camera whose yaw defines 'forward' for WASD. Falls back to Camera.main.")]
         [SerializeField] private Transform cameraTransform;
         [SerializeField] private Health health;
+        [Tooltip("Optional; multiplies move speed and dash cooldown. Leave empty to use one on this object.")]
+        [SerializeField] private PlayerStats stats;
 
         [Header("Movement")]
         [SerializeField, Min(0f)] private float moveSpeed = 6f;
@@ -41,6 +43,12 @@ namespace TheBond.Player
         public float DashDistance => dashSpeed * dashDuration;
         public float DashCooldownRemaining => cooldownRemaining;
         public float DashCooldown => dashCooldown;
+        /// <summary>Move speed after PlayerStats.MoveSpeedMultiplier.</summary>
+        public float EffectiveMoveSpeed => moveSpeed * (stats != null ? stats.MoveSpeedMultiplier : 1f);
+        /// <summary>Dash cooldown after PlayerStats.DashCooldownMultiplier.</summary>
+        public float EffectiveDashCooldown => dashCooldown * (stats != null ? stats.DashCooldownMultiplier : 1f);
+        /// <summary>When set, used instead of the Move action (AI, cutscenes, tests). Null = player input.</summary>
+        public Vector2? MoveInputOverride { get; set; }
         public bool CanDash => enabled && !IsDashing && cooldownRemaining <= 0f;
         public Vector3 Velocity { get; private set; }
 
@@ -59,6 +67,7 @@ namespace TheBond.Player
         {
             controller = GetComponent<CharacterController>();
             if (health == null) health = GetComponent<Health>();
+            if (stats == null) stats = GetComponent<PlayerStats>();
             EnsureDefaultBindings();
         }
 
@@ -82,7 +91,7 @@ namespace TheBond.Player
             float dt = Time.deltaTime;
             if (cooldownRemaining > 0f) cooldownRemaining = Mathf.Max(0f, cooldownRemaining - dt);
 
-            Vector3 moveDir = ToWorldDirection(moveAction.ReadValue<Vector2>());
+            Vector3 moveDir = ToWorldDirection(MoveInputOverride ?? moveAction.ReadValue<Vector2>());
 
             if (dashAction.WasPressedThisFrame()) TryDash(moveDir);
 
@@ -97,8 +106,9 @@ namespace TheBond.Player
             }
             else
             {
-                displacement = moveDir * (moveSpeed * dt);
-                Velocity = moveDir * moveSpeed;
+                float speed = EffectiveMoveSpeed;
+                displacement = moveDir * (speed * dt);
+                Velocity = moveDir * speed;
             }
 
             verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - gravity * dt;
@@ -117,7 +127,7 @@ namespace TheBond.Player
             worldDirection.y = 0f;
             dashDirection = worldDirection.normalized;
             dashTimeRemaining = dashDuration;
-            cooldownRemaining = dashCooldown;
+            cooldownRemaining = EffectiveDashCooldown;
             DashStarted?.Invoke(dashDirection);
             return true;
         }

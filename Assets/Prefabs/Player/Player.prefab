@@ -154,6 +154,8 @@ GameObject:
   - component: {fileID: 6154587792517061602}
   - component: {fileID: 6036937676733863954}
   - component: {fileID: 3783819248823412046}
+  - component: {fileID: 3957859338661685488}
+  - component: {fileID: 235453847164246743}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -234,6 +236,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerMotor
   cameraTransform: {fileID: 0}
   health: {fileID: 6443333103607557257}
+  stats: {fileID: 3957859338661685488}
   moveSpeed: 6
   gravity: 20
   dashSpeed: 20
@@ -357,6 +360,7 @@ MonoBehaviour:
   muzzle: {fileID: 2852724670195673176}
   aim: {fileID: 3196221393241332746}
   health: {fileID: 6443333103607557257}
+  stats: {fileID: 3957859338661685488}
   domain: 0
   damage: 25
   fireInterval: 0.2
@@ -643,6 +647,39 @@ MonoBehaviour:
   facing: {fileID: 8591176031978248021}
   gripDistance: 0.06
   gripOffset: {x: 0, y: 0, z: 0}
+--- !u!114 &3957859338661685488
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c83ff2b19f8624e48b79293b2fe276e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerStats
+--- !u!114 &235453847164246743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90b5505c0e93aca4caeb6daf90f0d33d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerStatusRing
+  stats: {fileID: 3957859338661685488}
+  ring: {fileID: 2866938676144808097}
+  buffA: {r: 3.2, g: 2.4, b: 0.7, a: 1}
+  buffB: {r: 0.9, g: 2.9, b: 3.4, a: 1}
+  buffPulseHz: 1.6
+  debuffA: {r: 3, g: 0.35, b: 2.2, a: 1}
+  debuffB: {r: 3.2, g: 0.25, b: 0.3, a: 1}
+  debuffFlickerHz: 9
+  activeWidthScale: 1.35
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0

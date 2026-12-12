@@ -72,7 +72,7 @@ namespace TheBond.Tests.Core
                 Assert.That(Mathf.Abs(Vector3.Dot(o, rig.transform.forward)), Is.LessThan(1e-4f), "shake must not move along the view axis");
                 Assert.That(Quaternion.Angle(rig.transform.rotation, RigRotation), Is.LessThan(0.01f), "rotation locked");
                 Assert.IsTrue(cam.orthographic);
-                Assert.AreEqual(9f, cam.orthographicSize, 1e-4f);
+                Assert.AreEqual(rig.OrthographicSize, cam.orthographicSize, 1e-4f, "shake never changes the ortho size");
                 Assert.That(o.magnitude, Is.LessThanOrEqualTo(0.2f * 1.42f + 1e-4f), "bounded by intensity");
             }
             Assert.Greater(maxOffset, 0.01f, "shake should be visible");
