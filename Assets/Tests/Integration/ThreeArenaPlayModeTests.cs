@@ -27,6 +27,12 @@ namespace TheBond.Integration.Tests
         static Component Flow() => GameObject.Find("Arena Flow").GetComponent("ArenaFlow");
         static Component Hud() => GameObject.Find("Arena Flow").GetComponent("ArenaHud");
         static object Get(Component c, string property) => c.GetType().GetProperty(property).GetValue(c);
+        static object Member(Component c, string name)
+        {
+            var property = c.GetType().GetProperty(name);
+            if (property != null) return property.GetValue(c);
+            return c.GetType().GetField(name).GetValue(c);
+        }
         static void Call(Component c, string method) => c.GetType().GetMethod(method).Invoke(c, null);
         static object Field(Component c, string name) => new SerializedObject(c).FindProperty(name).objectReferenceValue;
 
@@ -70,6 +76,23 @@ namespace TheBond.Integration.Tests
             Assert.AreEqual(arena == "ThirdArena", Get(flow, "IsFinalSector"));
             StringAssert.StartsWith($"SECTOR 0{System.Array.IndexOf(Arenas, arena) + 1} //", (string)Get(flow, "SectorTitle"));
             Assert.IsFalse((bool)Get(Hud(), "OverlayVisible"));
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_CameraUsesSmaaHighAndOwnGradedVolume([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            Component cameraData = Camera.main.GetComponent("UniversalAdditionalCameraData");
+            Assert.IsNotNull(cameraData, "Main Camera lacks UniversalAdditionalCameraData");
+            Assert.AreEqual(true, Get(cameraData, "renderPostProcessing"));
+            Assert.AreEqual("SubpixelMorphologicalAntiAliasing", Get(cameraData, "antialiasing").ToString());
+            Assert.AreEqual("High", Get(cameraData, "antialiasingQuality").ToString());
+
+            Component volume = GameObject.Find("Global Volume").GetComponent("Volume");
+            Assert.AreEqual(true, Member(volume, "isGlobal"));
+            var profile = (Object)Member(volume, "sharedProfile");
+            Assert.IsNotNull(profile);
+            Assert.AreEqual($"Assets/Scenes/Game/{arena}VolumeProfile.asset", AssetDatabase.GetAssetPath(profile), "each sector has its own grade");
         }
 
         [UnityTest]
