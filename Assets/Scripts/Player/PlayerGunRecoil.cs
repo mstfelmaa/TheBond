@@ -4,12 +4,16 @@ namespace TheBond.Player
 {
     /// <summary>
     /// Visual-only recoil: each shot kicks the weapon socket back along its local -Z, then a critically
-    /// damped spring returns it to its rest pose. Does not affect aim or the projectile.
+    /// damped spring returns it. When a PlayerWeaponMount drives the socket (animated hand), the kick is
+    /// added on top of the mount's position; otherwise it returns to the socket's authored rest pose.
+    /// Does not affect aim or the projectile.
     /// </summary>
+    [DefaultExecutionOrder(60)] // after PlayerWeaponMount (50), before PlayerAimLaser (100)
     public class PlayerGunRecoil : MonoBehaviour
     {
         [SerializeField] private PlayerShooter shooter;
         [SerializeField] private Transform weaponSocket;
+        [SerializeField] private PlayerWeaponMount mount;
         [SerializeField, Min(0f)] private float kickDistance = 0.06f;
         [Tooltip("Largest total kick when firing rapidly.")]
         [SerializeField, Min(0f)] private float maxKick = 0.09f;
@@ -22,11 +26,13 @@ namespace TheBond.Player
 
         /// <summary>Current backward offset in metres (0 at rest).</summary>
         public float CurrentKick => kick;
-        public Vector3 RestLocalPosition => restLocalPosition;
+        /// <summary>Socket position the kick is measured from (mount position when mounted).</summary>
+        public Vector3 RestLocalPosition => mount != null ? mount.BaseLocalPosition : restLocalPosition;
 
         private void Awake()
         {
             if (shooter == null) shooter = GetComponentInParent<PlayerShooter>();
+            if (mount == null) mount = GetComponent<PlayerWeaponMount>();
             if (weaponSocket != null) restLocalPosition = weaponSocket.localPosition;
         }
 
@@ -36,7 +42,7 @@ namespace TheBond.Player
         {
             if (shooter != null) shooter.Fired -= HandleFired;
             kick = 0f; kickVelocity = 0f;
-            if (weaponSocket != null) weaponSocket.localPosition = restLocalPosition;
+            if (weaponSocket != null) weaponSocket.localPosition = RestLocalPosition;
         }
 
         private void HandleFired(PlayerProjectile _)
@@ -56,7 +62,7 @@ namespace TheBond.Player
 
         private void Apply()
         {
-            if (weaponSocket != null) weaponSocket.localPosition = restLocalPosition + Vector3.back * kick;
+            if (weaponSocket != null) weaponSocket.localPosition = RestLocalPosition + weaponSocket.localRotation * (Vector3.back * kick);
         }
     }
 }

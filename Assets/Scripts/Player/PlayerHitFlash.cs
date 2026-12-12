@@ -14,7 +14,7 @@ namespace TheBond.Player
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         [SerializeField] private Health health;
-        [Tooltip("Renderers to tint. Leave empty to use every MeshRenderer under this object.")]
+        [Tooltip("Renderers to tint (MeshRenderer or SkinnedMeshRenderer). Leave empty to use every mesh/skinned renderer under this object.")]
         [SerializeField] private Renderer[] renderers;
         [SerializeField] private Color flashColor = new Color(1f, 0.35f, 0.25f, 1f);
         [SerializeField, Min(0.01f)] private float flashDuration = 0.12f;
@@ -32,7 +32,14 @@ namespace TheBond.Player
         private void Awake()
         {
             if (health == null) health = GetComponentInParent<Health>();
-            if (renderers == null || renderers.Length == 0) renderers = GetComponentsInChildren<MeshRenderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                // Only character/weapon meshes: line/trail renderers (laser, ring, trails) are left alone.
+                var found = new System.Collections.Generic.List<Renderer>();
+                foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+                    if (r is MeshRenderer || r is SkinnedMeshRenderer) found.Add(r);
+                renderers = found.ToArray();
+            }
             block = new MaterialPropertyBlock();
         }
 
