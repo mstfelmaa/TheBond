@@ -72,6 +72,7 @@ GameObject:
   - component: {fileID: 3564238367803601182}
   - component: {fileID: 5232126771801882926}
   - component: {fileID: 4983142458380938832}
+  - component: {fileID: 2967580911403654710}
   m_Layer: 0
   m_Name: PhysicalEnemy
   m_TagString: Untagged
@@ -132,6 +133,11 @@ MonoBehaviour:
   bodyRadius: 0.45
   probeHeight: 0.8
   lookAhead: 1.2
+  retreatDistance: 0
+  retreatSpeedFactor: 0.6
+  agent: {fileID: 2967580911403654710}
+  navMeshSampleDistance: 1
+  repathInterval: 0.15
 --- !u!114 &4103846214526550712
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -343,11 +349,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyAnimatorDriver
   animator: {fileID: 1079089988901222096}
   contactAttack: {fileID: 4103846214526550712}
+  rangedAttack: {fileID: 0}
   speedParameter: Speed
   attackTrigger: Attack
   hitTrigger: Hit
   deathTrigger: Death
   speedSmoothing: 0.1
+--- !u!195 &2967580911403654710
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4786757911938597188}
+  m_Enabled: 0
+  m_AgentTypeID: 0
+  m_Radius: 0.45
+  m_Speed: 3.5
+  m_Acceleration: 30
+  avoidancePriority: 50
+  m_AngularSpeed: 540
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.4
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 2
 --- !u!1 &6032385720128370332
 GameObject:
   m_ObjectHideFlags: 0

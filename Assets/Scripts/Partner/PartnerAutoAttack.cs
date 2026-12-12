@@ -35,6 +35,63 @@ namespace TheBond.Partner
 
         public Health CurrentTarget { get; private set; }
 
+        [Header("Buff / debuff visual")]
+        [Tooltip("Partner glow light tinted by SetBuffVisual. Empty = child named GlowLight.")]
+        [SerializeField] Light buffLight;
+        [SerializeField] Color boostedLightColor = new Color(0.55f, 1f, 1f);
+        [SerializeField, Min(0f)] float boostedLightScale = 1.7f;
+        [SerializeField] Color debuffedLightColor = new Color(1f, 0.25f, 0.45f);
+        [SerializeField, Min(0f)] float debuffedLightScale = 0.55f;
+        [SerializeField, Min(0f)] float boostedBeamWidthScale = 1.35f;
+        [SerializeField, Min(0f)] float debuffedBeamWidthScale = 0.6f;
+
+        float _damageMultiplier = 1f, _fireRateMultiplier = 1f, _rangeMultiplier = 1f;
+        Color _baseLightColor;
+        float _baseLightIntensity;
+        Gradient _baseBeamGradient;
+
+        /// <summary>Runtime damage scale for upgrades/Bond buffs (1 = authored damage, never below 0).</summary>
+        public float DamageMultiplier { get => _damageMultiplier; set => _damageMultiplier = Mathf.Max(0f, value); }
+        /// <summary>Runtime attack-rate scale: 2 attacks twice as often (clamped to at least 0.05).</summary>
+        public float FireRateMultiplier { get => _fireRateMultiplier; set => _fireRateMultiplier = Mathf.Max(0.05f, value); }
+        /// <summary>Runtime targeting-range scale (never below 0).</summary>
+        public float RangeMultiplier { get => _rangeMultiplier; set => _rangeMultiplier = Mathf.Max(0f, value); }
+
+        public float EffectiveDamage => damage * _damageMultiplier;
+        public float EffectiveInterval => attackInterval / _fireRateMultiplier;
+        public float EffectiveRange => range * _rangeMultiplier;
+
+        public bool IsBoosted { get; private set; }
+        public bool IsDebuffed { get; private set; }
+
+        /// <summary>
+        /// Visual state for buffs/debuffs: boosted = brighter cyan glow and wider beam; debuffed =
+        /// dim red-magenta glitch glow and thin beam; both = debuff look wins. Stats are separate
+        /// (set the multipliers); this only changes how the partner reads.
+        /// </summary>
+        public void SetBuffVisual(bool boosted, bool debuffed)
+        {
+            IsBoosted = boosted;
+            IsDebuffed = debuffed;
+            if (buffLight != null)
+            {
+                buffLight.color = debuffed ? debuffedLightColor : boosted ? boostedLightColor : _baseLightColor;
+                buffLight.intensity = _baseLightIntensity * (debuffed ? debuffedLightScale : boosted ? boostedLightScale : 1f);
+            }
+            if (beam != null && _baseBeamGradient != null)
+            {
+                if (!debuffed && !boosted) { beam.colorGradient = _baseBeamGradient; return; }
+                Color tint = debuffed ? debuffedLightColor : Color.white;
+                var g = new Gradient();
+                var keys = _baseBeamGradient.colorKeys;
+                for (int i = 0; i < keys.Length; i++) keys[i].color = Color.Lerp(keys[i].color, tint, debuffed ? 0.6f : 0.35f);
+                g.SetKeys(keys, _baseBeamGradient.alphaKeys);
+                beam.colorGradient = g;
+            }
+        }
+
+        float BeamWidthScale => IsDebuffed ? debuffedBeamWidthScale : IsBoosted ? boostedBeamWidthScale : 1f;
+
         /// <summary>Raised after each accepted hit (the beam and zap play at the same moment).</summary>
         public event System.Action<Health> Attacked;
 
@@ -45,7 +102,21 @@ namespace TheBond.Partner
         {
             if (follower == null) follower = GetComponent<PartnerFollower>();
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
-            if (beam != null) beam.enabled = false;
+            if (beam != null)
+            {
+                beam.enabled = false;
+                _baseBeamGradient = beam.colorGradient;
+            }
+            if (buffLight == null)
+            {
+                Transform glow = transform.Find("GlowLight");
+                if (glow != null) buffLight = glow.GetComponent<Light>();
+            }
+            if (buffLight != null)
+            {
+                _baseLightColor = buffLight.color;
+                _baseLightIntensity = buffLight.intensity;
+            }
         }
 
         bool IsValidTarget(Health h) => h != ownHealth && !h.IsDead && h.Domain == AttackDomain;
@@ -55,9 +126,9 @@ namespace TheBond.Partner
             UpdateBeam();
 
             if (CurrentTarget == null || !IsValidTarget(CurrentTarget) ||
-                FlatMotion.FlatDistance(transform.position, CurrentTarget.transform.position) > range)
+                FlatMotion.FlatDistance(transform.position, CurrentTarget.transform.position) > EffectiveRange)
             {
-                CurrentTarget = CombatTargeting.FindNearest<Health>(transform.position, range, _buffer, IsValidTarget);
+                CurrentTarget = CombatTargeting.FindNearest<Health>(transform.position, EffectiveRange, _buffer, IsValidTarget);
             }
 
             if (follower != null)
@@ -66,9 +137,9 @@ namespace TheBond.Partner
             if (CurrentTarget == null || Time.time < _nextAttackTime)
                 return;
 
-            _nextAttackTime = Time.time + attackInterval;
+            _nextAttackTime = Time.time + EffectiveInterval;
             Transform hitTarget = CurrentTarget.transform;
-            if (CurrentTarget.TryDamage(damage, AttackDomain))
+            if (CurrentTarget.TryDamage(EffectiveDamage, AttackDomain))
             {
                 ShowBeam(hitTarget);
                 if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
@@ -106,7 +177,7 @@ namespace TheBond.Partner
                 _beamEndPoint = _beamTarget.position + beamTargetOffset;
             beam.SetPosition(0, transform.position + beamOriginOffset);
             beam.SetPosition(1, _beamEndPoint);
-            beam.widthMultiplier = beamStartWidth * Mathf.Clamp01(remaining / beamDuration);
+            beam.widthMultiplier = beamStartWidth * BeamWidthScale * Mathf.Clamp01(remaining / beamDuration);
         }
 
         void OnDrawGizmosSelected()

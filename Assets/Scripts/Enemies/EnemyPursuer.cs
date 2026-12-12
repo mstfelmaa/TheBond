@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TheBond.Combat;
 using TheBond.Shared;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace TheBond.Enemies
 {
@@ -11,6 +12,9 @@ namespace TheBond.Enemies
     /// digital enemies target the partner. Disable the component to stop it acting.
     /// Enemies keep a little space from each other and slide/steer around solid scenery
     /// (non-trigger colliders that are not actors with Health), such as crates or racks.
+    /// If a <see cref="NavMeshAgent"/> is attached and the enemy stands on a baked NavMesh, the agent
+    /// does the path-finding instead (corridors, cover); without a NavMesh the agent stays disabled and
+    /// the built-in steering above is used, so scenes without a bake keep working unchanged.
     /// </summary>
     [DisallowMultipleComponent]
     public class EnemyPursuer : MonoBehaviour
@@ -42,6 +46,21 @@ namespace TheBond.Enemies
         [Tooltip("How far ahead obstacles start bending the path. 0 = only slide on contact.")]
         [SerializeField, Min(0f)] float lookAhead = 1.2f;
 
+        [Header("Standoff (ranged units)")]
+        [Tooltip("If the target gets closer than this, back away from it. 0 disables (melee units).")]
+        [SerializeField, Min(0f)] float retreatDistance = 0f;
+        [Tooltip("Backing-away speed as a fraction of move speed.")]
+        [SerializeField, Range(0f, 1f)] float retreatSpeedFactor = 0.6f;
+
+        [Header("NavMesh (optional)")]
+        [Tooltip("Optional. Used only when the enemy starts on a baked NavMesh; keep it disabled on the prefab.")]
+        [SerializeField] NavMeshAgent agent;
+        [Tooltip("How far from the enemy a NavMesh may be to count as 'on the NavMesh'.")]
+        [SerializeField, Min(0.1f)] float navMeshSampleDistance = 1f;
+        [Tooltip("Seconds between destination updates while the target moves.")]
+        [SerializeField, Min(0f)] float repathInterval = 0.15f;
+        float _nextRepath;
+
         static readonly List<EnemyPursuer> Active = new List<EnemyPursuer>();
         const float Skin = 0.02f;
         const float CastInset = 0.05f;
@@ -59,13 +78,67 @@ namespace TheBond.Enemies
 
         public void SetTarget(Transform newTarget) => target = newTarget;
 
-        void OnEnable() => Active.Add(this);
-        void OnDisable() => Active.Remove(this);
+        public float MoveSpeed => moveSpeed;
+        public float RetreatDistance => retreatDistance;
+
+        /// <summary>True when movement is driven by the NavMeshAgent (a NavMesh was found).</summary>
+        public bool UsingNavMesh => agent != null && agent.enabled && agent.isOnNavMesh;
+
+        void Awake()
+        {
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            // Never let an agent start enabled off a NavMesh: Unity would log an error for it.
+            if (agent != null) agent.enabled = false;
+        }
+
+        void OnEnable()
+        {
+            Active.Add(this);
+            TryEnableAgent();
+        }
+
+        void OnDisable()
+        {
+            Active.Remove(this);
+            // Death (EnemyDeathHandler disables behaviours) and pausing both end here: stop cleanly.
+            if (agent != null && agent.enabled)
+            {
+                if (agent.isOnNavMesh)
+                {
+                    agent.isStopped = true;
+                    agent.ResetPath();
+                }
+                agent.enabled = false;
+            }
+        }
+
+        void TryEnableAgent()
+        {
+            if (agent == null)
+                return;
+            if (!NavMesh.SamplePosition(transform.position, out NavMeshHit hit, navMeshSampleDistance, agent.areaMask))
+                return; // no NavMesh here: keep the built-in steering
+            agent.speed = moveSpeed;
+            agent.angularSpeed = turnSpeed;
+            agent.stoppingDistance = stoppingDistance;
+            agent.radius = bodyRadius;
+            agent.updateRotation = false; // we face the target ourselves
+            agent.autoBraking = true;
+            agent.enabled = true;
+            if (agent.isOnNavMesh)
+                agent.Warp(hit.position);
+            else
+                agent.enabled = false;
+            _nextRepath = 0f;
+        }
 
         void Update()
         {
             if (target == null || !target.gameObject.activeInHierarchy)
+            {
+                if (UsingNavMesh) agent.isStopped = true;
                 return;
+            }
 
             float dt = Time.deltaTime;
             if (dt <= 0f)
@@ -74,8 +147,19 @@ namespace TheBond.Enemies
             Vector3 toTarget = FlatMotion.Flatten(target.position - transform.position);
             float distance = toTarget.magnitude;
 
+            if (UsingNavMesh)
+            {
+                UpdateAgent(toTarget, distance);
+                FlatMotion.FaceDirection(transform, toTarget, turnSpeed, dt);
+                return;
+            }
+
             Vector3 velocity = Vector3.zero;
-            if (distance > stoppingDistance && distance > 0.0001f)
+            if (retreatDistance > 0f && distance < retreatDistance && distance > 0.0001f)
+            {
+                velocity = SteerAroundCover(-toTarget / distance) * (moveSpeed * retreatSpeedFactor);
+            }
+            else if (distance > stoppingDistance && distance > 0.0001f)
             {
                 Vector3 direction = SteerAroundCover(toTarget / distance);
                 // Never overshoot the stopping distance in one frame.
@@ -101,6 +185,37 @@ namespace TheBond.Enemies
                 transform.position += Slide(velocity * dt);
 
             FlatMotion.FaceDirection(transform, toTarget, turnSpeed, dt);
+        }
+
+        void UpdateAgent(Vector3 toTarget, float distance)
+        {
+            agent.speed = moveSpeed;
+            agent.stoppingDistance = stoppingDistance;
+            if (retreatDistance > 0f && distance < retreatDistance && distance > 0.0001f)
+            {
+                agent.speed = moveSpeed * retreatSpeedFactor;
+                agent.stoppingDistance = 0f;
+                Vector3 away = transform.position - toTarget / distance * (retreatDistance - distance + 1f);
+                if (Time.time >= _nextRepath && NavMesh.SamplePosition(away, out NavMeshHit hit, 2f, agent.areaMask))
+                {
+                    agent.SetDestination(hit.position);
+                    _nextRepath = Time.time + repathInterval;
+                }
+                agent.isStopped = false;
+                return;
+            }
+            if (distance <= stoppingDistance)
+            {
+                agent.isStopped = true;
+                agent.ResetPath();
+                return;
+            }
+            agent.isStopped = false;
+            if (Time.time >= _nextRepath || !agent.hasPath)
+            {
+                agent.SetDestination(target.position);
+                _nextRepath = Time.time + repathInterval;
+            }
         }
 
         /// <summary>Sum of push-away vectors from nearby enemies, each 0..1 by overlap.</summary>
