@@ -15,7 +15,7 @@ namespace TheBond.Managers
         public const int SectorCount = 5;
 
         /// <summary>Radio comms moments raised during play (non-pausing banner).</summary>
-        public enum CommsCue { BreachGateOpen, EscalationGateOpen, BreachStarted, BreachComplete, BossEngaged }
+        public enum CommsCue { BreachGateOpen, EscalationGateOpen, BossEngaged }
 
         // ---------------------------------------------------------------- PLACEHOLDER: Sectors 03 and 04
         static readonly IReadOnlyList<NarrativeLine> ReactorEntry = Lines(
@@ -40,8 +40,6 @@ namespace TheBond.Managers
         {
             { CommsCue.BreachGateOpen, Digital("First gate's open. Terminal's live. Grab an upgrade.") },
             { CommsCue.EscalationGateOpen, Digital("Second gate's open. Something big is waiting.") },
-            { CommsCue.BreachStarted, Digital("I'm hacking the node. Stand in the ring to speed it up.") },
-            { CommsCue.BreachComplete, Digital("I'm through. Gate two is opening.") },
             { CommsCue.BossEngaged, Her("Big one. I've got eyes on it.") },
         };
 

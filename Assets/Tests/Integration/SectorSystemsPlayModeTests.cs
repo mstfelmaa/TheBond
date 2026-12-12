@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 namespace TheBond.Integration.Tests
 {
     /// <summary>
-    /// Five-sector side systems: the zone 2 "Hold the Ring" Sync Breach, ExplosiveNode hazards and their camera shake,
+    /// Five-sector side systems: ExplosiveNode hazards and their camera shake,
     /// memory nodes, the non-pausing comms banner, HUD readability and the de-hazed grade.
     /// </summary>
     public class SectorSystemsPlayModeTests
@@ -22,13 +22,13 @@ namespace TheBond.Integration.Tests
         static readonly Type ExplosiveNodeType = Type.GetType("TheBond.Combat.ExplosiveNode, Assembly-CSharp", true);
 
         public static readonly string[] Arenas = ThreeArenaPlayModeTests.Arenas;
-        public static readonly string[] BreachArenas = { "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
         static readonly int[] MinExplosives = { 5, 6, 14, 6, 6 };
 
         [UnitySetUp]
         public IEnumerator FreshRun()
         {
             Run.GetMethod("ResetRun").Invoke(null, null);
+            RunEconomy.ResetMetaForTests();
             yield return null;
         }
 
@@ -45,7 +45,6 @@ namespace TheBond.Integration.Tests
         static int BondValue() => (int)Get(Run.GetProperty("Bond").GetValue(null), "Value");
         static T Field<T>(object o, string name) => (T)o.GetType().GetField(name).GetValue(o);
         static object[] Zones() => ((IEnumerable)Get(OnFlow("ZoneDirector"), "Zones")).Cast<object>().ToArray();
-        static Component Hack() => Object.FindAnyObjectByType(Type.GetType("TheBond.Managers.HackZone, Assembly-CSharp", true)) as Component;
 
         static void Teleport(Vector3 position)
         {
@@ -62,74 +61,6 @@ namespace TheBond.Integration.Tests
                 enemy.TryDamage(10000f, enemy.Domain);
             yield return null;
             yield return null;
-        }
-
-        // ---------------------------------------------------------------- Sync Breach
-        [UnityTest]
-        public IEnumerator SyncBreach_HoldingTheRingDoublesSpeedRewardsBondAndDropsGateTwo([ValueSource(nameof(BreachArenas))] string arena)
-        {
-            yield return Load(arena);
-            Component hack = Hack();
-            Assert.IsNotNull(hack, $"{arena} has a Sync Breach ring");
-            Assert.AreSame(hack, Field<Component>(Zones()[1], "breach"), "the breach gates zone 2");
-            Assert.That(hack.transform.position.x, Is.InRange(27f, 59f), "the ring sits inside zone 2");
-            Assert.AreEqual(3f, (float)Get(hack, "Radius"), 0.01f);
-            Assert.IsFalse((bool)Get(hack, "IsActive"));
-
-            // Reinforcements wait in their own pocket until the breach starts.
-            Component encounter = OnFlow("EncounterDirector");
-            object pocket = ((IEnumerable)Get(encounter, "Pockets")).Cast<object>().Single(p => Field<string>(p, "name") == "Breach Reinforcements");
-            Health reinforcement = Field<Health[]>(pocket, "enemies")[0];
-            Assert.IsFalse(((Behaviour)reinforcement.GetComponent("EnemyPursuer")).enabled);
-
-            yield return KillZone(0);
-            Teleport(new Vector3(30f, 0f, 0f));
-            foreach (Health enemy in Field<Health[]>(Zones()[1], "enemies").Except(Field<Health[]>(pocket, "enemies")))
-                enemy.TryDamage(10000f, enemy.Domain);
-            yield return null;
-            yield return null;
-            Assert.IsTrue(Field<GameObject>(Zones()[1], "beams").activeSelf, "clearing zone 2's waves alone keeps gate 2 up");
-
-            Teleport(hack.transform.position);
-            yield return null;
-            yield return null;
-            Assert.IsTrue((bool)Get(hack, "IsActive"), "stepping into the ring starts the breach");
-            Assert.IsTrue((bool)Get(hack, "PlayerInside"));
-            Assert.IsTrue(((Behaviour)reinforcement.GetComponent("EnemyPursuer")).enabled, "reinforcements attack during the breach");
-            Component hud = OnFlow("ArenaHud");
-            Assert.IsTrue((bool)Get(hud, "BreachVisible"));
-            StringAssert.StartsWith("SYNC BREACH · ", (string)Get(hud, "BreachLabel"));
-            StringAssert.Contains("%", (string)Get(hud, "BreachLabel"));
-
-            // Inside the ring: 9 s base, doubled. Outside: base rate.
-            float before = (float)Get(hack, "Progress01");
-            Call(hack, "Advance", 0.9f);
-            Assert.AreEqual(before + 0.2f, (float)Get(hack, "Progress01"), 0.02f, "inside the ring the breach runs at double speed");
-            Teleport(new Vector3(30f, 0f, -4f));
-            yield return null;
-            Assert.IsFalse((bool)Get(hack, "PlayerInside"));
-            before = (float)Get(hack, "Progress01");
-            Call(hack, "Advance", 0.9f);
-            Assert.AreEqual(before + 0.1f, (float)Get(hack, "Progress01"), 0.02f, "outside the ring the partner breaches alone");
-
-            int bond = BondValue();
-            Call(hack, "Advance", 20f);
-            yield return null;
-            yield return null;
-            Assert.IsTrue((bool)Get(hack, "IsComplete"));
-            Assert.AreEqual(bond + 5, BondValue(), "+5 Bond on completion");
-            Assert.IsFalse(Field<GameObject>(Zones()[1], "beams").activeSelf, "Laser Gate 2 drops when the breach completes");
-            Assert.IsFalse(Field<Collider>(Zones()[1], "barrier").enabled);
-            Assert.IsFalse((bool)Get(hud, "BreachVisible"));
-            Assert.IsTrue(((System.Collections.Generic.List<string>)Get(hud, "CommsHistory")).Count >= 2, "breach start / complete go out over comms");
-        }
-
-        [UnityTest]
-        public IEnumerator SyncBreach_OnlyInSectorsTwoToFive()
-        {
-            yield return Load("FirstArena");
-            Assert.IsNull(Hack());
-            Assert.IsNull(Field<Component>(Zones()[1], "breach"));
         }
 
         // ---------------------------------------------------------------- Explosive nodes
@@ -228,7 +159,7 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("SecondArena");
             Transform canvas = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).First(c => c.name.Contains("HUD")).transform;
-            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Sync Breach", "Comms Banner", "Threats", "Dialogue Strip", "Memory Prompt", "RMB  RAIL" })
+            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Comms Banner", "Threats", "Run Economy", "Weapon Slots", "Onboarding Strip", "Dialogue Strip", "Memory Prompt", "RMB  RAIL" })
             {
                 Transform t = canvas.GetComponentsInChildren<Transform>(true).First(x => x.name == panel);
                 Image fill = t.GetComponent<Image>();

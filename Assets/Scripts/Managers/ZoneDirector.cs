@@ -9,8 +9,7 @@ namespace TheBond.Managers
     /// <summary>
     /// Three-zone corridor progression. Each of the first two zones ends at an ENV_LaserGate_12x4: once every
     /// enemy of the zone is dead its BarrierBeams switch off, the blocking collider / NavMesh obstacle is
-    /// removed and the zone's buff terminal lights up. A zone with a Sync Breach (HackZone) opens its gate when the
-    /// breach completes instead. Zone 3 holds the sector boss.
+    /// removed and the zone's buff terminal lights up. Zone 3 holds the sector boss.
     /// </summary>
     public class ZoneDirector : MonoBehaviour
     {
@@ -26,8 +25,6 @@ namespace TheBond.Managers
             public NavMeshObstacle obstacle;
             public Light gateLight;
             public BuffTerminal terminal;
-            [Tooltip("Optional Sync Breach: when set, the gate opens when the breach completes instead of on clear.")]
-            public HackZone breach;
             [NonSerialized] public bool open;
             public bool HasGate => beams != null || barrier != null;
         }
@@ -89,7 +86,7 @@ namespace TheBond.Managers
             {
                 Zone zone = zones[i];
                 if (zone.open || !zone.HasGate) continue;
-                bool ready = zone.breach != null ? zone.breach.IsComplete : Cleared(zone);
+                bool ready = Cleared(zone);
                 if (!ready) continue;
                 OpenGate(i);
             }

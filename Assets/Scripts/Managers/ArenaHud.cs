@@ -15,13 +15,16 @@ namespace TheBond.Managers
     /// <summary>
     /// Code-built "high-tech corpo" uGUI HUD: thin pearl-ivory hairlines on obsidian panels.
     /// Top-left: operative HP, SECTOR · ZONE, Bond bar and tier, buff badges. Top-centre: sector title, the boss
-    /// health bar while the sector boss is awake (or the SYNC BREACH meter in zone 2) and the non-pausing radio comms
-    /// banner. Top-right: remaining threats. Bottom-centre: ability bar (RMB rail,
-    /// dash, Q Bond Sync) and the arrival dialogue strip. Overlays: the buff-terminal card picker (three 2:3 sprite
-    /// cards) and the end-of-sector card (ARENA CLEAR + reply, SIGNAL LOST, BODY SECURED).
-    /// Keys: 1 / 2 reply, 1 / 2 / 3 install a terminal card, Esc closes the picker, R restarts, Enter continues.
+    /// health bar while the sector boss is awake, the Sector 01 onboarding strip and the non-pausing radio comms
+    /// banner. Top-right: remaining threats, then run RAM and saved CPU. Bottom-left: weapon slots. Bottom-centre: ability
+    /// bar (RMB rail, dash, Q Bond Sync) and the arrival dialogue strip. In the world: floating "+12 RAM" / "+1 CPU" and
+    /// "DIGITAL — PARTNER ONLY" cues (ArenaHud.Run.cs). Overlays: the buff-terminal card picker (three 2:3 sprite cards,
+    /// pick cost, REROLL), the Esc pause menu (ArenaHud.Run.cs) and the end-of-sector card (ARENA CLEAR + reply,
+    /// SIGNAL LOST, BODY SECURED, with CPU saved and ARMORY / MAIN MENU).
+    /// Keys: 1 / 2 reply, 1 / 2 / 3 install a terminal card, R rerolls it, Esc closes the picker or toggles pause,
+    /// R restarts after the sector ends, Enter continues.
     /// </summary>
-    public class ArenaHud : MonoBehaviour
+    public partial class ArenaHud : MonoBehaviour
     {
         [Serializable]
         public struct CardArt
@@ -103,16 +106,14 @@ namespace TheBond.Managers
         Image[] pickArt, pickRims;
         Text[] pickTitles, pickEffects, pickCategories;
         BuffTerminal openTerminal;
-        // Sync Breach meter and comms banner
+        // Comms banner and memory prompt
         RectTransform hudRoot;
         Text pickHint;
         Vector2 cardLayoutSize;
         int cardLayoutCount;
-        GameObject breachGroup, commsGroup, memoryPrompt;
+        GameObject commsGroup, memoryPrompt;
         Text memoryPromptText;
-        Text breachText, commsText, commsChannel;
-        RectTransform breachFill;
-        HackZone[] hackZones = Array.Empty<HackZone>();
+        Text commsText, commsChannel;
         MemoryNode[] memoryNodes = Array.Empty<MemoryNode>();
         readonly Queue<(string channel, NarrativeLine line)> commsQueue = new Queue<(string, NarrativeLine)>();
         float commsEnds;
@@ -163,8 +164,6 @@ namespace TheBond.Managers
         public bool PausedForPicker => pausedForPicker;
         public BuffTerminal OpenTerminal => TerminalPickerVisible ? openTerminal : null;
         public bool MemoryPromptVisible => memoryPrompt != null && memoryPrompt.activeSelf;
-        public bool BreachVisible => breachGroup != null && breachGroup.activeSelf;
-        public string BreachLabel => breachText != null ? breachText.text : null;
         public bool CommsVisible => commsGroup != null && commsGroup.activeSelf;
         public string CommsText => CommsVisible ? commsText.text : null;
         public string CommsChannel => CommsVisible ? commsChannel.text : null;
@@ -219,12 +218,13 @@ namespace TheBond.Managers
         void OnDisable()
         {
             NarrativeRun.Bond.Changed -= OnBondChanged;
-            ResumeFromPicker(immediate: true);
+            ReleasePauses();
         }
 
         void OnDestroy()
         {
-            ResumeFromPicker(immediate: true);
+            ReleasePauses();
+            StopRunHud();
             if (stats != null) stats.StatusesChanged -= RefreshBadges;
             if (synergy != null) synergy.Changed -= OnSynergyChanged;
             if (zones != null)
@@ -233,8 +233,6 @@ namespace TheBond.Managers
                     if (zone.terminal != null) zone.terminal.OpenRequested -= ShowPicker;
                 zones.GateOpened -= OnGateOpened;
             }
-            foreach (HackZone hack in hackZones)
-                if (hack != null) { hack.Started -= OnBreachStarted; hack.Completed -= OnBreachCompleted; }
             foreach (MemoryNode memory in memoryNodes)
                 if (memory != null) memory.Read -= OnMemoryRead;
         }
@@ -259,12 +257,11 @@ namespace TheBond.Managers
                     if (zone.terminal != null) zone.terminal.OpenRequested += ShowPicker;
                 zones.GateOpened += OnGateOpened;
             }
-            hackZones = FindObjectsByType<HackZone>(FindObjectsSortMode.None);
-            foreach (HackZone hack in hackZones) { hack.Started += OnBreachStarted; hack.Completed += OnBreachCompleted; }
             memoryNodes = FindObjectsByType<MemoryNode>(FindObjectsSortMode.None);
             foreach (MemoryNode memory in memoryNodes) memory.Read += OnMemoryRead;
             RefreshBadges();
             OnSynergyChanged();
+            StartRunHud();
             arrival = flow.ArrivalLines;
             arrivalTexts = new string[arrival.Count];
             for (int i = 0; i < arrival.Count; i++) arrivalTexts[i] = arrival[i].Text;
@@ -384,8 +381,6 @@ namespace TheBond.Managers
 
         void OnGateOpened(int index) => ShowComms("PARTNER  //  COMMS",
             CampaignScript.GetComms(index == 0 ? CampaignScript.CommsCue.BreachGateOpen : CampaignScript.CommsCue.EscalationGateOpen));
-        void OnBreachStarted(HackZone _) => ShowComms("PARTNER  //  SYNC BREACH", CampaignScript.GetComms(CampaignScript.CommsCue.BreachStarted));
-        void OnBreachCompleted(HackZone _) => ShowComms("PARTNER  //  SYNC BREACH", CampaignScript.GetComms(CampaignScript.CommsCue.BreachComplete));
         void OnMemoryRead(MemoryNode memory) => ShowComms("MEMORY FRAGMENT", memory.Line);
 
         void UpdateMemoryPrompt()
@@ -396,59 +391,70 @@ namespace TheBond.Managers
             if (memoryPrompt.activeSelf != show) memoryPrompt.SetActive(show);
         }
 
-        void UpdateBreach()
-        {
-            HackZone active = null;
-            foreach (HackZone hack in hackZones)
-                if (hack != null && hack.IsActive) { active = hack; break; }
-            bool show = active != null && !BossBarVisible;
-            if (breachGroup.activeSelf != show) breachGroup.SetActive(show);
-            if (!show) return;
-            breachText.text = $"SYNC BREACH · {active.Percent}%" + (active.PlayerInside ? "  ×2" : "");
-            breachFill.anchorMax = new Vector2(active.Progress01, 1f);
-        }
-
         // ------------------------------------------------------------------ Terminal picker
         void ShowPicker(BuffTerminal terminal)
         {
             if (flow != null && (flow.IsClear || flow.IsGameOver)) return;
+            if (PauseMenuVisible) return;
             openTerminal = terminal;
+            pickNotice.text = "";
             ShowCards(terminal.Offer);
+            RefreshPickerEconomy();
             PauseForPicker();
         }
 
-        /// <summary>Freezes gameplay while a card is chosen: time stops (enemies, projectiles, timers, HackZone) and the
-        /// player's move / dash / fire / alt-fire / Bond Sync / aim components are switched off so a card click can
-        /// never fire a shot. The UI keeps working on unscaled time.</summary>
+        /// <summary>Freezes gameplay while a card is chosen: time stops (enemies, projectiles, timers) and the
+        /// player's controls are switched off so a card click can never fire a shot. The UI keeps working on unscaled time.</summary>
         void PauseForPicker()
         {
-            resumeControlsFrame = -1;
-            if (!pausedForPicker)
-            {
-                pausedForPicker = true;
-                if (flow != null && flow.Player != null)
-                {
-                    GameObject player = flow.Player.gameObject;
-                    foreach (Behaviour control in new Behaviour[]
-                             {
-                                 player.GetComponent<PlayerMotor>(), player.GetComponent<PlayerShooter>(), player.GetComponent<PlayerAltFire>(),
-                                 player.GetComponent<PlayerBondSync>(), player.GetComponent<PlayerAim>()
-                             })
-                        if (control != null && control.enabled && !pausedControls.Contains(control)) { control.enabled = false; pausedControls.Add(control); }
-                }
-            }
-            Time.timeScale = 0f;
+            pausedForPicker = true;
+            Freeze();
         }
 
-        /// <summary>Restores time at once. Player controls come back the frame after (so the click that picked a card is
-        /// not read as a shot), or at once when <paramref name="immediate"/> (disable, destroy, scene change).</summary>
+        /// <summary>Ends the picker's hold. Time comes back at once unless the pause menu still holds it; player controls
+        /// come back the frame after (so the click that picked a card is not read as a shot), or at once when
+        /// <paramref name="immediate"/> (disable, destroy, scene change).</summary>
         void ResumeFromPicker(bool immediate)
         {
             if (!pausedForPicker && pausedControls.Count == 0) return;
             pausedForPicker = false;
+            Thaw(immediate);
+        }
+
+        /// <summary>Stops time and switches off move / fire / alt-fire / Bond Sync / aim / weapon switching.</summary>
+        void Freeze()
+        {
+            resumeControlsFrame = -1;
+            if (flow != null && flow.Player != null)
+            {
+                GameObject player = flow.Player.gameObject;
+                foreach (Behaviour control in new Behaviour[]
+                         {
+                             player.GetComponent<PlayerMotor>(), player.GetComponent<PlayerShooter>(), player.GetComponent<PlayerAltFire>(),
+                             player.GetComponent<PlayerBondSync>(), player.GetComponent<PlayerAim>(), player.GetComponent<PlayerWeaponLoadout>()
+                         })
+                    if (control != null && control.enabled && !pausedControls.Contains(control)) { control.enabled = false; pausedControls.Add(control); }
+            }
+            Time.timeScale = 0f;
+        }
+
+        /// <summary>Restores time and controls once neither the picker nor the pause menu holds them.</summary>
+        void Thaw(bool immediate)
+        {
+            if (pausedForPicker || pausedForMenu) return;
             Time.timeScale = 1f;
             if (immediate) RestoreControls();
             else resumeControlsFrame = Time.frameCount + 1;
+        }
+
+        /// <summary>Drops every hold at once (disable, destroy).</summary>
+        void ReleasePauses()
+        {
+            bool held = pausedForPicker || pausedForMenu || pausedControls.Count > 0;
+            pausedForPicker = false;
+            pausedForMenu = false;
+            if (pauseMenu != null) pauseMenu.SetActive(false);
+            if (held) Thaw(immediate: true);
         }
 
         void RestoreControls()
@@ -463,7 +469,9 @@ namespace TheBond.Managers
         public void PreviewCards(IReadOnlyList<StatusEffect> cards)
         {
             openTerminal = null;
+            pickNotice.text = "";
             ShowCards(cards);
+            RefreshPickerEconomy();
         }
 
         void ShowCards(IReadOnlyList<StatusEffect> offer)
@@ -492,7 +500,25 @@ namespace TheBond.Managers
         public void PickTerminalCard(int index)
         {
             if (!TerminalPickerVisible || openTerminal == null) return;
-            if (openTerminal.Install(index, stats)) ClosePicker();
+            if (openTerminal.Install(index, stats)) { ClosePicker(); return; }
+            if (index >= 0 && index < openTerminal.Offer.Count && RunEconomy.RunRam < BuffTerminal.NextPickCost)
+                FlashPickNotice($"NOT ENOUGH RAM  ·  NEED {BuffTerminal.NextPickCost}, HAVE {RunEconomy.RunRam}");
+        }
+
+        /// <summary>REROLL: spends BuffTerminal.RerollCost RAM for three fresh unowned cards on the open terminal.</summary>
+        public bool RerollTerminal()
+        {
+            if (!TerminalPickerVisible || openTerminal == null) return false;
+            if (!openTerminal.Reroll())
+            {
+                FlashPickNotice(RunEconomy.RunRam < BuffTerminal.RerollCost
+                    ? $"NOT ENOUGH RAM  ·  REROLL NEEDS {BuffTerminal.RerollCost}" : "NO FRESH CARDS LEFT");
+                return false;
+            }
+            pickNotice.text = "";
+            ShowCards(openTerminal.Offer);
+            RefreshPickerEconomy();
+            return true;
         }
 
         /// <summary>Closes the picker without installing (the terminal stays ready; E reopens it).</summary>
@@ -527,6 +553,7 @@ namespace TheBond.Managers
         {
             if (resumeControlsFrame >= 0 && Time.frameCount >= resumeControlsFrame) RestoreControls();
             if (flow == null) return;
+            UpdateRunHud();
             Health player = flow.Player;
             if (player != null)
             {
@@ -542,7 +569,6 @@ namespace TheBond.Managers
             physicalText.text = $"PHYSICAL  {flow.RemainingEnemies(DamageDomain.Physical)}";
             digitalText.text = $"DIGITAL  {flow.RemainingEnemies(DamageDomain.Digital)}";
             UpdateBoss();
-            UpdateBreach();
             UpdateMemoryPrompt();
             if (TerminalPickerVisible && hudRoot.rect.size != cardLayoutSize) LayoutCards(cardLayoutCount);
             UpdateAbilities();
@@ -557,6 +583,7 @@ namespace TheBond.Managers
 
             bool ended = flow.IsClear || flow.IsGameOver;
             if (ended && TerminalPickerVisible) ClosePicker();
+            if (ended && PauseMenuVisible) ResumeFromPauseMenu();
             if (ended && commsGroup.activeSelf) { commsQueue.Clear(); commsGroup.SetActive(false); }
             if (ended && !overlay.activeSelf) ShowOverlay();
             if (!ended && subtitleStrip.activeSelf && Time.unscaledTime >= arrivalLineEnds)
@@ -566,21 +593,33 @@ namespace TheBond.Managers
             bool one = keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame;
             bool two = keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame;
             bool three = keyboard.digit3Key.wasPressedThisFrame || keyboard.numpad3Key.wasPressedThisFrame;
+            if (PauseMenuVisible)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame) ResumeFromPauseMenu();
+                return;
+            }
             if (TerminalPickerVisible)
             {
                 if (one) PickTerminalCard(0);
                 else if (two) PickTerminalCard(1);
                 else if (three) PickTerminalCard(2);
+                else if (keyboard.rKey.wasPressedThisFrame) RerollTerminal();
                 else if (keyboard.escapeKey.wasPressedThisFrame) ClosePicker();
                 return;
             }
-            if (!ended) return;
+            if (!ended)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame) OpenPauseMenu();
+                return;
+            }
             if (flow.IsClear && !flow.ChoiceResolved)
             {
                 if (one) ChooseReply(0);
                 else if (two) ChooseReply(1);
             }
-            if (keyboard.rKey.wasPressedThisFrame && (flow.IsGameOver || !flow.IsFinalSector))
+            if (keyboard.mKey.wasPressedThisFrame && ArmoryButtonVisible)
+                flow.LoadMainMenu(openArmory: true);
+            else if (keyboard.rKey.wasPressedThisFrame && (flow.IsGameOver || !flow.IsFinalSector))
                 flow.Restart();
             else if (flow.IsClear && flow.ReadyToAdvance && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                 flow.LoadNextSector();
@@ -632,6 +671,7 @@ namespace TheBond.Managers
             reactionText.gameObject.SetActive(false);
             foreach (Button reply in replyButtons) reply.gameObject.SetActive(false);
             SetPrimaryEnabled(true);
+            SetArmory(!clear || final);
             if (!clear)
             {
                 overlayTitle.text = "SIGNAL LOST";
@@ -639,7 +679,7 @@ namespace TheBond.Managers
                 SetDialogue(flow.SectorNumber > 0 ? flow.DefeatLines : null);
                 SetPrimary("RESTART", flow.Restart);
                 SetSecondary(flow.SectorNumber > 1 ? "RETRY RUN" : null, flow.RetryRun);
-                hintText.text = "[R] RESTART";
+                hintText.text = "[R] RESTART    [M] ARMORY / MAIN MENU";
             }
             else if (final)
             {
@@ -648,7 +688,7 @@ namespace TheBond.Managers
                 SetDialogue(flow.SectorNumber > 0 ? flow.EndingLines : null);
                 SetPrimary("PLAY AGAIN", flow.LoadNextSector);
                 SetSecondary(null, null);
-                hintText.text = "[ENTER] PLAY AGAIN";
+                hintText.text = "[ENTER] PLAY AGAIN    [M] ARMORY / MAIN MENU";
             }
             else
             {
@@ -767,7 +807,7 @@ namespace TheBond.Managers
             Crisp(Label("Bond High", status, "SYNC", 22, IvoryDim, TextAnchor.MiddleRight, new Vector2(-20f, -176f), new Vector2(100f, 28f), right: true));
             badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(28f, -262f), new Vector2(BadgeRowWidth, 34f));
 
-            // Top-centre: sector title, then the boss bar (zone 3) or the Sync Breach meter (zone 2), then comms.
+            // Top-centre: sector title, then the boss bar (zone 3), then comms.
             // Everything sits in the top 22% of the screen, clear of the player and the combat lane.
             sectorText = Crisp(Label("Sector", root, "", 30, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -18f), new Vector2(740f, 38f), centre: true));
             RectTransform boss = Box("Boss Bar", root, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(740f, 82f));
@@ -776,13 +816,6 @@ namespace TheBond.Managers
             bossFill = Bar(boss, "Boss Health", new Vector2(20f, -52f), 700f, 18f, Danger, out _);
             bossGroup = boss.gameObject;
             bossGroup.SetActive(false);
-
-            RectTransform breach = Box("Sync Breach", root, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(600f, 82f));
-            Frame(breach, Obsidian, Cyan, Border);
-            breachText = Crisp(Label("Breach Label", breach, "", 30, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(580f, 36f), centre: true));
-            breachFill = Bar(breach, "Breach Progress", new Vector2(20f, -52f), 560f, 18f, Cyan, out _);
-            breachGroup = breach.gameObject;
-            breachGroup.SetActive(false);
 
             RectTransform comms = Box("Comms Banner", root, new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(720f, 80f));
             Frame(comms, Obsidian, Hairline, Border);
@@ -830,8 +863,10 @@ namespace TheBond.Managers
             memoryPrompt = memory.gameObject;
             memoryPrompt.SetActive(false);
 
+            BuildRunHud(root);
             BuildPicker(root);
             BuildEndCard(root);
+            BuildPauseMenu(root);
         }
 
         RectTransform AbilitySlot(RectTransform parent, string title, int index, Color accent, out Text state, out FrameLines frame)
@@ -919,6 +954,7 @@ namespace TheBond.Managers
                 pickEffects[i] = CardLine(Crisp(Label("Effect", band, "", 24, Color.white, TextAnchor.MiddleLeft, new Vector2(16f, -96f), new Vector2(PickWidth - 32f, 40f))), 22, 26);
                 rim.gameObject.SetActive(false);
             }
+            BuildPickerEconomy(pickerRect);
             pickHint = Crisp(Label("Hint", pickerRect, "[1] [2] [3] INSTALL      [ESC] CLOSE", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 160f), new Vector2(900f, 32f), centre: true));
             RectTransform hintRect = pickHint.rectTransform;
             hintRect.anchorMin = hintRect.anchorMax = hintRect.pivot = new Vector2(0.5f, 0f);
@@ -965,7 +1001,7 @@ namespace TheBond.Managers
             }
             cardLayoutSize = canvas.size;
             cardLayoutCount = count;
-            pickHint.text = count == 4 ? "[1] [2] [3] [4] INSTALL      [ESC] CLOSE" : "[1] [2] [3] INSTALL      [ESC] CLOSE";
+            pickHint.text = count == 4 ? "[1] [2] [3] [4] INSTALL      [ESC] CLOSE" : "[1] [2] [3] INSTALL      [R] REROLL      [ESC] CLOSE";
         }
 
         void BuildEndCard(RectTransform root)
@@ -1002,6 +1038,13 @@ namespace TheBond.Managers
             secondaryButton = MakeButton(card, "Restart Button", new Vector2(130f, 84f), new Vector2(240f, 52f), 24, top: false, out secondaryLabel);
             secondaryLabel.text = "RESTART";
             secondaryButton.onClick.AddListener(() => secondaryAction?.Invoke());
+            armoryButton = MakeButton(card, "Armory Button", new Vector2(260f, 84f), new Vector2(300f, 52f), 22, top: false, out armoryLabel);
+            armoryLabel.text = "ARMORY / MAIN MENU";
+            armoryButton.onClick.AddListener(() => flow?.LoadMainMenu(openArmory: true));
+            cpuSavedText = Crisp(Label("CPU Saved", card, "", 24, CpuGold, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(CardWidth, 30f), centre: true));
+            RectTransform cpuRect = cpuSavedText.rectTransform;
+            cpuRect.anchorMin = cpuRect.anchorMax = cpuRect.pivot = new Vector2(0.5f, 0f);
+            cpuRect.anchoredPosition = new Vector2(0f, 128f);
             RectTransform hint = Box("Hint", card, new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(CardWidth, 30f));
             hint.pivot = new Vector2(0.5f, 0.5f);
             hintText = Label("Text", hint, "", MinFontSize, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
@@ -1012,7 +1055,18 @@ namespace TheBond.Managers
         void LateUpdate()
         {
             if (overlay == null || !overlay.activeSelf) return;
-            ((RectTransform)primaryButton.transform).anchoredPosition = new Vector2(secondaryButton.gameObject.activeSelf ? -130f : 0f, 84f);
+            // Bottom row: the visible buttons (primary, secondary, armory) centred with 20 px gaps.
+            var row = new List<RectTransform> { (RectTransform)primaryButton.transform };
+            if (secondaryButton.gameObject.activeSelf) row.Add((RectTransform)secondaryButton.transform);
+            if (armoryButton.gameObject.activeSelf) row.Add((RectTransform)armoryButton.transform);
+            float total = -20f;
+            foreach (RectTransform r in row) total += r.sizeDelta.x + 20f;
+            float x = -total / 2f;
+            foreach (RectTransform r in row)
+            {
+                r.anchoredPosition = new Vector2(x + r.sizeDelta.x / 2f, 84f);
+                x += r.sizeDelta.x + 20f;
+            }
         }
 
         Button MakeButton(RectTransform card, string name, Vector2 position, Vector2 size, int fontSize, bool top, out Text label)

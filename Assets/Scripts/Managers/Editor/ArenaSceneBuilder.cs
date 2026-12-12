@@ -16,11 +16,12 @@ using UnityEngine.SceneManagement;
 namespace TheBond.Managers.EditorTools
 {
     /// <summary>
-    /// Builds the main menu and the three corridor sectors. Each sector is a 100 m walkway high on a megastructure
-    /// running along +X (X -10..90, Z -6..6) in three zones (Breach, Escalation, Boss climax) split by laser gates: monumental window bays on the north (+Z) side look down onto a hazy
-    /// megacity, a low glass parapet lines the camera-side south edge so nothing tall ever hides the player, and
-    /// a baked NavMeshSurface lets NavMeshAgent enemies path around cover. Enemies sit in pockets that wake up as
-    /// the player advances (EncounterDirector).
+    /// Builds the main menu and the five sectors. Each sector is a distinct floor plan high on a megastructure (rooms on
+    /// the 2 m grid, progressing along +X) in three zones (Breach, Escalation, Boss climax) split by 12 m laser gates:
+    /// window bays on the northernmost (+Z) edges look down onto a hazy megacity, every other edge is a low glass parapet
+    /// so nothing tall ever hides the player from the 45 degree camera, optional side treasure rooms hold a LootCache and
+    /// an elite guard, and a baked NavMeshSurface lets NavMeshAgent enemies path around cover. Enemies sit in pockets
+    /// that wake up as the player advances (EncounterDirector).
     /// </summary>
     public static class ArenaSceneBuilder
     {
@@ -29,20 +30,9 @@ namespace TheBond.Managers.EditorTools
         const string Env = "Assets/Models/Environment/";
         const string EnemyFolder = "Assets/Prefabs/Enemies/";
 
-        // Corridor footprint.
-        const float X0 = -10f, X1 = 90f, ZSouth = -6f, ZNorth = 6f;
-        // Laser gates closing zone 1 and zone 2, and the buff terminals just before them (north side, facing the camera).
-        const float Gate1X = 26f, Gate2X = 60f;
-        static readonly float[] GateXs = { Gate1X, Gate2X };
-        static readonly Vector3[] TerminalPositions = { new Vector3(22.5f, 0f, 4.55f), new Vector3(56.5f, 0f, 4.55f) };
         /// <summary>Build Settings order: 0 MainMenu, 1-5 the sectors.</summary>
         public static readonly string[] SceneOrder = { "MainMenu", "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
-        // Zone 2 "Hold the Ring" Sync Breach: ring around a data node on the north wall.
-        static readonly Vector3 HackRingCentre = new Vector3(43f, 0f, 3f);
-        const float HackRingRadius = 3f;
-        const string BreachPocket = "Breach Reinforcements";
-        static readonly Vector3 CapsulePosition = new Vector3(86.5f, 0f, 0.3f);
-        // Ceiling light bars every 11 m along the north edge, with downward fill spots over the walkway.
+        // Ceiling light bars every 11 m along the tall north edges, with downward fill spots over every room.
         const float LightBarSpacing = 11f;
         static readonly Vector3 PlayerSpawn = new Vector3(-6f, 0f, 0f);
 
@@ -204,95 +194,134 @@ namespace TheBond.Managers.EditorTools
         // 45 degree orthographic camera for a player level with it: screen-up = z + 0.707 * y.
         static float WindowBandY(float z, float screenUp) => (screenUp - z) / 0.707f;
 
-        // ---------------------------------------------------------------- Sector 01: Golden haze corridor
+        // ---------------------------------------------------------------- Sector 01: Golden haze colonnade boulevard
         [MenuItem("TheBond/Integration/Build Arena/01 First Arena")]
         public static void BuildFirstArena()
         {
-            // A dashed guide line down the centre lane, with cross-hatches at each encounter pocket.
-            var arena = new ArenaBuild("SECTOR 01 // GOLDEN HAZE CORRIDOR", "SecondArena", false, GoldenHaze, BurntAmber, HazeGold,
-                Tiles(Row(2, -6, 88, 4), Row(0, 6, 6, 1), Row(4, 6, 6, 1), Row(0, 18, 18, 1), Row(4, 18, 18, 1), Row(0, 44, 44, 1), Row(4, 44, 44, 1), Row(0, 78, 78, 1), Row(4, 78, 78, 1)));
+            // A 12 m colonnade boulevard (zone 1), then two 16 m wide plazas that open toward the camera (zones 2 and 3),
+            // with a north treasure room off the first plaza.
+            var layout = new Layout { Style = "Colonnade Boulevard" }
+                .Room(-10, -6, 30, 6)      // boulevard + gate 1 neck
+                .Room(30, -10, 58, 6)      // plaza 1 (16 m)
+                .Room(56, -6, 64, 6)       // gate 2 neck
+                .Room(64, -10, 92, 6)      // plaza 2 (16 m), boss
+                .Room(34, 6, 38, 8)        // treasure door
+                .Room(30, 8, 42, 18)       // north treasure room
+                .Gate(28f, 0f).Gate(62f, 0f)
+                .TreasureRoom("North Treasure Room", new Vector3(36f, 0f, 15.5f), new Vector3(32.5f, 0f, 11.5f), 31f);
+            var arena = new ArenaBuild("SECTOR 01 // GOLDEN HAZE BOULEVARD", "SecondArena", false, GoldenHaze, BurntAmber, HazeGold, layout,
+                (x, z) => (x % 8 == 0 && z == 2) || (x == 36 && z >= 10) || (z == -8 && x % 6 == 0));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
+            // The colonnade: data pillars march down the north side of the boulevard, low barricades and crates on the south.
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            foreach (float x in new[] { -4f, 3f, 10f, 17f, 31.5f, 43.5f, 55f, 67f, 79f, 89f })
+            {
+                float z = x > 30f && x < 58f ? 4.6f : 4.9f;
+                PlaceProp(pillar, "Colonnade Pillar", new Vector3(x, 0f, z), d, CyanPillarYaw);
+                PointLight(l, "Colonnade Glow", new Vector3(x, 2.4f, z - 0.9f), HazeGold, 1.8f, 4.2f);
+            }
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            foreach (var (x, z, yaw) in new[] { (-1.5f, 1.5f, 70f), (10f, -2f, 15f), (13f, 3f, -20f), (21f, -1f, 25f),
-                         (33f, -1f, 25f), (38f, 3.4f, -10f), (48f, -2.6f, 80f), (53f, 2.2f, -25f),
-                         (68f, -3f, 15f), (70f, 2.6f, -20f), (84f, -1.5f, 75f) })
+            foreach (var (x, z, yaw) in new[] { (-1.5f, 1.5f, 70f), (8f, -2f, 15f), (14f, 2.6f, -20f), (21f, -1f, 25f),
+                         (36f, -3f, 20f), (40f, 1.6f, -15f), (44f, -6.5f, 75f), (52f, -2.4f, 30f),
+                         (70f, -3f, 15f), (72f, 2.4f, -20f), (78f, -7.4f, 80f), (86f, -1.5f, 75f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 24f), (-7.4f, 5.15f, -12f), (8f, 5f, 30f), (15f, -5f, 18f), (16.2f, -4.85f, -22f),
-                         (31f, -5f, 15f), (42f, 5f, 33f), (51f, -5f, 28f), (64f, -5f, 15f), (73f, 5f, -18f), (88f, -5f, 28f), (88.4f, 4.6f, -16f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 24f), (-7.4f, 5.15f, -12f), (6f, -5f, 18f), (15f, -5f, 18f), (24f, -5f, -22f),
+                         (33f, -9f, 15f), (55f, -9f, 28f), (66f, -9f, 15f), (90f, -9f, 28f), (90.4f, 4.6f, -16f), (31f, 16.8f, 20f), (41f, 16.8f, -15f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
-            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            foreach (float x in new[] { 7f, 34f, 50f, 67f, 81f })
-                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            PlaceProp(rack, "Server Rack", new Vector3(88.6f, 0f, -3f), d, 90f);
-            PlaceProp(rack, "Server Rack", new Vector3(88.6f, 0f, -4.05f), d, 90f);
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+            PlaceProp(rack, "Server Rack", new Vector3(90.6f, 0f, -7f), d, 90f);
+            PlaceProp(rack, "Server Rack", new Vector3(90.6f, 0f, -8.05f), d, 90f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(91.3f, 0f, 3.4f), d, -90f);
 
-            for (float x = -6f; x <= 86f; x += 8f)
+            for (float x = -6f; x <= 88f; x += 8f)
                 PointLight(l, "Window Sun Pool", new Vector3(x, 3f, 5f), HazeGold, 2.6f, 7.5f);
-            for (float x = -4f; x <= 88f; x += 8f)
-                PointLight(l, "Guide Line Accent", new Vector3(x, 0.35f, 1f), Cyan, 0.8f, 2.4f);
-            for (float x = -4f; x <= 88f; x += 12f)
+            for (float x = 34f; x <= 88f; x += 10f)
+                if (x < 56f || x > 64f) PointLight(l, "Plaza Rim Glow", new Vector3(x, 0.6f, -9.5f), BurntAmber, 1.3f, 4f);
+            for (float x = -6f; x <= 28f; x += 12f)
                 PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), BurntAmber, 1.3f, 4f);
-            PointLight(l, "Terminal Glow", new Vector3(88.8f, 1.3f, 3.4f), SoftCyan, 1.4f, 3f);
+            PointLight(l, "Terminal Glow", new Vector3(90.8f, 1.3f, 3.4f), SoftCyan, 1.4f, 3f);
 
             GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
-            Towers(b, towerA, 32f, 11, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 11f, 1.3f, 2.1f, 5f);
-            Overpass(b, 19f, WindowBandY(19f, 5.2f), -10f, 180f, 3.5f);
-            Overpass(b, 40f, WindowBandY(40f, 4.2f), -4f, 190f, 4.5f);
+            Towers(b, towerA, 32f, 11, new[] { 26f, 38f, 52f, 68f }, -6f, 170f, 11f, 1.3f, 2.1f, 5f);
+            Overpass(b, 23f, WindowBandY(23f, 5.2f), -10f, 180f, 3.5f);
+            Overpass(b, 44f, WindowBandY(44f, 4.2f), -4f, 190f, 4.5f);
 
-            arena.AddExplosives((12f, -4.6f), (13f, -4.2f), (31f, 4.5f), (46f, -4.6f), (47f, -4.2f), (70f, 4.5f));
-            arena.AddMemory(24f, -4.4f);
-            arena.AddMemory(64f, -3.9f);
+            arena.AddExplosives((12f, -4.6f), (13f, -4.2f), (40f, -8.4f), (48f, 2f), (70f, -8.4f), (80f, 3.5f));
+            arena.AddMemory(12f, -4.4f);
+            arena.AddMemory(50f, -8f);
             arena.Finish("FirstArena", 1, "WARDEN-01", new[]
             {
                 // Zone 1 (Breach): exactly 3 PhysicalEnemy + 3 DigitalEnemy across the sector (COMBAT's FirstArena test).
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), D(5f, 1f), P(6.5f, -3.6f)),
                 new PocketSpec("Breach B", 10f, 0, P(16f, 2.8f), F(18.5f, 0f), R(21f, -3.2f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, P(36f, -2f), R(40f, 3f), H(44f, 0f), X(46f, -3f), F(50f, 2f)),
-                new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), R(74f, -4f), F(76f, 4f), R(82f, 3f)),
+                new PocketSpec("Escalation", 30f, 1, P(38f, -4f), R(44f, 2f), H(46f, -6f), X(50f, -3f), F(54f, 0f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, -2f), R(74f, -7f), F(76f, 3f), R(86f, -6f)),
             });
         }
 
-        // ---------------------------------------------------------------- Sector 02: Neon magenta passage
+        // ---------------------------------------------------------------- Sector 02: Neon magenta split lanes
         [MenuItem("TheBond/Integration/Build Arena/02 Second Arena")]
         public static void BuildSecondArena()
         {
-            var arena = new ArenaBuild("SECTOR 02 // NEON MAGENTA PASSAGE", "ThirdArena", false, NeonPassage, NeonMagenta, new Color(1f, 0.82f, 0.95f),
-                Tiles(Row(0, -6, 88, 8), Row(2, -2, 88, 8), Row(4, 2, 88, 8)));
+            // Twin flanking lanes either side of a divider bulkhead (zone 1), a zigzag gallery (zone 2) with a north treasure
+            // room, and a boss hall broken by two bulkhead islands.
+            var layout = new Layout { Style = "Split Lanes / Zigzag" }
+                .Room(-10, -6, 12, 6)      // entry
+                .Room(12, 2, 26, 6)        // north lane
+                .Room(12, -6, 26, -2)      // south lane
+                .Bulkhead(12, -2, 26, 2)
+                .Room(26, -6, 34, 6)       // gate 1 neck
+                .Room(34, -6, 44, 2)       // zigzag a
+                .Room(40, -2, 52, 6)       // zigzag b
+                .Room(48, -6, 58, 2)       // zigzag c
+                .Room(56, -6, 64, 6)       // gate 2 neck
+                .Room(44, 6, 48, 8)        // treasure door
+                .Room(40, 8, 52, 16)       // north treasure room
+                .Room(64, -8, 92, -2).Room(64, 2, 92, 8)                       // boss hall south and north strips
+                .Room(64, -2, 72, 2).Room(78, -2, 84, 2).Room(88, -2, 92, 2)   // and the gaps between the islands
+                .Bulkhead(72, -2, 78, 2).Bulkhead(84, -2, 88, 2)
+                .Gate(32f, 0f).Gate(62f, 0f)
+                .TreasureRoom("North Treasure Room", new Vector3(46f, 0f, 13.5f), new Vector3(42.5f, 0f, 10.5f), 41f);
+            var arena = new ArenaBuild("SECTOR 02 // NEON MAGENTA SPLIT", "ThirdArena", false, NeonPassage, NeonMagenta, new Color(1f, 0.82f, 0.95f), layout,
+                (x, z) => (x % 8 == 0 && (z == 0 || z == 4)) || (z == -4 && x % 8 == 4));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (11f, 2f, -15f), (12f, -3f, 20f), (20f, -0.5f, 85f),
-                         (31f, 1.5f, -15f), (37f, -3.4f, 10f), (49f, 2.4f, -25f), (52f, -2f, 85f),
-                         (67f, 2.6f, -15f), (69f, -2.8f, 20f), (85f, 1f, 80f) })
+            foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (8f, 2.5f, -15f), (17f, 5.3f, 4f), (21f, -5.3f, -4f),
+                         (30f, 2f, -15f), (37f, -2f, 10f), (45f, 2.4f, -25f), (53f, -3f, 85f),
+                         (68f, 5f, -15f), (69f, -5f, 20f), (82f, 5.4f, 10f), (90f, -5f, 80f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            foreach (var (x, z) in new[] { (14.5f, 5.05f), (15.55f, 5.05f), (39f, -5.05f), (62.5f, 5.05f), (63.55f, 5.05f), (80f, -5.05f) })
+            foreach (var (x, z) in new[] { (14.5f, 5.05f), (15.55f, 5.05f), (36f, -5.05f), (50.5f, 5.05f), (51.55f, 5.05f), (80f, -7.05f) })
                 PlaceProp(rack, "Server Rack", new Vector3(x, 0f, z), d);
             var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
             int n = 0;
-            foreach (float x in new[] { 6f, 33f, 70f, 84f })
+            foreach (var (x, z) in new[] { (6f, 4.9f), (24f, 4.9f), (42f, 4.9f), (70f, 6.9f), (86f, 6.9f) })
             {
                 bool cyan = n++ % 2 == 0;
-                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, cyan ? CyanPillarYaw : PurplePillarYaw);
-                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), cyan ? NeonCyan : NeonMagenta, 1.6f, 3.5f);
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, z), d, cyan ? CyanPillarYaw : PurplePillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, z - 0.8f), cyan ? NeonCyan : NeonMagenta, 1.6f, 3.5f);
             }
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, -4.8f, 21f), (-7.3f, -5.1f, -14f), (19f, -5f, 27f), (49f, 5f, 34f), (57f, -5f, -20f), (88f, -4.7f, -20f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, -4.8f, 21f), (-7.3f, -5.1f, -14f), (24f, -5f, 27f), (57f, -5f, -20f), (90f, 6.7f, -20f), (41f, 15f, 30f), (51f, 15f, -18f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(91.3f, 0f, 3.4f), d, -90f);
 
+            // Neon both sides of the divider: magenta down the north lane, cyan down the south lane, alternating elsewhere.
+            for (float x = 13f; x <= 25f; x += 4f)
+            {
+                PointLight(l, "Magenta Lane Pool", new Vector3(x, 1.3f, 4f), NeonMagenta, 3f, 5f);
+                PointLight(l, "Cyan Lane Pool", new Vector3(x, 1.3f, -4f), NeonCyan, 3f, 5f);
+            }
             n = 0;
-            for (float x = -6f; x <= 86f; x += 6f)
+            foreach (var (x, z) in new[] { (-6f, 3.6f), (0f, -3.6f), (6f, 3.6f), (30f, -3.6f), (38f, -3.6f), (46f, 3.6f), (54f, -3.6f), (60f, 3.6f),
+                         (66f, 5.6f), (72f, -5.6f), (78f, 5.6f), (84f, -5.6f), (90f, 5.6f) })
             {
                 bool magenta = n++ % 2 == 0;
-                PointLight(l, magenta ? "Magenta Pool" : "Cyan Pool", new Vector3(x, 1.3f, magenta ? 3.6f : -3.6f), magenta ? NeonMagenta : NeonCyan, 3.4f, 6f);
+                PointLight(l, magenta ? "Magenta Pool" : "Cyan Pool", new Vector3(x, 1.3f, z), magenta ? NeonMagenta : NeonCyan, 3.4f, 6f);
             }
-            for (float x = -2f; x <= 86f; x += 11f)
-                PointLight(l, "Window Neon Spill", new Vector3(x, 3.2f, 5.2f), new Color(0.55f, 0.3f, 1f), 1.8f, 6f);
 
             GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
             Towers(b, towerB, 38f, 22, new[] { 24f, 36f, 50f, 66f }, -6f, 170f, 10f, 1.2f, 1.9f, 0f);
@@ -302,233 +331,267 @@ namespace TheBond.Managers.EditorTools
             for (float x = 4f; x <= 160f; x += 13f)
             {
                 bool magenta = n++ % 2 == 0;
-                float z = magenta ? 11f : 15f;
+                float z = magenta ? 19f : 23f;
                 Billboard(b, new Vector3(x, WindowBandY(z, 3.2f), z), 205f, magenta ? 2.4f : 2.8f, magenta ? magentaAd : cyanAd);
                 PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(z, 4.6f), z - 2f), magenta ? NeonMagenta : NeonCyan, 6f, 14f);
             }
-            Overpass(b, 9.5f, WindowBandY(9.5f, 3.6f), -12f, 180f, 1.6f);
-            Overpass(b, 27f, WindowBandY(27f, 5f), -8f, 190f, 3f);
+            Overpass(b, 18f, WindowBandY(18f, 3.6f), -12f, 180f, 1.6f);
+            Overpass(b, 30f, WindowBandY(30f, 5f), -8f, 190f, 3f);
 
-            arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (18f, 4.4f), (35f, -4.6f), (50f, 4.5f), (51.2f, 4.2f), (72f, -4.6f), (80f, 4.5f));
-            arena.AddHackZone();
+            arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (23.5f, 5.4f), (14f, -5.4f), (38f, -5f), (50f, 4.6f), (70f, -6.6f), (86f, 6.4f));
             arena.AddMemory(24f, -4.4f);
-            arena.AddMemory(65f, -3.9f);
+            arena.AddMemory(66f, -6f);
             arena.Finish("SecondArena", 2, "VEX-09 ENFORCER", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
-                new PocketSpec("Breach B", 8f, 0, P(15f, 2f), D(17f, -0.5f), F(21f, 3f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, R(34f, -3f), H(38f, -1f), X(48f, -2f), P(50f, 0f), F(52f, 3f)),
-                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, P(55f, -3f), F(56f, 3f), R(57f, 0f)),
-                new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), H(74f, 3.5f), D(75f, -3.5f), F(83f, -2f)),
+                new PocketSpec("Breach B", 10f, 0, P(16f, 4f), D(18f, -4f), F(22f, 4f)),
+                new PocketSpec("Escalation", 34f, 1, R(38f, -4f), H(42f, 0f), X(46f, 2f), P(50f, -4f), F(52f, 0f)),
+                new PocketSpec("Escalation B", 46f, 1, P(54f, -4f), F(57f, 0f), R(60f, -3f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, 5f), H(74f, 5f), D(75f, -5f), F(86f, -5f)),
             });
         }
 
-        // ---------------------------------------------------------------- Sector 03: Crimson reactor deck
+        // ---------------------------------------------------------------- Sector 03: Crimson reactor chamber
         [MenuItem("TheBond/Integration/Build Arena/03 Third Arena")]
         public static void BuildThirdArena()
         {
-            // Hazard-striped reactor deck: red-amber alarm light and dense explosive node traps.
-            var arena = new ArenaBuild("SECTOR 03 // CRIMSON REACTOR DECK", "FourthArena", false, CrimsonReactor, Warning, new Color(1f, 0.82f, 0.7f),
-                Tiles(Row(-2, -6, 88, 6), Row(2, -4, 88, 6), Row(4, 8, 80, 12)));
+            // Narrow reactor bridges in and out of a wide 22 x 22 m central reactor chamber packed with explosive nodes,
+            // with a side treasure vault off its north wall.
+            var layout = new Layout { Style = "Reactor Bridges / Central Chamber" }
+                .Room(-10, -6, 2, 6)       // entry platform
+                .Room(2, -4, 16, 2)        // reactor bridge 1 (6 m)
+                .Room(16, -6, 24, 6)       // gate 1 neck
+                .Room(24, -12, 46, 10)     // central reactor chamber (22 x 22)
+                .Room(32, 10, 36, 12)      // vault door
+                .Room(28, 12, 40, 20)      // side treasure vault
+                .Room(46, -2, 56, 4)       // reactor bridge 2 (6 m)
+                .Room(56, -6, 64, 6)       // gate 2 neck
+                .Room(64, -8, 92, 8)       // boss platform
+                .Gate(22f, 0f).Gate(62f, 0f)
+                .TreasureRoom("Reactor Treasure Vault", new Vector3(34f, 0f, 17.5f), new Vector3(30.5f, 0f, 14.5f), 29f);
+            var arena = new ArenaBuild("SECTOR 03 // CRIMSON REACTOR CHAMBER", "FourthArena", false, CrimsonReactor, Warning, new Color(1f, 0.82f, 0.7f), layout,
+                (x, z) => (x >= 4 && x <= 16 && z == 0) || (x >= 48 && x <= 56 && z == 2) || (x >= 26 && x <= 46 && (x + z) % 8 == 0));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
+            // The reactor core: a ring of coolant pillars round the chamber centre.
+            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            foreach (var (x, z) in new[] { (35f, 5f), (30f, -1f), (40f, -1f), (35f, -7f), (5f, 4.9f), (69f, 6.9f), (82f, 6.9f) })
+            {
+                PlaceProp(pillar, "Coolant Pillar", new Vector3(x, 0f, z), d, CyanPillarYaw);
+                PointLight(l, "Coolant Glow", new Vector3(x, 2.2f, z - 0.8f), Amber, 1.4f, 3.2f);
+            }
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            foreach (var (x, z, yaw) in new[] { (0f, 1f, 70f), (12f, -1.5f, 20f), (17f, 3f, -15f), (21f, -2.5f, 10f),
-                         (31f, 1f, 15f), (36f, -2f, 80f), (49f, -1f, 25f), (53f, 3.2f, -20f),
-                         (68f, 2.6f, -20f), (70f, -3f, 15f), (86f, 0.5f, 80f) })
+            foreach (var (x, z, yaw) in new[] { (0f, 1f, 70f), (20f, -2.6f, 10f), (27f, 5f, 20f), (43f, 5f, -20f), (27f, -8f, -20f),
+                         (43f, -9f, 20f), (35f, -10.5f, 90f), (59f, -2.5f, 10f), (70f, -3f, 15f), (76f, 3f, -20f), (86f, 0.5f, 80f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 20f), (-7.4f, -5f, -15f), (8f, 5f, 25f), (27.5f, 5.1f, 10f), (38f, 5f, -20f),
-                         (58f, -5f, 30f), (64f, 5f, -12f), (88f, 4.6f, 18f), (88.3f, -4.8f, -25f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 20f), (-7.4f, -5f, -15f), (25f, 9f, 10f), (45f, -11f, -20f), (64.6f, -7f, 30f),
+                         (90f, 6.6f, 18f), (90.3f, -6.8f, -25f), (29f, 19f, 25f), (39f, 19f, -18f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            foreach (var (x, z) in new[] { (11.5f, 5.05f), (12.55f, 5.05f), (75f, 5.05f), (76.05f, 5.05f) })
+            foreach (var (x, z) in new[] { (25.5f, 9.05f), (26.55f, 9.05f), (75f, 7.05f), (76.05f, 7.05f) })
                 PlaceProp(rack, "Reactor Control Rack", new Vector3(x, 0f, z), d);
-            var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            foreach (float x in new[] { 5f, 33f, 49f, 69f, 82f })
-            {
-                PlaceProp(pillar, "Coolant Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
-                PointLight(l, "Coolant Glow", new Vector3(x, 2.2f, 4.1f), Amber, 1.4f, 3.2f);
-            }
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(91.3f, 0f, 3.4f), d, -90f);
 
-            // Rotating-alarm feel: alternating red / amber pools along the window line and the parapet.
+            // Rotating-alarm feel: alternating red / amber pools round the chamber and along both bridges.
             int n = 0;
-            for (float x = -6f; x <= 86f; x += 7f)
+            foreach (var (x, z) in new[] { (-6f, 5f), (6f, 1.5f), (12f, -3.5f), (20f, 5f), (26f, 9f), (32f, 9f), (38f, 9f), (44f, 9f),
+                         (26f, -11f), (35f, -11f), (44f, -11f), (50f, 3.5f), (60f, 5f), (68f, 7f), (76f, 7f), (84f, 7f), (90f, 7f) })
             {
                 bool red = n++ % 2 == 0;
-                PointLight(l, red ? "Alarm Light (Red)" : "Alarm Light (Amber)", new Vector3(x, 2.9f, 5.2f), red ? Warning : Amber, 2.2f, 5.5f);
+                PointLight(l, red ? "Alarm Light (Red)" : "Alarm Light (Amber)", new Vector3(x, 2.9f, z), red ? Warning : Amber, 2.2f, 5.5f);
             }
-            for (float x = -4f; x <= 88f; x += 10f)
-                PointLight(l, "Reactor Floor Glow", new Vector3(x, 0.5f, -5.4f), new Color(1f, 0.35f, 0.12f), 1.6f, 4.2f);
+            PointLight(l, "Reactor Core Glow", new Vector3(35f, 1.2f, -1f), new Color(1f, 0.35f, 0.12f), 6f, 9f);
+            for (float x = 66f; x <= 90f; x += 8f)
+                PointLight(l, "Reactor Floor Glow", new Vector3(x, 0.5f, -7.4f), new Color(1f, 0.35f, 0.12f), 1.6f, 4.2f);
 
             GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
-            Towers(b, towerA, 32f, 44, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 11f, 1.2f, 2f, 3f);
+            Towers(b, towerA, 32f, 44, new[] { 26f, 38f, 52f, 68f }, -6f, 170f, 11f, 1.2f, 2f, 3f);
             Material redAd = BillboardMaterial("M_Billboard_Red", new Color(1f, 0.2f, 0.12f));
             for (float x = 12f; x <= 160f; x += 26f)
             {
-                Billboard(b, new Vector3(x, WindowBandY(13f, 3.2f), 13f), 205f, 2.6f, redAd);
-                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(13f, 4.6f), 11f), Warning, 5f, 13f);
+                Billboard(b, new Vector3(x, WindowBandY(23f, 3.2f), 23f), 205f, 2.6f, redAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(23f, 4.6f), 21f), Warning, 5f, 13f);
             }
-            Overpass(b, 24f, WindowBandY(24f, 4.8f), -8f, 190f, 3.5f);
+            Overpass(b, 28f, WindowBandY(28f, 4.8f), -8f, 190f, 3.5f);
 
-            // Densest trap field: clusters by every cover line.
-            arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (15f, 4.4f), (16f, 4.1f), (19f, 0.6f),
-                (32f, -4.6f), (33f, -4.2f), (36f, 4.4f), (48f, -4.6f), (50f, -4.3f), (53f, 4.6f),
-                (66f, -4.6f), (67f, -4.2f), (71f, 4.5f), (76f, -4.6f), (79f, 4.6f), (80.2f, 4.2f), (85f, -4.4f));
-            arena.AddHackZone();
-            arena.AddMemory(24f, -4.4f);
+            // Densest trap field: the chamber is packed, the bridges carry a pair each.
+            arena.AddExplosives((10f, -3.2f), (12f, 1.2f),
+                (28f, -9f), (29.2f, -9.6f), (30f, 6f), (36f, -4f), (36f, 2.4f), (40f, -8f), (41f, 7f), (43f, -2f), (27f, 2f), (33f, -10.6f),
+                (51f, 3f), (70f, -6.5f), (76f, 6.5f), (86f, -6.5f), (88f, 5f));
+            arena.AddMemory(38f, -10.4f);
             arena.Finish("ThirdArena", 3, "PYRE-04 JUGGERNAUT", new[]
             {
-                new PocketSpec("Breach A", float.NegativeInfinity, 0, P(3f, -3f), P(5f, 2.5f), D(4f, 0f), R(8f, -1f)),
-                new PocketSpec("Breach B", 8f, 0, H(16f, 1f), F(18f, -3f), R(21f, 3f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, H(34f, -2f), R(38f, 2.5f), X(47f, -3f), P(49f, 2f), F(51f, 0f)),
-                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, P(55f, -3f), R(56f, 3f), H(57f, 0f)),
-                new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(78f, 0f), R(73f, -4f), P(75f, 4f), H(82f, -2f)),
+                new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), P(0f, 3f), D(-1f, 0f), R(6f, -1f)),
+                new PocketSpec("Breach B", 6f, 0, H(19f, 1f), F(18f, -4f), R(20.5f, 4f)),
+                new PocketSpec("Escalation", 24f, 1, H(30f, -6f), R(34f, 6f), X(38f, -8f), P(40f, 4f), F(42f, -2f)),
+                new PocketSpec("Escalation B", 36f, 1, P(44f, 8f), R(50f, 1.5f), H(54f, 1f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, 0f), R(73f, -6f), P(75f, 6f), H(84f, -4f)),
             });
         }
 
-        // ---------------------------------------------------------------- Sector 04: Obsidian data vault
+        // ---------------------------------------------------------------- Sector 04: Obsidian data vault hub
         [MenuItem("TheBond/Integration/Build Arena/04 Fourth Arena")]
         public static void BuildFourthArena()
         {
-            // Deep indigo-silver server gallery; digital-heavy waves and the NULL-SOVEREIGN digital boss.
-            var arena = new ArenaBuild("SECTOR 04 // OBSIDIAN DATA VAULT", "FifthArena", false, ObsidianVault, VaultSilver, new Color(0.85f, 0.88f, 1f),
-                Tiles(Row(0, -6, 88, 4), Row(4, -4, 88, 8)));
+            // A cross-shaped server hall: a 24 x 20 m hub with treasure wings north and south, then the vault boss hall.
+            var layout = new Layout { Style = "Cross Hub Server Hall" }
+                .Room(-10, -6, 28, 6)      // entry gallery + gate 1 neck
+                .Room(28, -10, 52, 10)     // central hub (24 x 20)
+                .Room(38, 10, 42, 12)      // north wing door
+                .Room(34, 12, 46, 20)      // north treasure wing
+                .Room(38, -12, 42, -10)    // south wing door
+                .Room(34, -20, 46, -12)    // south treasure wing
+                .Room(52, -6, 64, 6)       // east arm + gate 2 neck
+                .Room(64, -8, 92, 8)       // vault boss hall
+                .Gate(26f, 0f).Gate(60f, 0f)
+                .TreasureRoom("North Treasure Wing", new Vector3(40f, 0f, 17.5f), new Vector3(36.5f, 0f, 14.5f), 33f)
+                .TreasureRoom("South Treasure Wing", new Vector3(40f, 0f, -17.5f), new Vector3(43.5f, 0f, -14.5f), 33f);
+            var arena = new ArenaBuild("SECTOR 04 // OBSIDIAN DATA VAULT", "FifthArena", false, ObsidianVault, VaultSilver, new Color(0.85f, 0.88f, 1f), layout,
+                (x, z) => (z == 0 && x % 4 == 0) || (x == 40 && Mathf.Abs(z) >= 12) || (x >= 30 && x <= 52 && z % 8 == 4 && x % 6 == 0));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
+            // Server rows down the hub's four quadrants and along the entry gallery's north wall.
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            foreach (var (x, z) in new[] { (11f, 5.05f), (12.05f, 5.05f), (13.1f, 5.05f), (14.15f, 5.05f), (47f, 5.05f), (48.05f, 5.05f), (49.1f, 5.05f),
-                         (69f, 5.05f), (70.05f, 5.05f), (71.1f, 5.05f), (72.15f, 5.05f), (36f, -5.05f), (62f, -5.05f) })
-            {
+            foreach (var (x, z) in new[] { (11f, 5.05f), (12.05f, 5.05f), (13.1f, 5.05f), (14.15f, 5.05f),
+                         (31f, 6f), (32.05f, 6f), (33.1f, 6f), (47f, 6f), (48.05f, 6f), (49.1f, 6f),
+                         (31f, -6f), (32.05f, -6f), (33.1f, -6f), (47f, -6f), (48.05f, -6f), (49.1f, -6f),
+                         (69f, 7.05f), (70.05f, 7.05f), (71.1f, 7.05f), (72.15f, 7.05f), (35f, 19f), (45f, 19f) })
                 PlaceProp(rack, "Vault Server Rack", new Vector3(x, 0f, z), d);
-            }
-            for (float x = 12.5f; x <= 72f; x += 29.5f)
-                PointLight(l, "Server Row Glow", new Vector3(x, 1.6f, 4.2f), new Color(0.5f, 0.55f, 1f), 2f, 5f);
+            foreach (var (x, z) in new[] { (32f, 5f), (48f, 5f), (32f, -7f), (48f, -7f), (12.5f, 4.2f), (70.5f, 6.2f) })
+                PointLight(l, "Server Row Glow", new Vector3(x, 1.6f, z), new Color(0.5f, 0.55f, 1f), 2f, 5f);
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (11f, 1.8f, -15f), (18f, -2.2f, 20f), (31f, 1.2f, -15f),
-                         (36f, -2.5f, 80f), (50f, -1.5f, 25f), (53f, 2.4f, -20f), (68f, -2.5f, 15f), (70f, 2.4f, -20f), (86f, 0.5f, 80f) })
+            foreach (var (x, z, yaw) in new[] { (0f, -0.5f, 80f), (11f, 1.8f, -15f), (18f, -2.2f, 20f), (36f, 1.5f, -15f),
+                         (44f, -1.5f, 15f), (40f, 3f, 90f), (56f, 2.4f, -20f), (68f, -2.5f, 15f), (70f, 2.4f, -20f), (86f, 0.5f, 80f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
             int n = 0;
-            foreach (float x in new[] { 6f, 30f, 66f, 80f })
+            foreach (var (x, z) in new[] { (6f, 4.9f), (29f, 9f), (51f, 9f), (66f, 6.9f), (80f, 6.9f) })
             {
                 bool cyan = n++ % 2 == 0;
-                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, cyan ? CyanPillarYaw : PurplePillarYaw);
-                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), cyan ? NeonCyan : new Color(0.62f, 0.4f, 1f), 1.5f, 3.4f);
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, z), d, cyan ? CyanPillarYaw : PurplePillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, z - 0.8f), cyan ? NeonCyan : new Color(0.62f, 0.4f, 1f), 1.5f, 3.4f);
             }
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 15f), (-7.4f, -5f, -20f), (25f, 5f, 18f), (58f, -5f, -14f), (88f, 4.6f, 22f), (88.3f, -4.8f, -18f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 15f), (-7.4f, -5f, -20f), (25f, -5f, 18f), (58f, -5f, -14f), (90f, 6.6f, 22f), (90.3f, -6.8f, -18f),
+                         (35f, -19f, 20f), (45f, -13f, -25f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(89.3f, 0f, 3.4f), d, -90f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Door Terminal", new Vector3(91.3f, 0f, 3.4f), d, -90f);
 
             n = 0;
-            for (float x = -6f; x <= 86f; x += 8f)
+            foreach (var (x, z) in new[] { (-6f, 3.4f), (2f, -3.4f), (10f, 3.4f), (18f, -3.4f), (30f, 0f), (36f, -8f), (44f, 8f), (50f, 0f),
+                         (40f, 16f), (40f, -16f), (58f, 3.4f), (68f, -5f), (76f, 5f), (84f, -5f), (90f, 5f) })
             {
                 bool silver = n++ % 2 == 0;
-                PointLight(l, silver ? "Silver Pool" : "Indigo Pool", new Vector3(x, 1.4f, silver ? 3.4f : -3.4f), silver ? new Color(0.8f, 0.85f, 1f) : new Color(0.45f, 0.35f, 1f), 2.6f, 6f);
+                PointLight(l, silver ? "Silver Pool" : "Indigo Pool", new Vector3(x, 1.4f, z), silver ? new Color(0.8f, 0.85f, 1f) : new Color(0.45f, 0.35f, 1f), 2.6f, 6f);
             }
-            for (float x = 0f; x <= 88f; x += 11f)
-                PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), new Color(0.55f, 0.6f, 1f), 1.4f, 4f);
 
             GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
-            Towers(b, towerB, 38f, 55, new[] { 24f, 36f, 50f, 66f }, -6f, 170f, 10f, 1.2f, 2f, 0f);
+            Towers(b, towerB, 38f, 55, new[] { 28f, 40f, 54f, 70f }, -6f, 170f, 10f, 1.2f, 2f, 0f);
             Material violetAd = BillboardMaterial("M_Billboard_Violet", new Color(0.6f, 0.45f, 1f));
             Material silverAd = BillboardMaterial("M_Billboard_Silver", new Color(0.8f, 0.86f, 1f));
             n = 0;
             for (float x = 6f; x <= 160f; x += 17f)
             {
                 bool violet = n++ % 2 == 0;
-                float z = violet ? 12f : 15f;
+                float z = violet ? 24f : 27f;
                 Billboard(b, new Vector3(x, WindowBandY(z, 3.2f), z), 205f, 2.6f, violet ? violetAd : silverAd);
                 PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(z, 4.6f), z - 2f), violet ? new Color(0.6f, 0.45f, 1f) : new Color(0.8f, 0.86f, 1f), 5f, 13f);
             }
-            Overpass(b, 18f, WindowBandY(18f, 4.4f), -10f, 190f, 2.5f);
+            Overpass(b, 26f, WindowBandY(26f, 4.4f), -10f, 190f, 2.5f);
 
-            arena.AddExplosives((9f, -4.6f), (10f, -4.2f), (24f, -4.4f), (33f, 4.5f), (47f, -4.6f), (52f, -4.4f), (75f, 4.6f), (81f, -4.6f));
-            arena.AddHackZone();
+            arena.AddExplosives((9f, -4.6f), (10f, -4.2f), (24f, -4.4f), (32f, 8.4f), (48f, -8.4f), (50f, 8.4f), (75f, 6.5f), (81f, -6.5f));
             arena.AddMemory(19f, -4.4f);
-            arena.AddMemory(65f, -3.9f);
+            arena.AddMemory(30f, -8.4f);
             arena.Finish("FourthArena", 4, "NULL-SOVEREIGN", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), F(5f, 1f), P(7f, -3.5f)),
                 new PocketSpec("Breach B", 8f, 0, D(15f, 2f), X(17f, -1f), F(20f, 3f), R(21f, -3f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, X(34f, -3f), D(37f, 2f), F(47f, -2f), H(49f, 3f), X(51f, 0f)),
-                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, F(55f, -3f), D(56f, 3f), X(57f, 0f)),
-                new PocketSpec("Boss Climax", Gate2X + 4f, 2, N(78f, 0f), D(73f, -4f), F(75f, 4f), X(82f, 3f), R(80f, -3f)),
+                new PocketSpec("Escalation", 28f, 1, X(32f, -3f), D(36f, 6f), F(44f, -6f), H(46f, 3f), X(50f, 0f)),
+                new PocketSpec("Escalation B", 44f, 1, F(54f, -4f), D(56f, 3f), X(58f, 0f)),
+                new PocketSpec("Boss Climax", 66f, 2, N(80f, 0f), D(73f, -5f), F(75f, 5f), X(84f, 4f), R(82f, -4f)),
             });
         }
 
-        // ---------------------------------------------------------------- Sector 05: Rainy teal containment (final)
+        // ---------------------------------------------------------------- Sector 05: Rainy teal containment hall (final)
         [MenuItem("TheBond/Integration/Build Arena/05 Fifth Arena")]
         public static void BuildFifthArena()
         {
-            // The pathway converges on the capsule at the far east end, behind the boss arena.
-            var arena = new ArenaBuild("SECTOR 05 // RAINY TEAL CONTAINMENT", "FirstArena", true, RainyTeal, DeepTeal, new Color(0.82f, 0.96f, 1f),
-                Tiles(Row(2, -6, 76, 6), Row(2, 78, 88, 2), Row(0, 84, 84, 1), Row(4, 84, 84, 1)));
+            // A short, exposed rainy bridge, an antechamber, then the wide octagonal Final Containment Hall (26 x 24 m)
+            // framing the hero-lit containment capsule at its east end.
+            var capsule = new Vector3(81f, 0f, 0.3f);
+            var layout = new Layout { Style = "Rainy Bridge / Octagonal Containment Hall" }
+                .Room(-10, -6, 4, 6)       // entry court
+                .Room(4, -2, 20, 2)        // rainy entry bridge (4 m)
+                .Room(20, -6, 28, 6)       // gate 1 neck
+                .Room(28, -8, 50, 8)       // antechamber
+                .Room(50, -6, 58, 6)       // gate 2 neck
+                .Room(58, -8, 84, 8).Room(60, -10, 82, 10).Room(62, -12, 80, 12)   // octagonal containment hall
+                .Gate(26f, 0f).Gate(56f, 0f);
+            var arena = new ArenaBuild("SECTOR 05 // RAINY TEAL CONTAINMENT", "FirstArena", true, RainyTeal, DeepTeal, new Color(0.82f, 0.96f, 1f), layout,
+                (x, z) => (x >= 6 && x <= 20 && z == 2) || (x >= 60 && ((x - 60) * (x - 60) + z * z) % 52 < 6) || (x % 6 == 2 && z == -4));
             Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
 
             // The rescue objective: the 3.4 m capsule holding his physical body, framed by a barricade ring and
             // lit by a cold hero spot from the camera side so the glass, the body and the plinth all read.
-            PlaceProp(Load(Env + "ENV_ContainmentCapsule.fbx"), "Containment Capsule (Rescue Objective)", CapsulePosition, d);
-            SpotLight(l, "Capsule Hero Spot", CapsulePosition + new Vector3(-4.5f, 9f, -4.5f), CapsulePosition + new Vector3(0f, 1.4f, 0f), new Color(0.6f, 0.96f, 1f), 60f, 18f, 40f);
-            SpotLight(l, "Capsule Rim Spot", CapsulePosition + new Vector3(2.5f, 7f, 3.5f), CapsulePosition + new Vector3(0f, 2f, 0f), new Color(0.35f, 0.85f, 1f), 26f, 12f, 34f);
-            PointLight(l, "Capsule Glow", CapsulePosition + new Vector3(0f, 1.8f, -0.9f), Cyan, 4.5f, 6.5f);
-            PointLight(l, "Capsule Under Glow", CapsulePosition + new Vector3(0f, 0.4f, -1.1f), Cyan, 3f, 3.5f);
-            PointLight(l, "Capsule Crown Glow", CapsulePosition + new Vector3(0f, 3.8f, -0.4f), new Color(0.75f, 1f, 1f), 2.5f, 4f);
+            PlaceProp(Load(Env + "ENV_ContainmentCapsule.fbx"), "Containment Capsule (Rescue Objective)", capsule, d);
+            SpotLight(l, "Capsule Hero Spot", capsule + new Vector3(-4.5f, 9f, -4.5f), capsule + new Vector3(0f, 1.4f, 0f), new Color(0.6f, 0.96f, 1f), 60f, 18f, 40f);
+            SpotLight(l, "Capsule Rim Spot", capsule + new Vector3(2.5f, 7f, 3.5f), capsule + new Vector3(0f, 2f, 0f), new Color(0.35f, 0.85f, 1f), 26f, 12f, 34f);
+            PointLight(l, "Capsule Glow", capsule + new Vector3(0f, 1.8f, -0.9f), Cyan, 4.5f, 6.5f);
+            PointLight(l, "Capsule Under Glow", capsule + new Vector3(0f, 0.4f, -1.1f), Cyan, 3f, 3.5f);
+            PointLight(l, "Capsule Crown Glow", capsule + new Vector3(0f, 3.8f, -0.4f), new Color(0.75f, 1f, 1f), 2.5f, 4f);
 
             var barricade = Load(Env + "ENV_Barricade_2x1.fbx");
-            foreach (var (x, z, yaw) in new[] { (83.4f, -2.6f, 25f), (83.4f, 3.2f, -25f), (88.6f, -3.4f, -30f), (88.6f, 3.6f, 30f) })
+            foreach (var (x, z, yaw) in new[] { (77.4f, -2.6f, 25f), (77.4f, 3.2f, -25f), (82.6f, -4f, -30f), (82.6f, 4.6f, 30f) })
                 PlaceProp(barricade, "Barricade (Capsule Ring)", new Vector3(x, 0f, z), d, yaw);
-            foreach (var (x, z, yaw) in new[] { (0f, 1f, 70f), (10f, -2.5f, 15f), (20f, 2.8f, -20f), (20.5f, -3.6f, 10f),
-                         (34f, 1.5f, 20f), (40f, -2f, 80f), (49f, 3f, -15f), (53f, -1.5f, 25f),
-                         (68f, 2.8f, -20f), (70f, -3f, 15f) })
+            foreach (var (x, z, yaw) in new[] { (0f, 1f, 70f), (24f, 2.8f, -20f), (23.5f, -3.6f, 10f), (34f, 1.5f, 20f),
+                         (40f, -4f, 80f), (46f, 4f, -15f), (64f, 6f, -20f), (64f, -6f, 15f), (70f, 0f, 90f) })
                 PlaceProp(barricade, "Barricade", new Vector3(x, 0f, z), d, yaw);
             var pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
-            foreach (float x in new[] { 8f, 33f, 67f })
+            foreach (var (x, z) in new[] { (-4f, 4.9f), (32f, 6.9f), (46f, 6.9f), (65f, 10.9f), (77f, 10.9f) })
             {
-                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, 4.9f), d, CyanPillarYaw);
-                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, 4.1f), SoftCyan, 1.3f, 3.2f);
+                PlaceProp(pillar, "Data Pillar", new Vector3(x, 0f, z), d, CyanPillarYaw);
+                PointLight(l, "Data Pillar Glow", new Vector3(x, 2.2f, z - 0.8f), SoftCyan, 1.3f, 3.2f);
             }
             var rack = Load(Env + "ENV_ServerRack_1x0p7x2p2.fbx");
-            PlaceProp(rack, "Server Rack", new Vector3(88.6f, 0f, -5.1f), d, 90f);
-            PlaceProp(rack, "Server Rack", new Vector3(80f, 0f, -5.05f), d);
+            PlaceProp(rack, "Server Rack", new Vector3(82.6f, 0f, -7f), d, 90f);
+            PlaceProp(rack, "Server Rack", new Vector3(74f, 0f, -11.05f), d);
             var crate = Load(Env + "ENV_IndustrialCrate_1x1x0p8.fbx");
-            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 19f), (15f, -5f, 28f), (31f, -5f, 33f), (38f, 5f, -24f), (58f, -5f, 20f), (74f, 5f, -15f) })
+            foreach (var (x, z, yaw) in new[] { (-8.5f, 4.8f, 19f), (29f, -7f, 28f), (38f, 7f, -24f), (49f, -7f, 20f), (63f, 10.6f, -15f) })
                 PlaceProp(crate, "Industrial Crate", new Vector3(x, 0f, z), d, yaw);
-            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(89.2f, 0f, 1.6f), d, -90f);
-            PointLight(l, "Terminal Glow", new Vector3(88.7f, 1.3f, 1.6f), SoftCyan, 1.4f, 3f);
+            PlaceProp(Load(Env + "ENV_Terminal.fbx"), "Capsule Terminal", new Vector3(83.3f, 0f, -2.6f), d, -90f);
+            PointLight(l, "Terminal Glow", new Vector3(82.8f, 1.3f, -2.6f), SoftCyan, 1.4f, 3f);
 
             int n = 0;
-            for (float x = -4f; x <= 80f; x += 8f)
+            foreach (var (x, z) in new[] { (-6f, 5.3f), (2f, -5.3f), (8f, 1.6f), (14f, -1.6f), (20f, 1.6f), (30f, 7.3f), (38f, -7.3f), (46f, 7.3f),
+                         (60f, 7.3f), (64f, 11.3f), (72f, 11.3f), (64f, -11.3f), (72f, -11.3f) })
             {
                 bool red = n++ % 2 == 0;
-                PointLight(l, red ? "Warning Light (Red)" : "Warning Light (Amber)", new Vector3(x, 2.8f, 5.3f), red ? Warning : Amber, 1.5f, 4.5f);
+                PointLight(l, red ? "Warning Light (Red)" : "Warning Light (Amber)", new Vector3(x, 2.8f, z), red ? Warning : Amber, 1.5f, 4.5f);
             }
-            for (float x = 0f; x <= 88f; x += 10f)
-                PointLight(l, "Parapet Rim Glow", new Vector3(x, 0.6f, -5.5f), DeepTeal, 1.8f, 4f);
+            for (float x = 6f; x <= 18f; x += 6f)
+                PointLight(l, "Bridge Rim Glow", new Vector3(x, 0.6f, -1.6f), DeepTeal, 1.8f, 4f);
 
             GameObject towerB = Load(Env + "ENV_CityTower_B.fbx");
-            Towers(b, towerB, 38f, 33, new[] { 22f, 34f, 48f, 64f }, -6f, 170f, 10.5f, 1.2f, 2f, 0f);
+            Towers(b, towerB, 38f, 33, new[] { 26f, 38f, 52f, 68f }, -6f, 170f, 10.5f, 1.2f, 2f, 0f);
             Material tealAd = BillboardMaterial("M_Billboard_Teal", new Color(0.2f, 0.95f, 1f));
             foreach (float x in new[] { 10f, 46f, 84f, 122f, 156f })
             {
-                Billboard(b, new Vector3(x, WindowBandY(13f, 3.2f), 13f), 205f, 2.6f, tealAd);
-                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(13f, 4.6f), 11f), NeonCyan, 6f, 14f);
+                Billboard(b, new Vector3(x, WindowBandY(21f, 3.2f), 21f), 205f, 2.6f, tealAd);
+                PointLight(b, "Billboard Spill", new Vector3(x, WindowBandY(21f, 4.6f), 19f), NeonCyan, 6f, 14f);
             }
-            Overpass(b, 30f, WindowBandY(30f, 4.8f), -8f, 190f, 3.5f);
+            Overpass(b, 34f, WindowBandY(34f, 4.8f), -8f, 190f, 3.5f);
 
             arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.2f));
-            arena.AddExplosives((11f, -4.6f), (12f, -4.2f), (28f, 4.5f), (36f, -4.6f), (50f, 4.6f), (63f, -4.6f), (74f, -4.5f), (79f, 4.6f));
-            arena.AddHackZone();
-            arena.AddMemory(25f, -4.4f);
+            arena.AddExplosives((2f, -4.6f), (3f, -4.2f), (30f, 6f), (36f, -6.4f), (46f, 6.4f), (64f, -9f), (70f, 9f), (76f, -10f));
+            arena.AddMemory(32f, -6.4f);
             arena.Finish("FifthArena", 5, "AEGIS CONTAINMENT GUARD", new[]
             {
-                new PocketSpec("Breach A", float.NegativeInfinity, 0, P(3f, -3f), D(4f, 3f), F(6.5f, 0f)),
-                new PocketSpec("Breach B", 6f, 0, R(14f, -3.5f), D(16f, -1f), P(18f, 2f)),
-                new PocketSpec("Escalation", Gate1X + 2f, 1, H(36f, 2f), X(38f, -3f), R(48f, 3.5f), X(50f, -1f), F(52f, -3f)),
-                new PocketSpec(BreachPocket, float.PositiveInfinity, 1, R(55f, -3f), X(56f, 3f), F(57f, 0f)),
-                new PocketSpec("Boss Climax", Gate2X + 4f, 2, B(76f, 0f), R(72f, 3.8f), R(72f, -3.8f), X(80f, 3f), D(80f, -3f)),
+                new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), D(0f, 3f), F(2f, 0f)),
+                new PocketSpec("Breach B", 2f, 0, R(14f, 0f), D(18f, -1f), P(22f, 2f)),
+                new PocketSpec("Escalation", 28f, 1, H(34f, 2f), X(38f, -5f), R(44f, 5f), X(46f, -2f), F(48f, -5f)),
+                new PocketSpec("Escalation B", 40f, 1, R(52f, -3f), X(53f, 3f), F(54f, 0f)),
+                new PocketSpec("Boss Climax", 60f, 2, B(72f, 0f), R(68f, 6f), R(68f, -6f), X(76f, 8f), D(76f, -8f)),
             });
         }
 
@@ -644,6 +707,70 @@ namespace TheBond.Managers.EditorTools
             volume.sharedProfile = BuildVolumeProfile(look);
         }
 
+        /// <summary>
+        /// A sector floor plan: walkable rooms (metre rectangles on the 2 m grid), the two 12 m laser gates (centre x / z),
+        /// the east security-door wall and the optional side treasure rooms. Progress always runs along +X.
+        /// </summary>
+        sealed class Layout
+        {
+            public readonly List<RectInt> Rooms = new List<RectInt>();
+            public readonly List<Vector2> Gates = new List<Vector2>();
+            public readonly List<Treasure> TreasureRooms = new List<Treasure>();
+            public readonly List<RectInt> Bulkheads = new List<RectInt>();
+            public string Style = "";
+
+            /// <summary>Adds a walkable room from (x0, z0) to (x1, z1) in metres; all four must be even.</summary>
+            public Layout Room(int x0, int z0, int x1, int z1)
+            {
+                if (x0 % 2 != 0 || z0 % 2 != 0 || x1 % 2 != 0 || z1 % 2 != 0 || x1 <= x0 || z1 <= z0)
+                    throw new System.ArgumentException($"Room ({x0},{z0})-({x1},{z1}) must be even-aligned and non-empty");
+                Rooms.Add(new RectInt(x0, z0, x1 - x0, z1 - z0));
+                return this;
+            }
+
+            public Layout Gate(float x, float z) { Gates.Add(new Vector2(x, z)); return this; }
+
+            /// <summary>A solid divider block standing in a hole of the plan (visual only; the hole itself is not walkable).</summary>
+            public Layout Bulkhead(int x0, int z0, int x1, int z1) { Bulkheads.Add(new RectInt(x0, z0, x1 - x0, z1 - z0)); return this; }
+
+            /// <summary>A side treasure room: LootCache at <paramref name="cache"/>, an elite guard at <paramref name="guard"/> that wakes
+            /// once the player passes <paramref name="triggerX"/>. Optional: neither gates nor the sector clear wait for it.</summary>
+            public Layout TreasureRoom(string name, Vector3 cache, Vector3 guard, float triggerX)
+            {
+                TreasureRooms.Add(new Treasure { Name = name, Cache = cache, Guard = guard, TriggerX = triggerX });
+                return this;
+            }
+
+            HashSet<Vector2Int> cells;
+            public HashSet<Vector2Int> Cells
+            {
+                get
+                {
+                    if (cells != null) return cells;
+                    cells = new HashSet<Vector2Int>();
+                    foreach (RectInt r in Rooms)
+                        for (int x = r.xMin; x < r.xMax; x += 2)
+                            for (int z = r.yMin; z < r.yMax; z += 2)
+                                cells.Add(new Vector2Int(Mathf.FloorToInt(x / 2f), Mathf.FloorToInt(z / 2f)));
+                    return cells;
+                }
+            }
+
+            public bool Walkable(int cx, int cz) => Cells.Contains(new Vector2Int(cx, cz));
+            public bool WalkableAt(float x, float z) => Walkable(Mathf.FloorToInt(x / 2f), Mathf.FloorToInt(z / 2f));
+            public float MinX { get { float m = float.MaxValue; foreach (RectInt r in Rooms) m = Mathf.Min(m, r.xMin); return m; } }
+            public float MaxX { get { float m = float.MinValue; foreach (RectInt r in Rooms) m = Mathf.Max(m, r.xMax); return m; } }
+            public float MinZ { get { float m = float.MaxValue; foreach (RectInt r in Rooms) m = Mathf.Min(m, r.yMin); return m; } }
+            public float MaxZ { get { float m = float.MinValue; foreach (RectInt r in Rooms) m = Mathf.Max(m, r.yMax); return m; } }
+        }
+
+        sealed class Treasure
+        {
+            public string Name;
+            public Vector3 Cache, Guard;
+            public float TriggerX;
+        }
+
         sealed class ArenaBuild
         {
             readonly Scene scene;
@@ -651,126 +778,208 @@ namespace TheBond.Managers.EditorTools
             readonly string nextScene;
             readonly bool finalSector;
             readonly SectorLook look;
+            readonly Layout layout;
             readonly GameObject floor;
             Color rainColor;
             bool rain;
             public readonly Transform Dressing;
             public readonly Transform Lights;
             public readonly Transform Backdrop;
-
             readonly List<GateParts> gates = new List<GateParts>();
             readonly List<GameObject> terminals = new List<GameObject>();
 
             sealed class GateParts
             {
-                public float X;
+                public float X, Z;
                 public GameObject Root, Beams;
                 public Light Light;
             }
 
-            public ArenaBuild(string sectorTitle, string nextScene, bool finalSector, SectorLook look, Color facadeBand, Color barLight, Vector2Int[] detailTiles)
+            public ArenaBuild(string sectorTitle, string nextScene, bool finalSector, SectorLook look, Color facadeBand, Color barLight,
+                Layout layout, System.Func<int, int, bool> detailTile)
             {
                 this.look = look;
                 this.sectorTitle = sectorTitle;
                 this.nextScene = nextScene;
                 this.finalSector = finalSector;
+                this.layout = layout;
                 scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 ApplyLighting(look);
 
-                // Walkway: wet concrete tiles on the 2 m grid over one box collider (the NavMesh bakes on it).
-                floor = new GameObject("Corridor Floor");
-                var ground = new GameObject("Ground Collider");
-                ground.transform.SetParent(floor.transform);
-                var groundCollider = ground.AddComponent<BoxCollider>();
-                groundCollider.center = new Vector3((X0 + X1) / 2f, -0.1f, 0f);
-                groundCollider.size = new Vector3(X1 - X0, 0.2f, ZNorth - ZSouth);
+                // Floor: wet concrete tiles on the 2 m grid over one box collider per room (the NavMesh bakes on them).
+                floor = new GameObject("Arena Floor");
+                var ground = new GameObject("Ground Colliders").transform;
+                ground.SetParent(floor.transform);
+                int roomIndex = 0;
+                foreach (RectInt r in layout.Rooms)
+                {
+                    var box = new GameObject($"Room {++roomIndex} Ground").AddComponent<BoxCollider>();
+                    box.transform.SetParent(ground);
+                    box.center = new Vector3(r.center.x, -0.1f, r.center.y);
+                    box.size = new Vector3(r.width, 0.2f, r.height);
+                }
                 GameObject floorModel = Load(Env + "ENV_Floor_2x2.fbx");
                 GameObject detailModel = Load(Env + "ENV_FloorDetail_2x2.fbx");
-                var details = new HashSet<Vector2Int>(detailTiles);
-                for (int x = (int)X0 + 2; x <= (int)X1; x += 2)
-                    for (int z = (int)ZSouth + 2; z <= (int)ZNorth; z += 2)
-                    {
-                        bool detail = details.Contains(new Vector2Int(x, z));
-                        Place(detail ? detailModel : floorModel, detail ? "Floor Detail" : "Floor", new Vector3(x, 0f, z), floor.transform);
-                    }
-
-                var shell = new GameObject("Corridor Shell").transform;
-                // North: monumental window bays (yaw 180 puts the corridor face at Z 6, the exterior beyond).
-                GameObject window = Load(Env + "ENV_WindowWall_4x4.fbx");
-                for (float x = X0; x < X1; x += 4f)
-                    NoGlassShadow(Place(window, "Window Bay", new Vector3(x, 0f, ZNorth), shell, 180f));
-                // South (camera side) and west end: low glass parapet, never taller than 0.9 m.
-                GameObject parapet = Load(Env + "ENV_GlassParapet_2x1.fbx");
-                for (float x = X0; x < X1; x += 2f)
-                    NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x + 2f, 0f, ZSouth), shell));
-                for (float z = ZSouth; z < ZNorth; z += 2f)
-                    NoGlassShadow(Place(parapet, "Glass Parapet (West)", new Vector3(X0, 0f, z), shell, 90f));
-                // East end: facility wall with the sector's security door.
-                GameObject wall = Load(Env + "ENV_Wall_2x3.fbx");
-                GameObject door = Load(Env + "ENV_SecurityDoor_2x3.fbx");
-                for (float z = ZSouth; z < ZNorth; z += 2f)
+                foreach (Vector2Int c in layout.Cells)
                 {
-                    bool isDoor = Mathf.Approximately(z, 0f);
-                    Place(isDoor ? door : wall, isDoor ? "East Security Door" : "East Wall", new Vector3(X1, 0f, z), shell, 90f);
+                    int x = c.x * 2 + 2, z = c.y * 2 + 2;   // a tile's root is its max corner: it covers [root-2, root]
+                    bool detail = detailTile(x, z);
+                    Place(detail ? detailModel : floorModel, detail ? "Floor Detail" : "Floor", new Vector3(x, 0f, z), floor.transform);
                 }
-                PointLight(shell, "Security Door Glow", new Vector3(X1 - 0.8f, 2.4f, 1f), Amber, 1.8f, 4f);
-                // Invisible barriers: 3 m tall behind the parapets for movement, 4 m along the window wall.
-                Barrier(shell, "North Barrier", new Vector3((X0 + X1) / 2f, 2f, ZNorth + 0.25f), new Vector3(X1 - X0, 4f, 0.5f));
-                Barrier(shell, "South Barrier", new Vector3((X0 + X1) / 2f, 1.5f, ZSouth - 0.1f), new Vector3(X1 - X0, 3f, 0.3f));
-                Barrier(shell, "West Barrier", new Vector3(X0 - 0.1f, 1.5f, 0f), new Vector3(0.3f, 3f, ZNorth - ZSouth));
-                Barrier(shell, "East Barrier", new Vector3(X1, 1.5f, 0f), new Vector3(0.3f, 3f, ZNorth - ZSouth));
-                BuildFacade(shell, look, facadeBand);
+
+                var shell = new GameObject("Arena Shell").transform;
+                BuildEdges(shell);
+                BuildBulkheads(shell, facadeBand);
+                BuildFacade(shell, facadeBand);
 
                 Dressing = new GameObject("Set Dressing").transform;
                 Lights = new GameObject("Accent Lights").transform;
                 Backdrop = new GameObject("Megacity Backdrop").transform;
-                BuildCeilingLights(look, barLight);
+                BuildCeilingLights(barLight);
                 BuildZoneGates();
             }
 
-            // ENV_CeilingLightBar_6x1 fixtures hung along the north edge (high enough that the 45 degree camera
-            // only loses floor beyond the window wall behind them) and bright downward fill spots over the lane.
-            static void BuildCeilingLights(SectorLook look, Color tint)
+            bool NothingNorth(int cx, int cz) { for (int z = cz + 1; z <= cz + 40; z++) if (layout.Walkable(cx, z)) return false; return true; }
+            bool NothingSouth(int cx, int cz) { for (int z = cz - 1; z >= cz - 40; z--) if (layout.Walkable(cx, z)) return false; return true; }
+            bool NothingWest(int cx, int cz) { for (int x = cx - 1; x >= cx - 60; x--) if (layout.Walkable(x, cz)) return false; return true; }
+
+            // Every plan edge gets a piece and an invisible barrier. Only the northernmost (+Z) edges are tall (window bays,
+            // 2 m wall panels where a 4 m bay does not fit), the east end of the sector is the security-door wall, and every
+            // other edge is a 0.9 m glass parapet, so nothing tall ever stands between the 45 degree camera and the player.
+            void BuildEdges(Transform shell)
+            {
+                GameObject window = Load(Env + "ENV_WindowWall_4x4.fbx");
+                GameObject wall = Load(Env + "ENV_Wall_2x3.fbx");
+                GameObject door = Load(Env + "ENV_SecurityDoor_2x3.fbx");
+                GameObject parapet = Load(Env + "ENV_GlassParapet_2x1.fbx");
+                int endCx = Mathf.RoundToInt(layout.MaxX / 2f) - 1;
+                var tallNorth = new SortedSet<(int z, int x)>();
+                var barriers = new List<(Vector3 from, Vector3 to, float height, Vector3 offset, float thickness)>();
+                foreach (Vector2Int c in layout.Cells)
+                {
+                    float x = c.x * 2f, z = c.y * 2f;
+                    if (!layout.Walkable(c.x, c.y + 1))
+                    {
+                        if (NothingNorth(c.x, c.y)) tallNorth.Add((c.y, c.x));
+                        else NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x, 0f, z + 2f), shell, 180f));
+                        barriers.Add((new Vector3(x, 0f, z + 2f), new Vector3(x + 2f, 0f, z + 2f), NothingNorth(c.x, c.y) ? 4f : 3f, new Vector3(0f, 0f, 0.25f), 0.5f));
+                    }
+                    if (!layout.Walkable(c.x, c.y - 1))
+                    {
+                        NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x + 2f, 0f, z), shell));
+                        barriers.Add((new Vector3(x, 0f, z), new Vector3(x + 2f, 0f, z), 3f, new Vector3(0f, 0f, -0.1f), 0.3f));
+                    }
+                    if (!layout.Walkable(c.x - 1, c.y))
+                    {
+                        NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x, 0f, z), shell, 90f));
+                        barriers.Add((new Vector3(x, 0f, z), new Vector3(x, 0f, z + 2f), 3f, new Vector3(-0.1f, 0f, 0f), 0.3f));
+                    }
+                    if (!layout.Walkable(c.x + 1, c.y))
+                    {
+                        if (c.x == endCx)
+                        {
+                            bool isDoor = Mathf.Approximately(z, 0f);
+                            Place(isDoor ? door : wall, isDoor ? "East Security Door" : "East Wall", new Vector3(x + 2f, 0f, z), shell, 90f);
+                        }
+                        else NoGlassShadow(Place(parapet, "Glass Parapet", new Vector3(x + 2f, 0f, z + 2f), shell, 270f));
+                        barriers.Add((new Vector3(x + 2f, 0f, z), new Vector3(x + 2f, 0f, z + 2f), 3f, Vector3.zero, 0.3f));
+                    }
+                }
+                // Tall north runs: 4 m window bays, a 2 m wall panel for an odd tail.
+                var runs = new List<(int z, int x0, int x1)>();
+                foreach (var (cz, cx) in tallNorth)
+                {
+                    if (runs.Count > 0 && runs[runs.Count - 1].z == cz && runs[runs.Count - 1].x1 == cx) runs[runs.Count - 1] = (cz, runs[runs.Count - 1].x0, cx + 1);
+                    else runs.Add((cz, cx, cx + 1));
+                }
+                foreach (var (cz, cx0, cx1) in runs)
+                {
+                    float zEdge = cz * 2f + 2f;
+                    int cx = cx0;
+                    for (; cx + 2 <= cx1; cx += 2) NoGlassShadow(Place(window, "Window Bay", new Vector3(cx * 2f, 0f, zEdge), shell, 180f));
+                    if (cx < cx1) Place(wall, "North Wall Panel", new Vector3(cx * 2f, 0f, zEdge), shell, 180f);
+                }
+                foreach (var (from, to, height, offset, thickness) in barriers)
+                {
+                    Vector3 mid = (from + to) / 2f + offset + Vector3.up * height / 2f;
+                    bool alongX = Mathf.Abs(to.x - from.x) > 0.01f;
+                    Barrier(shell, "Edge Barrier", mid, alongX ? new Vector3(2.2f, height, thickness) : new Vector3(thickness, height, 2.2f));
+                }
+                PointLight(shell, "Security Door Glow", new Vector3(layout.MaxX - 0.8f, 2.4f, 1f), Amber, 1.8f, 4f);
+            }
+
+            // Divider bulkheads: dark armoured blocks with a lit band, filling holes in the plan (the edges around them are parapets).
+            void BuildBulkheads(Transform shell, Color key)
+            {
+                if (layout.Bulkheads.Count == 0) return;
+                Material armour = SceneMaterial("M_BulkheadArmour", new Color(0.07f, 0.07f, 0.085f), Color.black, 0.55f);
+                Material band = SceneMaterial("M_BulkheadBand_" + ColorUtility.ToHtmlStringRGB(key), key * 0.25f, key * 2.4f, 0.6f);
+                foreach (RectInt r in layout.Bulkheads)
+                {
+                    Slab(shell, "Divider Bulkhead", new Vector3(r.center.x, 0.6f, r.center.y), new Vector3(r.width - 0.3f, 1.2f, r.height - 0.3f), armour);
+                    Slab(shell, "Divider Bulkhead Band", new Vector3(r.center.x, 1.22f, r.center.y), new Vector3(r.width - 0.5f, 0.05f, r.height - 0.5f), band);
+                }
+            }
+
+            // ENV_CeilingLightBar_6x1 fixtures hung along the tall north edges, and downward fill spots on a grid over every room.
+            void BuildCeilingLights(Color tint)
             {
                 var root = new GameObject("Ceiling Lights").transform;
                 GameObject bar = Load(Env + "ENV_CeilingLightBar_6x1.fbx");
                 Color fill = Color.Lerp(Color.white, tint, 0.35f);
-                for (float x = X0 + 6f; x <= X1 - 4f; x += LightBarSpacing)
+                var spots = new List<Vector2>();
+                foreach (RectInt r in layout.Rooms)
                 {
-                    GameObject fixture = Place(bar, "Ceiling Light Bar", new Vector3(x, 4.3f, 4.7f), root);
-                    foreach (Renderer r in fixture.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
-                    SpotLight(root, "Ceiling Fill", new Vector3(x, 6.5f, 0.5f), new Vector3(x, 0f, 0.2f), fill, look.BarFill, 12f, 112f);
-                    PointLight(root, "Ceiling Bar Glow", new Vector3(x, 3.8f, 4.4f), fill, 1.6f, 4.5f);
+                    int nx = Mathf.Max(1, Mathf.RoundToInt(r.width / LightBarSpacing));
+                    int nz = Mathf.Max(1, Mathf.RoundToInt(r.height / 9f));
+                    for (int i = 0; i < nx; i++)
+                        for (int j = 0; j < nz; j++)
+                        {
+                            var p = new Vector2(r.xMin + r.width * (i + 0.5f) / nx, r.yMin + r.height * (j + 0.5f) / nz);
+                            if (spots.Exists(s => (s - p).sqrMagnitude < 36f)) continue;
+                            spots.Add(p);
+                            SpotLight(root, "Ceiling Fill", new Vector3(p.x, 6.5f, p.y + 0.3f), new Vector3(p.x, 0f, p.y), fill, look.BarFill, 12f, 112f);
+                        }
+                    // A light bar along the room's north edge where that edge is tall.
+                    int cz = r.yMax / 2 - 1;
+                    for (float x = r.xMin + 4f; x <= r.xMax - 3f; x += LightBarSpacing)
+                    {
+                        int cx = Mathf.FloorToInt(x / 2f);
+                        if (layout.Walkable(cx, cz + 1) || !layout.Walkable(cx, cz)) continue;
+                        GameObject fixture = Place(bar, "Ceiling Light Bar", new Vector3(x, 4.3f, r.yMax - 1.3f), root);
+                        foreach (Renderer rr in fixture.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = ShadowCastingMode.Off;
+                        PointLight(root, "Ceiling Bar Glow", new Vector3(x, 3.8f, r.yMax - 1.6f), fill, 1.6f, 4.5f);
+                    }
                 }
             }
 
-            // Two ENV_LaserGate_12x4 gates (yaw 90, across the width) and the two buff terminals before them.
+            // Two ENV_LaserGate_12x4 gates (yaw 90, across a 12 m neck) and the two buff terminals just before them.
             // Pylon colliders go into the NavMesh bake; the beam barrier is added after the bake (see Finish).
             void BuildZoneGates()
             {
                 var root = new GameObject("Zone Gates").transform;
                 GameObject gateModel = Load(Env + "ENV_LaserGate_12x4.fbx");
                 GameObject terminalModel = Load(Env + "ENV_BuffTerminal_1x2.fbx");
-                for (int i = 0; i < GateXs.Length; i++)
+                for (int i = 0; i < layout.Gates.Count; i++)
                 {
-                    float x = GateXs[i];
-                    GameObject gate = Place(gateModel, $"Laser Gate {i + 1}", new Vector3(x, 0f, 0f), root, 90f);
+                    float x = layout.Gates[i].x, zc = layout.Gates[i].y;
+                    GameObject gate = Place(gateModel, $"Laser Gate {i + 1}", new Vector3(x, 0f, zc), root, 90f);
                     Transform beams = FindChild(gate.transform, "BarrierBeams");
                     if (beams == null) throw new System.InvalidOperationException("ENV_LaserGate_12x4 has no BarrierBeams child");
-                    foreach (float z in new[] { -5.55f, 5.55f })
-                        Barrier(gate.transform, "Gate Pylon", new Vector3(x, 1.7f, z), new Vector3(0.9f, 3.4f, 0.9f));
+                    foreach (float dz in new[] { -5.55f, 5.55f })
+                        Barrier(gate.transform, "Gate Pylon", new Vector3(x, 1.7f, zc + dz), new Vector3(0.9f, 3.4f, 0.9f));
                     var light = new GameObject("Gate Light");
                     light.transform.SetParent(gate.transform);
-                    light.transform.position = new Vector3(x - 0.8f, 2f, 0f);
+                    light.transform.position = new Vector3(x - 0.8f, 2f, zc);
                     Light l = light.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = Warning;
                     l.intensity = 3f;
                     l.range = 7f;
                     l.shadows = LightShadows.None;
-                    gates.Add(new GateParts { X = x, Root = gate, Beams = beams.gameObject, Light = l });
+                    gates.Add(new GateParts { X = x, Z = zc, Root = gate, Beams = beams.gameObject, Light = l });
 
-                    GameObject terminal = PlaceProp(terminalModel, $"Buff Terminal {i + 1}", TerminalPositions[i], root, 180f);
+                    GameObject terminal = PlaceProp(terminalModel, $"Buff Terminal {i + 1}", new Vector3(x - 3.5f, 0f, zc + 4.55f), root, 180f);
                     terminals.Add(terminal);
                 }
             }
@@ -783,64 +992,20 @@ namespace TheBond.Managers.EditorTools
 
             readonly List<Vector3> explosives = new List<Vector3>();
             readonly List<Vector3> memories = new List<Vector3>();
-            GameObject hackRoot, hackNode;
 
             /// <summary>COMBAT's ExplosiveNode canisters, placed after the NavMesh bake.</summary>
             public void AddExplosives(params (float x, float z)[] spots)
             {
-                foreach (var (x, z) in spots) explosives.Add(new Vector3(x, 0f, z));
+                foreach (var (x, z) in spots)
+                {
+                    if (!layout.WalkableAt(x, z)) throw new System.InvalidOperationException($"ExplosiveNode at ({x}, {z}) is off the floor plan");
+                    explosives.Add(new Vector3(x, 0f, z));
+                }
             }
 
             public void AddMemory(float x, float z) => memories.Add(new Vector3(x, 0f, z));
 
-            /// <summary>Zone 2 "Hold the Ring" Sync Breach: data node (baked as cover) and its glowing ring.</summary>
-            public void AddHackZone()
-            {
-                hackRoot = new GameObject("Sync Breach Ring");
-                hackRoot.transform.position = HackRingCentre;
-                hackNode = PlaceProp(Load(Env + "ENV_DataPillar_1x1x3.fbx"), "Breach Data Node", new Vector3(HackRingCentre.x, 0f, 4.9f), hackRoot.transform, CyanPillarYaw);
-                Material ring = TransparentGlow("M_BreachRing", new Color(0.25f, 0.95f, 1f, 0.22f), new Color(0.2f, 0.9f, 1f) * 1.4f);
-                Material fill = TransparentGlow("M_BreachFill", new Color(0.35f, 1f, 1f, 0.4f), new Color(0.3f, 1f, 1f) * 2.2f);
-                Disc(hackRoot.transform, "Ring Floor", HackRingRadius * 2f, 0.012f, ring);
-                Disc(hackRoot.transform, "Breach Progress Disc", 0.01f, 0.02f, fill);
-                var edge = new GameObject("Ring Edge").AddComponent<LineRenderer>();
-                edge.transform.SetParent(hackRoot.transform, false);
-                edge.useWorldSpace = false;
-                edge.loop = true;
-                edge.positionCount = 72;
-                for (int i = 0; i < 72; i++)
-                {
-                    float a = i * Mathf.PI * 2f / 72f;
-                    edge.SetPosition(i, new Vector3(Mathf.Cos(a) * HackRingRadius, 0.04f, Mathf.Sin(a) * HackRingRadius));
-                }
-                edge.widthMultiplier = 0.09f;
-                edge.sharedMaterial = TransparentGlow("M_BreachEdge", new Color(0.4f, 1f, 1f, 0.95f), new Color(0.3f, 1f, 1f) * 3f);
-                edge.shadowCastingMode = ShadowCastingMode.Off;
-                var beam = new GameObject("Partner Breach Beam").AddComponent<LineRenderer>();
-                beam.transform.SetParent(hackRoot.transform, false);
-                beam.positionCount = 2;
-                beam.widthMultiplier = 0.06f;
-                beam.sharedMaterial = edge.sharedMaterial;
-                beam.shadowCastingMode = ShadowCastingMode.Off;
-                PointLight(hackRoot.transform, "Ring Light", HackRingCentre + new Vector3(0f, 1.4f, -0.5f), new Color(0.3f, 0.95f, 1f), 3f, 6f);
-            }
-
-            static void Disc(Transform parent, string name, float diameter, float height, Material material)
-            {
-                var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                disc.name = name;
-                Object.DestroyImmediate(disc.GetComponent<Collider>());
-                disc.transform.SetParent(parent, false);
-                disc.transform.localPosition = new Vector3(0f, height, 0f);
-                disc.transform.localScale = new Vector3(diameter, height * 0.5f, diameter);
-                var r = disc.GetComponent<MeshRenderer>();
-                r.sharedMaterial = material;
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                r.receiveShadows = false;
-            }
-
-            void FinishHazards(Transform player, Transform partner, EncounterDirector encounter, List<EncounterDirector.Pocket> pockets,
-                List<ZoneDirector.Zone> zones, int sectorNumber)
+            void FinishHazards(Transform player, int sectorNumber)
             {
                 var hazards = new GameObject("Hazards").transform;
                 GameObject nodePrefab = Load("Assets/Prefabs/Combat/ExplosiveNode.prefab");
@@ -851,16 +1016,6 @@ namespace TheBond.Managers.EditorTools
                     var so = new SerializedObject(node.GetComponent<TheBond.Combat.ExplosiveNode>());
                     so.FindProperty("player").objectReferenceValue = playerHealth;
                     so.ApplyModifiedPropertiesWithoutUndo();
-                }
-
-                if (hackRoot != null)
-                {
-                    int pocketIndex = pockets.FindIndex(p => p.name == BreachPocket);
-                    var hack = hackRoot.AddComponent<HackZone>();
-                    hack.Configure(player, partner, hackNode.transform, HackRingRadius, encounter, pocketIndex,
-                        hackRoot.transform.Find("Breach Progress Disc"), hackRoot.GetComponentsInChildren<LineRenderer>()[1],
-                        hackRoot.GetComponentInChildren<Light>());
-                    zones[1].breach = hack;
                 }
 
                 var memoryRoot = new GameObject("Memory Nodes").transform;
@@ -891,8 +1046,44 @@ namespace TheBond.Managers.EditorTools
                 }
             }
 
+            // Side treasure rooms: COMBAT's LootCache (placed after the bake, like the canisters) under a gold-cyan spot,
+            // guarded by one elite HeavyEnforcer in its own pocket. Neither the gates nor the sector clear wait for them.
+            List<EncounterDirector.Pocket> FinishTreasure(Transform player, Transform enemyRoot)
+            {
+                var pockets = new List<EncounterDirector.Pocket>();
+                if (layout.TreasureRooms.Count == 0) return pockets;
+                var root = new GameObject("Treasure Rooms").transform;
+                GameObject cachePrefab = Load("Assets/Prefabs/Combat/LootCache.prefab");
+                GameObject guardPrefab = Load(EnemyFolder + "HeavyEnforcerEnemy.prefab");
+                foreach (Treasure t in layout.TreasureRooms)
+                {
+                    if (!layout.WalkableAt(t.Cache.x, t.Cache.z) || !layout.WalkableAt(t.Guard.x, t.Guard.z))
+                        throw new System.InvalidOperationException(t.Name + " cache or guard is off the floor plan");
+                    var room = new GameObject(t.Name).transform;
+                    room.SetParent(root);
+                    room.position = t.Cache;
+                    Place(cachePrefab, "LootCache", t.Cache, room, 180f);
+                    SpotLight(room, "Treasure Spot", t.Cache + new Vector3(-1.5f, 6f, -1.5f), t.Cache + Vector3.up * 0.5f, new Color(1f, 0.85f, 0.5f), 22f, 9f, 40f);
+                    PointLight(room, "Treasure Glow", t.Cache + new Vector3(0f, 1.2f, -0.8f), new Color(0.35f, 0.95f, 1f), 2.2f, 4f);
+                    GameObject guard = Place(guardPrefab, "Elite Guard (HeavyEnforcerEnemy)", t.Guard, enemyRoot, -90f);
+                    var pursuer = guard.GetComponent<EnemyPursuer>();
+                    pursuer.SetTarget(player);
+                    var behaviours = new List<Behaviour> { pursuer };
+                    if (guard.TryGetComponent(out EnemyContactAttack contact)) behaviours.Add(contact);
+                    if (guard.TryGetComponent(out EnemyRangedAttack ranged)) behaviours.Add(ranged);
+                    if (guard.TryGetComponent(out EnemyRadialBurst burst)) behaviours.Add(burst);
+                    pockets.Add(new EncounterDirector.Pocket { name = t.Name + " Guard", triggerX = t.TriggerX, enemies = new[] { guard.GetComponent<Health>() }, behaviours = behaviours.ToArray() });
+                }
+                return pockets;
+            }
+
             public void Finish(string sceneName, int sectorNumber, string bossName, PocketSpec[] pockets)
             {
+                if (!layout.WalkableAt(PlayerSpawn.x, PlayerSpawn.z)) throw new System.InvalidOperationException(sceneName + ": the player spawn is off the floor plan");
+                foreach (PocketSpec spec in pockets)
+                    foreach (Spawn spawn in spec.Spawns)
+                        if (!layout.WalkableAt(spawn.Position.x, spawn.Position.z))
+                            throw new System.InvalidOperationException($"{sceneName}: {spawn.Kind} in {spec.Name} at {spawn.Position} is off the floor plan");
                 BakeNavMesh(floor, sceneName);
                 // Closed gates: a solid beam barrier plus a carving NavMesh obstacle, both switched off when the zone clears.
                 var gateBarriers = new List<(BoxCollider barrier, NavMeshObstacle obstacle)>();
@@ -900,9 +1091,9 @@ namespace TheBond.Managers.EditorTools
                 {
                     var block = new GameObject("Beam Barrier");
                     block.transform.SetParent(gate.Root.transform);
-                    block.transform.SetPositionAndRotation(new Vector3(gate.X, 2f, 0f), Quaternion.identity);
+                    block.transform.SetPositionAndRotation(new Vector3(gate.X, 2f, gate.Z), Quaternion.identity);
                     var box = block.AddComponent<BoxCollider>();
-                    box.size = new Vector3(0.5f, 4f, ZNorth - ZSouth);
+                    box.size = new Vector3(0.5f, 4f, 12f);
                     var obstacle = block.AddComponent<NavMeshObstacle>();
                     obstacle.shape = NavMeshObstacleShape.Box;
                     obstacle.size = box.size;
@@ -973,6 +1164,7 @@ namespace TheBond.Managers.EditorTools
                     pocket.behaviours = behaviours.ToArray();
                     encounterPockets.Add(pocket);
                 }
+                encounterPockets.AddRange(FinishTreasure(player.transform, enemyRoot.transform));
 
                 var flow = new GameObject("Arena Flow").AddComponent<ArenaFlow>();
                 flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
@@ -996,18 +1188,21 @@ namespace TheBond.Managers.EditorTools
                     }
                     zones.Add(zone);
                 }
-                FinishHazards(player.transform, partner.transform, flow.GetComponent<EncounterDirector>(), encounterPockets, zones, sectorNumber);
+                FinishHazards(player.transform, sectorNumber);
                 flow.gameObject.AddComponent<ZoneDirector>().Configure(player.transform, zones, bossHealth, bossMarker, bossPursuer, bossName);
                 flow.gameObject.AddComponent<HazardFeedback>();
                 flow.gameObject.AddComponent<BondSynergy>().Configure(player.GetComponent<PlayerStats>(), player.GetComponent<PlayerBondSync>(),
                     player.GetComponent<Health>(), partner.GetComponent<PartnerAutoAttack>(), partner.GetComponentInChildren<PartnerBondTether>(true));
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
+                flow.gameObject.AddComponent<RunLoot>();
                 var hud = flow.gameObject.AddComponent<ArenaHud>();
                 hud.Configure(flow);
                 hud.ConfigureCardArt(LoadCardArt());
+                var plan = flow.gameObject.AddComponent<SectorLayout>();
+                plan.Configure(layout.Style, layout.Rooms.ToArray(), layout.TreasureRooms.Count);
                 EditorSceneManager.SaveScene(scene, GameSceneFolder + sceneName + ".unity");
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[ArenaSceneBuilder] Built {sceneName}: " + Roster(pockets));
+                Debug.Log($"[ArenaSceneBuilder] Built {sceneName} ({layout.Style}): " + Roster(pockets) + $" + {layout.TreasureRooms.Count} treasure room guard(s).");
             }
 
             static BuffTerminal MakeTerminal(GameObject instance, Transform player)
@@ -1051,7 +1246,7 @@ namespace TheBond.Managers.EditorTools
                     foreach (Spawn s in p.Spawns)
                         counts[s.Kind] = counts.TryGetValue(s.Kind, out int c) ? c + 1 : 1;
                 int Get(Kind k) => counts.TryGetValue(k, out int v) ? v : 0;
-                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss in {pockets.Length} pockets.";
+                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss in {pockets.Length} pockets";
             }
 
             static string PrefabName(Kind kind) => kind switch
@@ -1066,19 +1261,45 @@ namespace TheBond.Managers.EditorTools
                 _ => "FastDigitalEnemy",
             };
 
-            // The corridor's outer skin drops away below the parapet: dark cladding with lit bands.
-            static void BuildFacade(Transform parent, SectorLook look, Color band)
+            // The plan's outer skin drops away below the parapets: dark cladding with lit bands under the camera-side
+            // (south and west) edges, and an underside slab below every room.
+            void BuildFacade(Transform parent, Color band)
             {
                 var facade = new GameObject("Outer Facade").transform;
                 facade.SetParent(parent);
                 Material slab = SceneMaterial("M_FacadeSlab", new Color(0.05f, 0.05f, 0.06f), Color.black, 0.55f);
                 Material lit = SceneMaterial("M_FacadeBand_" + ColorUtility.ToHtmlStringRGB(band), band * 0.25f, band * 2.2f, 0.6f);
-                float length = X1 - X0 + 4f, centre = (X0 + X1) / 2f;
-                Slab(facade, "Facade South", new Vector3(centre, -20.2f, ZSouth - 0.75f), new Vector3(length, 40f, 1.2f), slab);
-                Slab(facade, "Facade West", new Vector3(X0 - 0.8f, -20.2f, 0f), new Vector3(1.2f, 40f, ZNorth - ZSouth + 2f), slab);
-                foreach (float y in new[] { -1.6f, -5.2f, -9.4f, -14f })
-                    Slab(facade, "Facade Light Band", new Vector3(centre, y, ZSouth - 1.38f), new Vector3(length, 0.12f, 0.06f), lit);
-                Slab(facade, "Walkway Underside", new Vector3(centre, -0.6f, 0f), new Vector3(length, 0.8f, ZNorth - ZSouth + 1.4f), slab);
+                foreach (RectInt r in layout.Rooms)
+                    Slab(facade, "Walkway Underside", new Vector3(r.center.x, -0.6f, r.center.y), new Vector3(r.width + 0.6f, 0.8f, r.height + 0.6f), slab);
+                // Merge the outer south / west cells into runs so each straight stretch is one slab.
+                var south = new SortedSet<(int z, int x)>();
+                var west = new SortedSet<(int x, int z)>();
+                foreach (Vector2Int c in layout.Cells)
+                {
+                    if (NothingSouth(c.x, c.y)) south.Add((c.y, c.x));
+                    if (NothingWest(c.x, c.y)) west.Add((c.x, c.y));
+                }
+                foreach (var (cz, x0, x1) in Runs(south))
+                {
+                    float z = cz * 2f, cx = x0 + x1, len = (x1 - x0) * 2f + 0.05f;   // cx: centre x in metres (x0*2 + x1*2) / 2
+                    Slab(facade, "Facade South", new Vector3(cx, -20.2f, z - 0.75f), new Vector3(len, 40f, 1.2f), slab);
+                    foreach (float y in new[] { -1.6f, -5.2f, -9.4f, -14f })
+                        Slab(facade, "Facade Light Band", new Vector3(cx, y, z - 1.38f), new Vector3(len, 0.12f, 0.06f), lit);
+                }
+                foreach (var (cx, z0, z1) in Runs(west))
+                    Slab(facade, "Facade West", new Vector3(cx * 2f - 0.8f, -20.2f, z0 + z1), new Vector3(1.2f, 40f, (z1 - z0) * 2f + 0.05f), slab);
+            }
+
+            /// <summary>Consecutive cells along the second key, grouped by the first: (key, start, end exclusive) in cell units.</summary>
+            static List<(int key, int from, int to)> Runs(SortedSet<(int key, int at)> cells)
+            {
+                var runs = new List<(int, int, int)>();
+                foreach (var (key, at) in cells)
+                {
+                    if (runs.Count > 0 && runs[runs.Count - 1].Item1 == key && runs[runs.Count - 1].Item3 == at) runs[runs.Count - 1] = (key, runs[runs.Count - 1].Item2, at + 1);
+                    else runs.Add((key, at, at + 1));
+                }
+                return runs;
             }
         }
 

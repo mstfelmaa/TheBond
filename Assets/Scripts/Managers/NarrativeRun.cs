@@ -1,6 +1,7 @@
 using TheBond.Bond;
 using TheBond.Narrative;
 using TheBond.Player;
+using TheBond.Shared;
 using UnityEngine;
 
 namespace TheBond.Managers
@@ -22,13 +23,16 @@ namespace TheBond.Managers
         /// <summary>True when the next Sector 01 arrival should add NarrativeScript.RetryEntry.</summary>
         public static bool RetryPending { get; private set; }
 
-        /// <summary>Fresh run: Bond back to 50, no replies picked, no run upgrades, no retry line.</summary>
+        /// <summary>Fresh run: Bond back to 50, no replies picked, no run upgrades, no RAM, no retry line.</summary>
         public static void ResetRun()
         {
             Bond.Reset();
             for (int i = 0; i < chosen.Length; i++) chosen[i] = -1;
             RetryPending = false;
             PlayerUpgradeRun.Reset();
+            RunEconomy.ResetRun();
+            RunLoot.ResetRunTotals();
+            BuffTerminal.ResetRunPicks();
         }
 
         /// <summary>Full-run retry: a fresh run whose Sector 01 arrival adds the retry line.</summary>

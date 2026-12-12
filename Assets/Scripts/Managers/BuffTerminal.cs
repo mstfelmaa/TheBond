@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TheBond.Player;
+using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,11 +10,25 @@ namespace TheBond.Managers
     /// <summary>
     /// A mid-corridor buff terminal (ENV_BuffTerminal_1x2). Dark until its zone is cleared; then it lights up and
     /// offers three random catalog upgrades the run does not own yet. Walking up to it, or pressing E nearby,
-    /// raises OpenRequested (ArenaHud shows the card picker). One pick per terminal.
+    /// raises OpenRequested (ArenaHud shows the card picker). One pick per terminal: the run's first pick is free, every
+    /// later one costs <see cref="PickCost"/> RAM, and <see cref="Reroll"/> swaps the offer for three fresh unowned cards
+    /// for <see cref="RerollCost"/> RAM.
     /// </summary>
     public class BuffTerminal : MonoBehaviour
     {
         public const int OfferSize = 3;
+        /// <summary>RAM for every card pick after the run's first (which is free), and for one reroll.</summary>
+        public const int PickCost = 25, RerollCost = 20;
+
+        static int runPicks;
+        /// <summary>Cards installed from terminals this run (reset with the run).</summary>
+        public static int RunPicks => runPicks;
+        /// <summary>RAM the next pick costs: 0 for the run's first, then <see cref="PickCost"/>.</summary>
+        public static int NextPickCost => runPicks == 0 ? 0 : PickCost;
+        public static void ResetRunPicks() => runPicks = 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() => runPicks = 0;
 
         [SerializeField] Transform player;
         [SerializeField, Min(0.5f)] float autoOpenRadius = 2f;
@@ -33,6 +48,8 @@ namespace TheBond.Managers
 
         /// <summary>Raised when the player walks up to (or presses E at) a ready terminal.</summary>
         public event Action<BuffTerminal> OpenRequested;
+        /// <summary>Raised after a reroll replaces the offer.</summary>
+        public event Action<BuffTerminal> OfferChanged;
         /// <summary>Raised after a card is installed.</summary>
         public event Action<BuffTerminal, StatusEffect> Installed;
 
@@ -57,16 +74,47 @@ namespace TheBond.Managers
 
         void RollOffer()
         {
+            var previous = new List<StatusEffect>(offer);
             offer.Clear();
-            var pool = new List<StatusEffect>();
+            var fresh = new List<StatusEffect>();
+            var repeat = new List<StatusEffect>();
             foreach (StatusEffect e in PlayerStatusPresets.Catalog)
-                if (!PlayerUpgradeRun.Contains(e.Id)) pool.Add(e);
-            for (int i = 0; i < OfferSize && pool.Count > 0; i++)
             {
-                int pick = UnityEngine.Random.Range(0, pool.Count);
-                offer.Add(pool[pick]);
-                pool.RemoveAt(pick);
+                if (PlayerUpgradeRun.Contains(e.Id)) continue;
+                if (previous.Exists(p => p.Id == e.Id)) repeat.Add(e);
+                else fresh.Add(e);
             }
+            // Cards not on the last offer first; only a nearly exhausted catalog repeats one.
+            foreach (List<StatusEffect> pool in new[] { fresh, repeat })
+                while (offer.Count < OfferSize && pool.Count > 0)
+                {
+                    int pick = UnityEngine.Random.Range(0, pool.Count);
+                    offer.Add(pool[pick]);
+                    pool.RemoveAt(pick);
+                }
+        }
+
+        /// <summary>True when a reroll can run now: ready, enough RAM, and unowned cards beyond the current offer.</summary>
+        public bool CanReroll => IsReady && RunEconomy.RunRam >= RerollCost && FreshCardCount > 0;
+
+        int FreshCardCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (StatusEffect e in PlayerStatusPresets.Catalog)
+                    if (!PlayerUpgradeRun.Contains(e.Id) && !offer.Exists(p => p.Id == e.Id)) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Spends <see cref="RerollCost"/> RAM and rolls three fresh unowned cards. False (nothing spent) if it cannot.</summary>
+        public bool Reroll()
+        {
+            if (!IsReady || FreshCardCount == 0 || !RunEconomy.TrySpendRam(RerollCost)) return false;
+            RollOffer();
+            OfferChanged?.Invoke(this);
+            return true;
         }
 
         void Update()
@@ -88,10 +136,13 @@ namespace TheBond.Managers
             if (IsReady && offer.Count > 0) OpenRequested?.Invoke(this);
         }
 
-        /// <summary>Installs offered card <paramref name="index"/> as a run upgrade. Returns false if it cannot.</summary>
+        /// <summary>Installs offered card <paramref name="index"/> as a run upgrade, paying <see cref="NextPickCost"/> RAM.
+        /// Returns false (nothing spent) if it cannot.</summary>
         public bool Install(int index, PlayerStats stats)
         {
             if (!IsReady || index < 0 || index >= offer.Count) return false;
+            if (!RunEconomy.TrySpendRam(NextPickCost)) return false;
+            runPicks++;
             StatusEffect card = offer[index];
             if (stats != null) stats.AddStatus(card, runUpgrade: true);
             else PlayerUpgradeRun.Add(card);
