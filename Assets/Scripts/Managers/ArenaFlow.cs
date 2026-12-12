@@ -13,12 +13,21 @@ namespace TheBond.Managers
     {
         [SerializeField] Health player;
         [SerializeField] Health[] enemies;
+        [Header("Sector")]
+        [SerializeField] string sectorTitle = "";
+        [Tooltip("Scene loaded by LoadNextSector (Build Settings name). The final sector points back to the first.")]
+        [SerializeField] string nextScene = "";
+        [Tooltip("Final sector: clearing it completes the mission.")]
+        [SerializeField] bool finalSector;
         bool gameOver;
         bool clear;
 
         public bool IsGameOver => gameOver;
         public bool IsClear => clear;
         public Health Player => player;
+        public string SectorTitle => sectorTitle;
+        public string NextScene => nextScene;
+        public bool IsFinalSector => finalSector;
 
         /// <summary>Raised once when every enemy is down.</summary>
         public event Action Cleared;
@@ -29,6 +38,13 @@ namespace TheBond.Managers
         {
             player = playerHealth;
             enemies = enemyHealth;
+        }
+
+        public void ConfigureSector(string title, string next, bool isFinal)
+        {
+            sectorTitle = title;
+            nextScene = next;
+            finalSector = isFinal;
         }
 
         /// <summary>Living enemies of the given domain (destroyed enemies count as dead).</summary>
@@ -55,6 +71,13 @@ namespace TheBond.Managers
                 if (enemy != null && !enemy.IsDead) return;
             clear = true;
             Cleared?.Invoke();
+        }
+
+        /// <summary>Loads the next sector (or the first sector again after the final one).</summary>
+        public void LoadNextSector()
+        {
+            if (string.IsNullOrEmpty(nextScene)) return;
+            SceneManager.LoadScene(nextScene);
         }
 
         /// <summary>Reloads the active scene.</summary>

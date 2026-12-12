@@ -1,0 +1,131 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using TheBond.Shared;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace TheBond.Integration.Tests
+{
+    /// <summary>All three sectors: load, wiring, Clear / Game Over, overlay and the sector chain.</summary>
+    public class ThreeArenaPlayModeTests
+    {
+        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
+
+        static int ExpectedPerDomain(string arena) => arena == "FirstArena" ? 3 : arena == "SecondArena" ? 4 : 5;
+        static string ExpectedNext(string arena) => arena == "FirstArena" ? "SecondArena" : arena == "SecondArena" ? "ThirdArena" : "FirstArena";
+
+        static IEnumerator Load(string arena)
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode($"Assets/Scenes/Game/{arena}.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+        }
+
+        static Component Flow() => GameObject.Find("Arena Flow").GetComponent("ArenaFlow");
+        static Component Hud() => GameObject.Find("Arena Flow").GetComponent("ArenaHud");
+        static object Get(Component c, string property) => c.GetType().GetProperty(property).GetValue(c);
+        static void Call(Component c, string method) => c.GetType().GetMethod(method).Invoke(c, null);
+        static object Field(Component c, string name) => new SerializedObject(c).FindProperty(name).objectReferenceValue;
+
+        static Health[] Enemies() => Object.FindObjectsByType<Health>(FindObjectsSortMode.None)
+            .Where(h => h.name == "PhysicalEnemy" || h.name == "DigitalEnemy").ToArray();
+
+        [Test]
+        public void BuildSettings_ListArenasFirstInOrder()
+        {
+            var enabled = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            CollectionAssert.AreEqual(Arenas.Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray(), enabled.Take(3).ToArray());
+            for (int i = 0; i < 3; i++)
+                Assert.AreEqual($"Assets/Scenes/Game/{Arenas[i]}.unity", EditorBuildSettings.scenes[i].path);
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_LoadsAndWiresDistinctTargets([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            Assert.AreEqual(arena, SceneManager.GetActiveScene().name);
+            GameObject player = GameObject.Find("Player");
+            GameObject partner = GameObject.Find("DigitalPartner");
+            Assert.IsNotNull(player);
+            Assert.IsNotNull(partner);
+            Assert.AreSame(player.transform, Field(partner.GetComponent("PartnerFollower"), "followTarget"));
+            Assert.IsNotNull(Camera.main);
+            Assert.IsNotNull(Camera.main.GetComponent<AudioListener>());
+
+            Health[] enemies = Enemies();
+            Assert.AreEqual(ExpectedPerDomain(arena), enemies.Count(e => e.Domain == DamageDomain.Physical));
+            Assert.AreEqual(ExpectedPerDomain(arena), enemies.Count(e => e.Domain == DamageDomain.Digital));
+            foreach (Health enemy in enemies)
+            {
+                Transform expected = enemy.Domain == DamageDomain.Physical ? player.transform : partner.transform;
+                Assert.AreSame(expected, Field(enemy.GetComponent("EnemyPursuer"), "target"), $"{enemy.name} targets the wrong actor");
+            }
+
+            Component flow = Flow();
+            Assert.AreSame(player.GetComponent<Health>(), Get(flow, "Player"));
+            Assert.AreEqual(ExpectedNext(arena), Get(flow, "NextScene"));
+            Assert.AreEqual(arena == "ThirdArena", Get(flow, "IsFinalSector"));
+            StringAssert.StartsWith($"SECTOR 0{System.Array.IndexOf(Arenas, arena) + 1} //", (string)Get(flow, "SectorTitle"));
+            Assert.IsFalse((bool)Get(Hud(), "OverlayVisible"));
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_ClearsWhenAllEnemiesDie([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            Component flow = Flow();
+            Assert.IsFalse((bool)Get(flow, "IsClear"));
+            foreach (Health enemy in Enemies())
+                Assert.IsTrue(enemy.TryDamage(10000f, enemy.Domain));
+            yield return null;
+            yield return null;
+            Assert.IsTrue((bool)Get(flow, "IsClear"));
+            Assert.IsFalse((bool)Get(flow, "IsGameOver"));
+            Component hud = Hud();
+            Assert.IsTrue((bool)Get(hud, "OverlayVisible"));
+            if (arena == "ThirdArena")
+            {
+                Assert.AreEqual("BODY SECURED", Get(hud, "OverlayTitle"));
+                Assert.AreEqual("PLAY AGAIN", Get(hud, "PrimaryButtonLabel"));
+            }
+            else
+            {
+                Assert.AreEqual("ARENA CLEAR", Get(hud, "OverlayTitle"));
+                Assert.AreEqual("NEXT SECTOR", Get(hud, "PrimaryButtonLabel"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_PlayerDeathEndsGameWithoutClear([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            Health player = GameObject.Find("Player").GetComponent<Health>();
+            Assert.IsTrue(player.TryDamage(10000f, DamageDomain.Physical));
+            yield return null;
+            yield return null;
+            Component flow = Flow();
+            Assert.IsTrue((bool)Get(flow, "IsGameOver"));
+            Assert.IsFalse((bool)Get(flow, "IsClear"));
+            Component hud = Hud();
+            Assert.AreEqual("SIGNAL LOST", Get(hud, "OverlayTitle"));
+            Assert.AreEqual("RESTART", Get(hud, "PrimaryButtonLabel"));
+        }
+
+        [UnityTest]
+        public IEnumerator Arena_NextSectorLoadsFollowingScene([ValueSource(nameof(Arenas))] string arena)
+        {
+            yield return Load(arena);
+            foreach (Health enemy in Enemies())
+                enemy.TryDamage(10000f, enemy.Domain);
+            yield return null;
+            Call(Flow(), "LoadNextSector");
+            for (int i = 0; i < 10 && SceneManager.GetActiveScene().name == arena; i++)
+                yield return null;
+            Assert.AreEqual(ExpectedNext(arena), SceneManager.GetActiveScene().name);
+            Assert.IsNotNull(GameObject.Find("Arena Flow"));
+        }
+    }
+}
