@@ -395,3 +395,133 @@ Partner:
 
 * The coat is skinned geometry, not cloth simulation. In wide strides and the Death fall, the skirt panels follow the thighs and can intersect the legs or the floor.
 * The fast enemy, robot and partner Animator wiring is unchanged. Swapping the partner prefab to SurrealCore and animating its parts belongs to COMBAT.
+
+## High-poly and realism pass: operative hardware, digital enemies, 2048 px maps
+
+Everything here is original procedural work: seeded noise and math, with no external images or models. File names, object, mesh and bone names, and every existing `.meta` guid are unchanged. The new textures got new `.meta` files from Unity on import.
+
+### Triangle counts
+
+| Model | Before | After | Notes |
+| --- | --- | --- | --- |
+| `Animated/CHR_Anim_Operative.fbx` | 27,888 | **30,860** | The body, face, hair buns, coat, skirt, collar and boots were already a smooth high-poly CC0 base plus a tailored shell, above the 8k–15k target. They were **not** decimated or re-subdivided. This pass rebuilt the blocky hardware and raised the maps to 2048. |
+| `CHR_EnemyDigital.fbx` | 728 | **10,100** | Rebuilt: 4,256 glow + 5,844 shell. |
+| `CHR_EnemyDigital_Fast.fbx` | 172 | **4,080** | Rebuilt: 322 magenta + 3,154 shell + 604 violet. |
+
+### Operative: `Animated/polish_operative_hp.py`
+
+The script runs once on the `.blend` built by `build_corpo_operative.py`:
+
+```
+blender -b --factory-startup Animated/CHR_Anim_Operative_Corpo.blend --python Animated/polish_operative_hp.py -- <CHR_Anim_Operative.fbx>
+```
+
+It replaces the six old `OpTrim` islands:
+* **Sleeve cuffs:** were thin floating rings. Now each is a 48-segment chamfered platinum band with a raised centre bead, fitted per angle to the sleeve end.
+* **Chest clasps:** were flat boxes. Now each is a rounded-rectangle plate with a chamfered face and a raised centre bar.
+* **Belt buckle:** was a box. Now it is a rounded frame with a hole, chamfered edges and a centre prong.
+
+Each new vertex copies the skin weights of the nearest coat or belt vertex. Only edges sharper than 60° are hard, so the chamfers catch soft highlights.
+
+The script keeps:
+* the same export settings
+* height 1.870 m, soles at Y = 0, facing +Z
+* 65 bones and the 7 material slots
+* the Humanoid avatar
+* the SkinnedMeshRenderer fileID `-7210481515279417887`
+
+### Digital enemies: `build_digital_hp.py`
+
+```
+blender -b --factory-startup --python build_digital_hp.py -- <repo> [CHR_EnemyDigital] [CHR_EnemyDigital_Fast]
+```
+
+This replaces `build_characters.py` for these two models only.
+
+**How it is built**
+* Every part is a bmesh with an applied, angle-limited Bevel modifier (hardened normals).
+* Rings are built with chamfered profiles and split normals.
+* All parts are joined into one mesh.
+
+**What stays the same, so prefabs keep working**
+* Object `<name>`, mesh `<name>_Mesh`.
+* Pivot on the ground, facing +Z.
+* Box-projected UV0, tiling 1 m for the digital enemy and 0.5 m for the fast enemy.
+* The material slot order, because prefabs map materials by slot index:
+  * `CHR_EnemyDigital`: 0 `M_PurpleGlow`, 1 `M_PurpleDark`
+  * `CHR_EnemyDigital_Fast`: 0 `M_MagentaGlow`, 1 `M_PurpleDark`, 2 `M_PurpleGlow`
+
+**Digital sentinel** (1.60 × 1.82 × 2.05 m)
+* A geodesic shell of 80 separate chamfered plates around a glowing icosphere core; the glow shows through the seams.
+* A lens eye with a chamfered rim.
+* A six-sided crown crystal with two side crystals and a glowing seam band.
+* A keel cluster of four downward crystals.
+* Swept, tapered hex horns with two glowing bands each.
+* Three chamfered orbital rings. Each has a violet channel on its rim and node blocks.
+* Six chamfered crystal shards with collars.
+* A ground glyph: two rings and 12 ticks.
+
+**Fast hunter** (1.32 × 1.46 × 1.36 m)
+* A lofted, chamfered 12-sided fuselage with three overlapping dorsal armour plates and a magenta spine channel.
+* A magenta eye slit under a visor plate.
+* Double-layer swept wings: magenta leading edges and violet slits.
+* Canards with violet edges.
+* A dorsal blade with a magenta edge, and a ventral spike.
+* A chamfered thruster ring with a magenta core.
+* A violet-channel orbital ring around the tail.
+* A chamfered chevron ground glyph.
+
+### Maps: `Animated/gen_hp_textures.py` (all 2048², tileable)
+
+| Texture | Use |
+| --- | --- |
+| `T_Anim_Op_Coat_MetalSmooth` (was 1024) | coat smoothness (satin, damp streaks) |
+| `T_Anim_Op_Knit_Normal` (was 1024) | inner suit rib knit |
+| `T_Anim_Op_Leather_Normal` (was 1024) | pebbled leather and creases |
+| `T_Anim_Op_Leather_MetalSmooth` (new) | gloves, boots and belt; `M_Anim_Op_Gear` smoothness = 0.8 × alpha, about 0.24–0.44, instead of a flat 0.62 that looked plastic |
+| `T_Anim_Op_Platinum_Normal` (new) | brushed platinum with fine scratches; `M_Anim_Op_SteelTrim` only, replacing the shared 1024 `T_Chr_BrushedMetal_Normal`, which the partner still uses |
+| `T_Chr_DigitalFast_Shell_Normal` (new) | hex micro-facets and engraved panel lines; `M_Chr_DigitalFast_Shell` only, replacing the shared ArmorPlate normal |
+
+The texture import settings and material assignments were set by `Animated/UnityEditor/HpSetup.cs` in one batch run.
+
+The digital enemy's own materials (`M_DigitalEnemy_*`, `M_Disruptor_*`, `M_DigitalBoss_*`) belong to COMBAT and were **not** changed. Their detail comes from the geometry.
+
+### Verified in Unity 6000.3.30f1 (batch mode)
+
+The helper `Animated/UnityEditor/HpSetup.cs` was copied into `Assets/Models/Characters/Editor/` for the run, then removed.
+
+General checks:
+* 0 compile errors.
+* No tracked `.meta` guid changed (all 417 compared before and after).
+* 0 missing or pink material slots in all 9 scenes: CombatTest, PlayerTest, MainMenu, the First to Fifth arenas, and SampleScene.
+
+Operative:
+* The avatar is valid and Humanoid.
+* RightHand = `hand_r`, and its first child is `index_01_r`.
+* The SMR fileID is unchanged; 65 bones, 7 submeshes.
+* Height 1.870 m, min Y 0.000, facing +Z.
+* `Player.prefab` resolves its Humanoid animator, `hand_r`, and both PlayerHitFlash renderers.
+* `AnimationLibrary_Unity_Standard.fbx` clips retargeted and sampled: Idle, Run, Walk, Sprint, Pistol_Idle, Shoot, Hit and Death. All face +Z (Death lies down). Mesh min Y stays between −0.03 and +0.12, and −0.075 for Death.
+
+Digital enemies:
+* `CHR_EnemyDigital` has 2 submeshes, bounds Y 0.012–2.066, and is centred.
+* `DigitalEnemy`, `DigitalDisruptorEnemy` and `DigitalBossEnemy` still render it with their own 2 materials.
+* `CHR_EnemyDigital_Fast` has 3 submeshes, bounds Y 0.014–1.374.
+* `FastDigitalEnemy` renders it with its 3 materials.
+
+### Previews (`Previews/`)
+
+| File | What it shows |
+| --- | --- |
+| `CHR_Anim_Operative_HP_hardware.png` | the new cuffs, clasps and buckle in the Pistol_Idle pose |
+| `CHR_Anim_Operative_Corpo_*.png` | re-rendered with the new maps |
+| `CHR_EnemyDigital_HP_45deg.png`, `_front.png` | the digital enemy. The offline camera cannot draw COMBAT's transparent hologram pass, so the shell slot uses an opaque stand-in of the same colour. |
+| `CHR_EnemyDigital_Fast_HP_45deg.png`, `_front.png` | the fast enemy with its game materials |
+
+### Known limits
+
+* The operative's tri count is above the 8k–15k target, because the base was already high-poly. Lowering it would mean decimating the face and coat.
+* The coat has no lapels; it keeps the director-approved high stand collar.
+* The coat is still skinned geometry, not cloth simulation.
+* The sleeve ends are wide, so in the aim pose the cuffs read as broad bracelets around the slim gloves.
+* The digital enemy has 10.1k tris, slightly above the ~8k guide. The three orbit rings carry most of it.
