@@ -1,0 +1,113 @@
+// TheBond sector themes + quad missile mech: Unity 6000.3 batch setup (texture importers, URP Lit materials, FBX remaps) and checks.
+// Copy to a temporary Editor folder inside an owned path (e.g. Assets/Models/Environment/SectorThemes/TmpEditor/Editor/), run
+//   Unity.exe -batchmode -nographics -projectPath <repo> -executeMethod SectorThemesSetup.Run -quit -logFile st.log
+// then delete the temporary folder and its .meta. Never touches assets outside SectorThemes/ and MissileMech/ (scenes are opened read-only).
+using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering;
+
+public static class SectorThemesSetup {
+  const string ST = "Assets/Models/Environment/SectorThemes/", MM = "Assets/Models/Characters/MissileMech/";
+  struct Spec { public string dir, tex; public Color col, emi; public float stops, bump, smooth; public bool transparent, emiMap; }
+  static Spec T(string dir, string tex, float bump = 1f, bool emiMap = false, float stops = 0f, Color emi = default)
+    => new Spec { dir = dir, tex = tex, col = Color.white, bump = bump, smooth = 1f, emiMap = emiMap, stops = stops, emi = emi };
+  static Spec Glow(string dir, Color c, float stops = 3f) => new Spec { dir = dir, col = c * 0.8f, emi = c, stops = stops, smooth = 0.85f };
+  static readonly Dictionary<string, Spec> Mats = new Dictionary<string, Spec> {
+    { "M_Theme_S1_Floor", T(ST, "T_Theme_S1_Floor") }, { "M_Theme_S1_Wall", T(ST, "T_Theme_S1_Wall") },
+    { "M_Theme_S2_Floor", T(ST, "T_Theme_S2_Floor", 0.6f) }, { "M_Theme_S2_Wall", T(ST, "T_Theme_S2_Wall") },
+    { "M_Theme_S3_Floor", T(ST, "T_Theme_S3_Floor") }, { "M_Theme_S3_Wall", T(ST, "T_Theme_S3_Wall") },
+    { "M_Theme_S4_Floor", T(ST, "T_Theme_S4_Floor", 0.5f) },
+    { "M_Theme_S4_Wall", T(ST, "T_Theme_S4_Wall", 1f, true, 2.5f, Color.white) },
+    { "M_Theme_S5_Floor", T(ST, "T_Theme_S5_Floor") },
+    { "M_Theme_S5_Wall", T(ST, "T_Theme_S5_Wall", 1f, true, 1.5f, Color.white) },
+    { "M_Theme_Bronze", T(ST, "T_Theme_Bronze") }, { "M_Theme_DarkMetal", T(ST, "T_Theme_DarkMetal") },
+    { "M_Theme_Glow_Magenta", Glow(ST, new Color(1f, 0.1f, 0.7f)) }, { "M_Theme_Glow_Cyan", Glow(ST, new Color(0.15f, 0.9f, 1f)) },
+    { "M_Theme_Glow_Crimson", Glow(ST, new Color(1f, 0.08f, 0.06f), 3.2f) }, { "M_Theme_Glow_Amber", Glow(ST, new Color(1f, 0.55f, 0.1f)) },
+    { "M_Theme_Glow_Violet", Glow(ST, new Color(0.6f, 0.25f, 1f)) }, { "M_Theme_Glow_Teal", Glow(ST, new Color(0.1f, 0.9f, 0.8f)) },
+    { "M_Theme_TealGlass", new Spec { dir = ST, col = new Color(0.35f, 0.85f, 0.85f, 0.28f), emi = new Color(0.1f, 0.6f, 0.6f), stops = 0.5f, smooth = 0.95f, transparent = true } },
+    { "M_QMM_Armor", T(MM, "T_QMM_Armor") }, { "M_QMM_Frame", T(MM, "T_QMM_Frame") },
+    { "M_QMM_Joint", new Spec { dir = MM, tex = "T_QMM_Frame", col = new Color(0.45f, 0.45f, 0.5f), bump = 1f, smooth = 0.8f } },
+    { "M_QMM_Steel", new Spec { dir = MM, tex = "T_QMM_Frame", col = new Color(4f, 4.1f, 4.3f), bump = 0.5f, smooth = 1f } },
+    { "M_QMM_RedGlow", Glow(MM, new Color(1f, 0.12f, 0.05f), 3.2f) }, { "M_QMM_AmberGlow", Glow(MM, new Color(1f, 0.5f, 0.08f)) },
+  };
+  static readonly string[] Fbx = { MM + "CHR_QuadMissileMech.fbx", ST + "ENV_S1_RuinedPillar.fbx", ST + "ENV_S2_NeonKiosk.fbx",
+    ST + "ENV_S3_ReactorTank.fbx", ST + "ENV_S4_ServerMonolith.fbx", ST + "ENV_S5_CryoConsole.fbx" };
+
+  public static void Run() {
+    var log = new StringBuilder();
+    foreach (var dir in new[] { ST + "Textures", MM + "Textures" })
+      foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { dir })) {
+        var p = AssetDatabase.GUIDToAssetPath(guid); var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        bool normal = p.EndsWith("_Normal.png"), data = p.EndsWith("_MetallicSmoothness.png");
+        ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+        ti.sRGBTexture = !(normal || data);
+        ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+        ti.alphaIsTransparency = false; ti.anisoLevel = 8; ti.wrapMode = TextureWrapMode.Repeat; ti.mipmapEnabled = true;
+        ti.maxTextureSize = p.Contains("T_QMM_Armor") ? 2048 : 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+        ti.SaveAndReimport();
+      }
+    var lit = Shader.Find("Universal Render Pipeline/Lit"); var made = new Dictionary<string, Material>();
+    foreach (var kv in Mats) {
+      var s = kv.Value; var dir = s.dir + "Materials";
+      if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(s.dir.TrimEnd('/'), "Materials");
+      var path = dir + "/" + kv.Key + ".mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+      if (m == null) { m = new Material(lit); AssetDatabase.CreateAsset(m, path); }
+      m.shader = lit; m.SetColor("_BaseColor", s.col);
+      if (s.tex != null) {
+        System.Func<string, Texture2D> tex = k => AssetDatabase.LoadAssetAtPath<Texture2D>(s.dir + "Textures/" + s.tex + "_" + k + ".png");
+        m.SetTexture("_BaseMap", tex("Albedo")); m.SetTexture("_BumpMap", tex("Normal")); m.SetFloat("_BumpScale", s.bump); m.EnableKeyword("_NORMALMAP");
+        m.SetTexture("_MetallicGlossMap", tex("MetallicSmoothness")); m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", s.smooth);
+        m.EnableKeyword("_METALLICSPECGLOSSMAP");
+        if (s.emiMap) m.SetTexture("_EmissionMap", tex("Emission"));
+      } else { m.SetFloat("_Metallic", 0.1f); m.SetFloat("_Smoothness", s.smooth); m.DisableKeyword("_NORMALMAP"); m.DisableKeyword("_METALLICSPECGLOSSMAP"); }
+      if (s.stops > 0f) { m.SetColor("_EmissionColor", s.emi * Mathf.Pow(2f, s.stops)); m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; }
+      else { m.SetColor("_EmissionColor", Color.black); m.DisableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack; }
+      SetSurface(m, s.transparent); EditorUtility.SetDirty(m); made[kv.Key] = m;
+    }
+    AssetDatabase.SaveAssets();
+    foreach (var p in Fbx) {
+      var mi = (ModelImporter)AssetImporter.GetAtPath(p);
+      foreach (var kv in made) mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
+      mi.globalScale = 1f; mi.useFileScale = true; mi.importCameras = false; mi.importLights = false; mi.bakeAxisConversion = false;
+      mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; mi.SaveAndReimport();
+    }
+    Verify(log);
+    Debug.Log("STSETUP_REPORT\n" + log + "STSETUP_END");
+  }
+
+  static void SetSurface(Material m, bool transparent) {
+    m.SetFloat("_Surface", transparent ? 1f : 0f); m.SetFloat("_Blend", 0f);
+    m.SetFloat("_SrcBlend", transparent ? (float)BlendMode.SrcAlpha : (float)BlendMode.One);
+    m.SetFloat("_DstBlend", transparent ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero);
+    m.SetFloat("_ZWrite", transparent ? 0f : 1f);
+    if (transparent) { m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Transparent"); m.renderQueue = (int)RenderQueue.Transparent; }
+    else { m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Opaque"); m.renderQueue = -1; }
+  }
+  static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
+
+  static void Verify(StringBuilder log) {
+    foreach (var p in Fbx) {
+      var go = AssetDatabase.LoadAssetAtPath<GameObject>(p); int bad = 0, tris = 0, nonIdRot = 0; bool uvs = true, first = true; Bounds b = new Bounds();
+      var mats = new HashSet<string>(); var nodes = new List<string>();
+      foreach (var t in go.GetComponentsInChildren<Transform>(true)) {
+        if (Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.01f || (t.localScale - Vector3.one).sqrMagnitude > 1e-8f) nonIdRot++;
+        if (t != go.transform) nodes.Add(t.name + "@" + t.localPosition.ToString("F2"));
+        var mf = t.GetComponent<MeshFilter>(); var r = t.GetComponent<MeshRenderer>(); if (mf == null) continue;
+        var mesh = mf.sharedMesh; tris += mesh.triangles.Length / 3;
+        if (mesh.uv == null || mesh.uv.Length != mesh.vertexCount || mesh.uv.Any(u => float.IsNaN(u.x) || float.IsNaN(u.y))) uvs = false;
+        foreach (var m in r.sharedMaterials) { if (Bad(m)) bad++; else mats.Add(m.name); }
+        foreach (var v in mesh.vertices) { var w = go.transform.InverseTransformPoint(t.TransformPoint(v)); if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w); }
+      }
+      log.AppendLine("  " + System.IO.Path.GetFileName(p) + ": tris=" + tris + " badMats=" + bad + " uvsOK=" + uvs + " nonIdentityRotScale=" + nonIdRot +
+                     " rootPos=" + go.transform.localPosition.ToString("F3") + " min=" + b.min.ToString("F3") + " max=" + b.max.ToString("F3") +
+                     " mats=[" + string.Join(",", mats.OrderBy(x => x)) + "]" + (nodes.Count > 1 ? " nodes=[" + string.Join(" ", nodes) + "]" : ""));
+    }
+    int totalBad = 0;
+    foreach (var sg in AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" })) {
+      var sp = AssetDatabase.GUIDToAssetPath(sg); EditorSceneManager.OpenScene(sp, OpenSceneMode.Single); int total = 0, bad = 0;
+      foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (var m in r.sharedMaterials) { total++; if (Bad(m)) { bad++; log.AppendLine("  BAD material on " + r.name + " in " + sp); } }
+      totalBad += bad; log.AppendLine(sp + " (opened read-only, not saved): materialSlots=" + total + " missingOrPink=" + bad);
+    }
+    log.AppendLine("TOTAL missingOrPink=" + totalBad);
+  }
+}
