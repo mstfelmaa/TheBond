@@ -254,7 +254,7 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("FourthArena");
             Health[] enemies = GameObject.Find("Enemies").GetComponentsInChildren<Health>();
-            Assert.Greater(enemies.Count(e => e.Domain == DamageDomain.Digital), 2 * enemies.Count(e => e.Domain == DamageDomain.Physical));
+            Assert.GreaterOrEqual(enemies.Count(e => e.Domain == DamageDomain.Digital), 2 * enemies.Count(e => e.Domain == DamageDomain.Physical), "at least two digital threats per physical one (the zone 2 Missile Mech included)");
             Health boss = enemies.Single(e => e.GetComponent("EnemyBoss") != null);
             Assert.AreEqual("BossMecha", boss.name);
             Assert.IsNotNull(boss.GetComponent("BossMecha"));

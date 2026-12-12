@@ -150,8 +150,38 @@ namespace TheBond.Managers
             PartnerKnockedOffline?.Invoke(seconds);
         }
 
+        static readonly Color ComboGold = new Color32(255, 214, 92, 255);
+
+        /// <summary>Damage numbers shown for player hits, staggered-melee crits among them, and the last floating text.</summary>
+        public int DamageNumbersShown { get; private set; }
+        public int CritNumbersShown { get; private set; }
+        public string LastCombatText { get; private set; }
+
+        /// <summary>A Melee hit on a staggered boss (bonus above x1.5) is a gold crit.</summary>
+        public static bool IsStaggerCrit(Health target, PlayerDamageSource source) =>
+            source == PlayerDamageSource.Melee && StaggerMeleeBonus(target) > 1.5f;
+
+        // PR #74: every landed player hit floats its damage; the Bond Combo's own 45-damage hit floats as a callout.
+        void ShowDamage(Health target, float damage, Vector3 point, PlayerDamageSource source)
+        {
+            if (target == null || !(damage > 0f)) return;
+            Vector3 at = point + Vector3.up * 1.2f;
+            if (source == PlayerDamageSource.BondCombo)
+            {
+                LastCombatText = $"BOND COMBO +{Mathf.RoundToInt(damage)}!";
+                FloatingDamageNumbers.ShowCallout(at, LastCombatText, ComboGold);
+                return;
+            }
+            bool crit = IsStaggerCrit(target, source);
+            FloatingDamageNumbers.ShowHit(at, damage, crit);
+            DamageNumbersShown++;
+            if (crit) CritNumbersShown++;
+            LastCombatText = Mathf.Max(1, Mathf.RoundToInt(damage)).ToString();
+        }
+
         void OnHitLanded(Health target, float damage, Vector3 point, PlayerDamageSource source)
         {
+            ShowDamage(target, damage, point, source);
             if (source == PlayerDamageSource.BondCombo || target == null || target.IsDead) return;
             bool marked = bondMarker != null && bondMarker.ConsumeMark(target);
             bool overcharged = soulLink != null && soulLink.IsSoulOvercharged && target.Domain == DamageDomain.Digital;
