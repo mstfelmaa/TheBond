@@ -160,7 +160,7 @@ namespace TheBond.Managers.EditorTools
             Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
 
-        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss, DigitalBoss, Twin }
+        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss, DigitalBoss, Twin, Missile }
 
         readonly struct Spawn
         {
@@ -188,6 +188,8 @@ namespace TheBond.Managers.EditorTools
         static Spawn N(float x, float z) => new Spawn(Kind.DigitalBoss, x, z);
         /// <summary>The second boss of a twin pair (the sector's twin prefab).</summary>
         static Spawn T(float x, float z) => new Spawn(Kind.Twin, x, z);
+        /// <summary>COMBAT's four-legged homing Missile Mech (physical), zone 2 / zone 3 pockets of Sectors 02-05.</summary>
+        static Spawn M(float x, float z) => new Spawn(Kind.Missile, x, z);
 
         // Floor-detail tiles: roots on the 2 m grid (x -8..90, z -4..6); a root covers X/Z [root-2, root].
         static IEnumerable<Vector2Int> Row(int z, int fromX, int toX, int step)
@@ -364,8 +366,8 @@ namespace TheBond.Managers.EditorTools
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
                 new PocketSpec("Breach B", 10f, 0, P(16f, 4f), D(18f, -4f), F(22f, 4f)),
                 new PocketSpec("Escalation", 34f, 1, R(38f, -4f), H(42f, 0f), X(46f, 2f), P(50f, -4f), F(52f, 0f)),
-                new PocketSpec("Escalation B", 46f, 1, P(54f, -4f), F(57f, 0f), R(60f, -3f)),
-                new PocketSpec("Boss Climax", 66f, 2, B(80f, 5f), H(74f, 5f), D(75f, -5f), F(86f, -5f)),
+                new PocketSpec("Escalation B", 46f, 1, P(54f, -4f), F(57f, 0f), M(60f, -3f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, 5f), M(74f, 5f), D(75f, -5f), F(86f, -5f)),
             });
         }
 
@@ -446,8 +448,8 @@ namespace TheBond.Managers.EditorTools
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), P(0f, 3f), D(-1f, 0f), R(6f, -1f)),
                 new PocketSpec("Breach B", 6f, 0, H(19f, 1f), F(18f, -4f), R(20.5f, 4f)),
                 new PocketSpec("Escalation", 24f, 1, H(30f, -6f), R(34f, 6f), X(38f, -8f), P(40f, 4f), F(42f, -2f)),
-                new PocketSpec("Escalation B", 36f, 1, P(44f, 8f), R(50f, 1.5f), H(54f, 1f)),
-                new PocketSpec("Boss Climax", 66f, 2, B(78f, -4f), T(82f, 4f), R(73f, -6f), P(75f, 6f), H(84f, -4f)),
+                new PocketSpec("Escalation B", 36f, 1, P(44f, 8f), M(50f, 1.5f), H(54f, 1f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(78f, -4f), T(82f, 4f), M(73f, -6f), P(75f, 6f), H(84f, -4f)),
             });
         }
 
@@ -531,9 +533,9 @@ namespace TheBond.Managers.EditorTools
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), F(5f, 1f), P(7f, -3.5f)),
                 new PocketSpec("Breach B", 8f, 0, D(15f, 2f), X(17f, -1f), F(20f, 3f), R(21f, -3f)),
-                new PocketSpec("Escalation", 28f, 1, X(32f, -3f), D(36f, 6f), F(44f, -6f), H(46f, 3f), X(50f, 0f)),
+                new PocketSpec("Escalation", 28f, 1, X(32f, -3f), D(36f, 6f), F(44f, -6f), H(46f, 3f), X(50f, 0f), M(50f, -5f)),
                 new PocketSpec("Escalation B", 44f, 1, F(54f, -4f), D(56f, 3f), X(58f, 0f)),
-                new PocketSpec("Boss Climax", 66f, 2, B(80f, 0f), D(73f, -5f), F(75f, 5f), X(84f, 4f), R(82f, -4f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, 0f), D(73f, -5f), F(75f, 5f), X(84f, 4f), M(82f, -4f)),
             });
         }
 
@@ -617,8 +619,8 @@ namespace TheBond.Managers.EditorTools
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), D(0f, 3f), F(2f, 0f)),
                 new PocketSpec("Breach B", 2f, 0, R(14f, 0f), D(18f, -1f), P(22f, 2f)),
                 new PocketSpec("Escalation", 28f, 1, H(34f, 2f), X(38f, -5f), R(44f, 5f), X(46f, -2f), F(48f, -5f)),
-                new PocketSpec("Escalation B", 40f, 1, R(52f, -3f), X(53f, 3f), F(54f, 0f)),
-                new PocketSpec("Boss Climax", 60f, 2, B(76f, 0f), R(68f, 6f), R(68f, -6f), X(76f, 8f), D(76f, -8f)),
+                new PocketSpec("Escalation B", 40f, 1, M(52f, -3f), X(53f, 3f), F(54f, 0f)),
+                new PocketSpec("Boss Climax", 60f, 2, B(76f, 0f), R(68f, 6f), M(68f, -6f), X(76f, 8f), D(76f, -8f)),
             });
         }
 
@@ -1124,6 +1126,9 @@ namespace TheBond.Managers.EditorTools
                 foreach (Renderer r in shellRoot.GetComponentsInChildren<Renderer>(true))
                     Swap(r, m => m.name.StartsWith("01 ") || m.name == "M_BulkheadArmour" || m.name == "M_FacadeSlab"
                         || (r.name == "Parapet curb" && m.name.StartsWith("07 ")) || (r.name == "Wall panel") ? wallTheme : null);
+                // The wide decor pieces claim their wall runs first; the signature props fill in around them.
+                BuildKeepOut(pockets);
+                PlaceSectorDecor(sector);
                 PlaceSignatureProps(sector, pockets);
             }
 
@@ -1147,12 +1152,24 @@ namespace TheBond.Managers.EditorTools
                 if (changed) renderer.sharedMaterials = mats;
             }
 
-            void PlaceSignatureProps(int sector, PocketSpec[] pockets)
+            // PR #75 decor: one architectural piece per sector. Floor pieces stand against the far (north) or side walls with a
+            // collider; hanging / overhead pieces mount on the north wall above head height with no collider at all.
+            internal static readonly string[] DecorProps =
+                { "ENV_S1_BrokenArch_8x4", "ENV_S2_NeonSignHanging_4x2", "ENV_S3_OverheadPipeRack_6x2", "ENV_S4_FloatingDataRings_3x3", "ENV_S5_RainCanopyGlass_6x3" };
+            const string DecorFolder = Env + "SectorDecor/";
+            //                                        S1 arch  S2 sign  S3 pipes  S4 rings  S5 canopy
+            static readonly float[] DecorMount =     { 0f,     4.0f,    2.2f,     0f,       0f };
+            static readonly bool[] DecorSolid =      { true,   false,   false,    true,     false };
+            static readonly bool[] DecorNorthOnly =  { true,   true,    true,     false,    false };
+            static readonly int[] DecorCount =       { 4,      6,       6,        5,        2 };
+
+            List<(Vector2 at, float radius)> keepOut;
+            readonly List<Vector2> placedProps = new List<Vector2>();
+
+            void BuildKeepOut(PocketSpec[] pockets)
             {
-                GameObject model = Load(ThemeFolder + SignatureProps[sector - 1] + ".fbx");
-                var root = new GameObject("Sector Signature Props").transform;
                 // Keep-out discs: spawns, hazards (sweep / rail reach), gates and terminals, treasure caches and guards.
-                var keepOut = new List<(Vector2 at, float radius)> { (new Vector2(PlayerSpawn.x, PlayerSpawn.z), 4.5f) };
+                keepOut = new List<(Vector2 at, float radius)> { (new Vector2(PlayerSpawn.x, PlayerSpawn.z), 4.5f) };
                 foreach (PocketSpec spec in pockets)
                     foreach (Spawn spawn in spec.Spawns)
                         keepOut.Add((new Vector2(spawn.Position.x, spawn.Position.z), spawn.Kind == Kind.Boss || spawn.Kind == Kind.Twin || spawn.Kind == Kind.DigitalBoss ? 4f : 2.2f));
@@ -1167,50 +1184,91 @@ namespace TheBond.Managers.EditorTools
                 }
                 foreach (Vector3 e in explosives) keepOut.Add((new Vector2(e.x, e.z), 2f));
                 foreach (Vector3 m in memories) keepOut.Add((new Vector2(m.x, m.z), 2f));
+            }
 
+            void PlaceSignatureProps(int sector, PocketSpec[] pockets)
+            {
+                GameObject model = Load(ThemeFolder + SignatureProps[sector - 1] + ".fbx");
+                int count = PlaceWallPieces(model, SignatureProps[sector - 1], "Sector Signature Props", PropsPerSector, 0f, true, false, true);
+                if (count < 4) throw new System.InvalidOperationException($"Sector {sector}: only {count} signature props fit");
+            }
+
+            void PlaceSectorDecor(int sector)
+            {
+                int i = sector - 1;
+                GameObject model = Load(DecorFolder + DecorProps[i] + ".fbx");
+                int count = PlaceWallPieces(model, DecorProps[i], "Sector Decor", DecorCount[i], DecorMount[i], DecorSolid[i], DecorNorthOnly[i], false);
+                Debug.Log($"[ArenaSceneBuilder] Sector {sector}: {count} x {DecorProps[i]}");
+                if (count < 2) throw new System.InvalidOperationException($"Sector {sector}: only {count} decor pieces fit");
+            }
+
+            /// <summary>Wall-hugging placement along north (+Z) and optionally west / east edges every 2 m. South edges stay empty
+            /// so nothing stands between the 45 degree camera and the player; the wall must run on along the piece's width
+            /// and the floor in front of floor-standing pieces must stay walkable for 5 m.</summary>
+            int PlaceWallPieces(GameObject model, string name, string rootName, int max, float mount, bool solid, bool northOnly, bool treasureRooms)
+            {
+                var root = new GameObject(rootName).transform;
                 Bounds size = PropBounds(model);
-                float halfWidth = size.extents.x, halfDepth = Mathf.Max(size.extents.z, 0.5f);
+                float halfWidth = size.extents.x, halfDepth = Mathf.Max(size.extents.z, 0.3f);
+                int alongCells = Mathf.Max(1, Mathf.CeilToInt((halfWidth - 1f) / 2f));
                 Physics.SyncTransforms();
-                var placed = new List<Vector2>();
+                var placedHere = new List<Vector2>();
+                var rejectedBy = new Dictionary<string, int>();
+                void Reject(string why) => rejectedBy[why] = rejectedBy.TryGetValue(why, out int n) ? n + 1 : 1;
+                float spacing = Mathf.Max(7.5f, halfWidth * 2f + 3f);
 
-                bool Clear(Vector2 p, float radius)
+                bool Clear(Vector2 p, float yaw)
                 {
-                    foreach (var (at, r) in keepOut) if ((at - p).sqrMagnitude < (r + radius) * (r + radius)) return false;
-                    foreach (Vector2 q in placed) if ((q - p).sqrMagnitude < 7.5f * 7.5f) return false;
+                    if (solid && treasureRooms)
+                    {
+                        foreach (var (at, r) in keepOut) if ((at - p).sqrMagnitude < (r + halfWidth) * (r + halfWidth)) { Reject($"keep-out {at}"); return false; }
+                    }
+                    else if (solid)
+                    {
+                        // Wide wall pieces: measure from each keep-out centre to the piece's own footprint.
+                        bool alongX = Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad)) < 0.5f;
+                        Vector2 half = alongX ? new Vector2(halfWidth, halfDepth) : new Vector2(halfDepth, halfWidth);
+                        foreach (var (at, r) in keepOut)
+                        {
+                            Vector2 d = Vector2.Max(Vector2.zero, new Vector2(Mathf.Abs(at.x - p.x), Mathf.Abs(at.y - p.y)) - half);
+                            float need = Mathf.Max(0.9f, r - 1.8f);
+                            if (d.sqrMagnitude < need * need) { Reject($"keep-out {at}"); return false; }
+                        }
+                    }
+                    foreach (Vector2 q in placedHere) if ((q - p).sqrMagnitude < spacing * spacing) { Reject("spacing"); return false; }
+                    foreach (Vector2 q in placedProps) if ((q - p).sqrMagnitude < (halfWidth + 1.4f) * (halfWidth + 1.4f)) { Reject("prop"); return false; }
                     return true;
                 }
 
-                // Candidates: wall-hugging spots along north (+Z), west and east edges every 2 m. South edges stay empty so
-                // nothing tall stands between the 45 degree camera and the player. The 5 m in front must stay walkable.
                 var candidates = new List<(Vector3 pos, float yaw, bool treasure)>();
                 foreach (Vector2Int c in layout.Cells)
                 {
                     float x0 = c.x * 2f, z0 = c.y * 2f;
                     var sides = new List<(Vector2Int step, Vector3 pos, float yaw, Vector3 inward)>();
-                    if (!layout.Walkable(c.x, c.y + 1)) sides.Add((Vector2Int.up, new Vector3(x0 + 1f, 0f, z0 + 2f - 0.35f - halfDepth), 180f, Vector3.back));
-                    if (!layout.Walkable(c.x - 1, c.y)) sides.Add((Vector2Int.left, new Vector3(x0 + 0.35f + halfDepth, 0f, z0 + 1f), 90f, Vector3.right));
-                    if (!layout.Walkable(c.x + 1, c.y)) sides.Add((Vector2Int.right, new Vector3(x0 + 2f - 0.35f - halfDepth, 0f, z0 + 1f), 270f, Vector3.left));
+                    if (!layout.Walkable(c.x, c.y + 1)) sides.Add((Vector2Int.up, new Vector3(x0 + 1f, mount, z0 + 2f - 0.35f - halfDepth), 180f, Vector3.back));
+                    if (!northOnly && !layout.Walkable(c.x - 1, c.y)) sides.Add((Vector2Int.left, new Vector3(x0 + 0.35f + halfDepth, mount, z0 + 1f), 90f, Vector3.right));
+                    if (!northOnly && !layout.Walkable(c.x + 1, c.y)) sides.Add((Vector2Int.right, new Vector3(x0 + 2f - 0.35f - halfDepth, mount, z0 + 1f), 270f, Vector3.left));
                     foreach (var (step, pos, yaw, inward) in sides)
                     {
-                        // The wall must run on along the prop's width (no doorway beside it) and the room must be deep.
                         Vector2Int along = step.x == 0 ? Vector2Int.right : Vector2Int.up;
-                        bool solid = true;
-                        foreach (int k in new[] { -1, 1 })
+                        bool ok = true;
+                        for (int k = -alongCells; k <= alongCells && ok; k++)
                         {
+                            if (k == 0) continue;
                             Vector2Int n = c + along * k;
-                            if (!layout.Walkable(n.x, n.y) || layout.Walkable(n.x + step.x, n.y + step.y)) solid = false;
+                            if (!layout.Walkable(n.x, n.y) || layout.Walkable(n.x + step.x, n.y + step.y)) ok = false;
                         }
-                        if (!solid) continue;
+                        if (!ok) continue;
                         bool treasure = false;
                         foreach (Treasure t in layout.TreasureRooms)
                             if (InRoomWith(pos, t.Cache)) treasure = true;
-                        for (float d = 1f; d <= (treasure ? 2.5f : 5f) && solid; d += 0.5f)
+                        if (treasure && !treasureRooms) continue;
+                        for (float d = 1f; d <= (treasure ? 2.5f : 5f) && ok; d += 0.5f)
                         {
                             Vector3 ahead = pos + inward * (halfDepth + d);
-                            if (!layout.WalkableAt(ahead.x, ahead.z)) solid = false;
+                            if (!layout.WalkableAt(ahead.x, ahead.z)) ok = false;
                         }
-                        if (!solid) continue;
-                        candidates.Add((pos, yaw, treasure));
+                        if (ok) candidates.Add((pos, yaw, treasure));
                     }
                 }
 
@@ -1218,30 +1276,40 @@ namespace TheBond.Managers.EditorTools
                 bool TryPlace((Vector3 pos, float yaw, bool treasure) c)
                 {
                     var p = new Vector2(c.pos.x, c.pos.z);
-                    if (!Clear(p, halfWidth)) return false;
+                    if (!Clear(p, c.yaw)) return false;
                     Quaternion rot = Quaternion.Euler(0f, c.yaw, 0f);
-                    Vector3 half = rot * new Vector3(halfWidth, 1f, halfDepth);
-                    half = new Vector3(Mathf.Abs(half.x), 1f, Mathf.Abs(half.z)) - new Vector3(0.05f, 0f, 0.05f);
-                    foreach (Collider hit in Physics.OverlapBox(c.pos + Vector3.up * 1.2f, half))
-                        if (!hit.name.StartsWith("Edge Barrier") && !hit.name.EndsWith(" Ground")) return false;
-                    GameObject prop = PlaceProp(model, SignatureProps[sector - 1] + (c.treasure ? " (Treasure Room)" : ""), c.pos, root, c.yaw);
+                    float halfY = solid ? 1f : size.extents.y - 0.05f;
+                    Vector3 half = rot * new Vector3(halfWidth, halfY, halfDepth);
+                    half = new Vector3(Mathf.Abs(half.x), halfY, Mathf.Abs(half.z)) - new Vector3(0.05f, 0f, 0.05f);
+                    var probe = new Vector3(c.pos.x, solid ? 1.2f : mount + size.center.y, c.pos.z);
+                    foreach (Collider hit in Physics.OverlapBox(probe, half))
+                        if (!hit.name.StartsWith("Edge Barrier") && !hit.name.EndsWith(" Ground")) { Reject(hit.name); return false; }
+                    string label = name + (c.treasure ? " (Treasure Room)" : "");
+                    GameObject piece = solid ? PlaceProp(model, label, c.pos, root, c.yaw) : Place(model, label, c.pos, root, c.yaw);
+                    if (!solid)
+                        foreach (Renderer r in piece.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
                     Physics.SyncTransforms();
-                    placed.Add(p);
+                    placedHere.Add(p);
+                    placedProps.Add(p);
                     count++;
                     return true;
                 }
 
-                // Every treasure room first, then the main halls spread from west to east.
-                foreach (Treasure t in layout.TreasureRooms)
-                    foreach (var c in candidates)
-                        if (c.treasure && TryPlace(c)) break;
+                if (treasureRooms)
+                    foreach (Treasure t in layout.TreasureRooms)
+                        foreach (var c in candidates)
+                            if (c.treasure && InRoomWith(c.pos, t.Cache) && TryPlace(c)) break;
+                // Spread across the sector: walk the candidates west to east in max even strides, then fill.
                 candidates.Sort((a, b) => a.pos.x.CompareTo(b.pos.x));
                 foreach (var c in candidates)
                 {
-                    if (count >= PropsPerSector) break;
+                    if (count >= max) break;
                     if (!c.treasure) TryPlace(c);
                 }
-                if (count < 4) throw new System.InvalidOperationException($"Sector {sector}: only {count} signature props fit");
+                if (count < max)
+                    Debug.Log($"[ArenaSceneBuilder] {name}: {count}/{max} from {candidates.Count} candidates; blocked by " +
+                        string.Join(", ", System.Linq.Enumerable.Select(rejectedBy, kv => kv.Key + " x" + kv.Value)));
+                return count;
             }
 
             bool InRoomWith(Vector3 a, Vector3 b)
@@ -1379,6 +1447,7 @@ namespace TheBond.Managers.EditorTools
                         if (enemy.TryGetComponent(out EnemyContactAttack contact)) behaviours.Add(contact);
                         if (enemy.TryGetComponent(out EnemyDisruptor disruptor)) behaviours.Add(disruptor);
                         if (enemy.TryGetComponent(out EnemyRadialBurst burst)) behaviours.Add(burst);
+                        if (enemy.TryGetComponent(out TheBond.Combat.MissileLauncherAttack launcher)) behaviours.Add(launcher);
                         // Multi-phase boss brains sleep with the rest of the pocket until it triggers.
                         BossBehaviour brain = enemy.GetComponent<BossBehaviour>();
                         if (brain != null) behaviours.Add(brain);
@@ -1445,6 +1514,9 @@ namespace TheBond.Managers.EditorTools
                 flow.GetComponent<BondSynergy>().ConfigureSoul(player.GetComponent<PlayerLastStand>(), soulLink, player.GetComponent<PlayerEnergyAmmo>(),
                     player.GetComponent<PlayerCombatEvents>(), partner.GetComponent<PartnerBondMarker>());
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
+                // PR #74: the boss stem beside the arena score, and the scene's floating combat text pool.
+                director.ConfigureMusic(flow.gameObject.AddComponent<BossMusicController>());
+                flow.gameObject.AddComponent<FloatingDamageNumbers>();
                 flow.gameObject.AddComponent<RunLoot>();
                 var hud = flow.gameObject.AddComponent<ArenaHud>();
                 hud.Configure(flow);
@@ -1512,7 +1584,7 @@ namespace TheBond.Managers.EditorTools
                     foreach (Spawn s in p.Spawns)
                         counts[s.Kind] = counts.TryGetValue(s.Kind, out int c) ? c + 1 : 1;
                 int Get(Kind k) => counts.TryGetValue(k, out int v) ? v : 0;
-                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss + {Get(Kind.Twin)} twin in {pockets.Length} pockets";
+                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss + {Get(Kind.Twin)} twin + {Get(Kind.Missile)} missile mech in {pockets.Length} pockets";
             }
 
             string bossPrefab = "SectorBossEnemy";
@@ -1522,6 +1594,7 @@ namespace TheBond.Managers.EditorTools
             {
                 Kind.Boss => bossPrefab,
                 Kind.Twin => twinPrefab,
+                Kind.Missile => "MissileMechEnemy",
                 Kind.Physical => "PhysicalEnemy",
                 Kind.Ranged => "RangedPhysicalEnemy",
                 Kind.Digital => "DigitalEnemy",

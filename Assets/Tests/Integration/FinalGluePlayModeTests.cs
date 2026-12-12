@@ -201,13 +201,23 @@ namespace TheBond.Integration.Tests
             Assert.GreaterOrEqual((int)Get(laser, "Hits"), 1, "the lane laser fence burns an operative in its path");
 
             yield return Load("FourthArena");
+            // Clear the hub and east-arm pockets (their Missile Mech would shove the operative off the rail).
+            yield return KillZone(0);
+            yield return KillZone(1);
             Component slider = GameObject.Find("Interactive Hazards").GetComponentInChildren(T(Slider));
-            // Stand at the rail's end, where the eased block dwells: the contact test does not depend on frame rate.
-            Vector3 end = slider.transform.TransformPoint((Vector3)Get(slider, "PointA"));
-            Teleport(new Vector3(end.x, 0f, end.z));
-            until = Time.time + 6f;
-            while (Time.time < until && (int)Get(slider, "Hits") == 0) yield return null;
-            Assert.GreaterOrEqual((int)Get(slider, "Hits"), 1, "the crusher hits an operative on its rail");
+            // Stand in the block's path (COMBAT's swept crush test catches it at any frame rate); hold the spot until hit.
+            Vector3 mid = slider.transform.TransformPoint(((Vector3)Get(slider, "PointA") + (Vector3)Get(slider, "PointB")) * 0.5f);
+            until = Time.time + 8f;
+            while (Time.time < until && (int)Get(slider, "Hits") == 0)
+            {
+                // Hold the mid-rail spot while the block is away, so it runs into a standing operative.
+                Vector3 block = (Vector3)Get(slider, "BlockPosition");
+                if (Vector3.Distance(new Vector3(block.x, 0f, block.z), new Vector3(mid.x, 0f, mid.z)) > 1.6f)
+                    Teleport(new Vector3(mid.x, 0f, mid.z));
+                yield return null;
+            }
+            Vector3 end = mid;
+            Assert.GreaterOrEqual((int)Get(slider, "Hits"), 1, $"the crusher hits an operative on its rail (swept {Get(slider, "SweptHits")}, player {Player().transform.position}, end {end}, hp {Player().GetComponent<Health>().CurrentHealth}, A {Get(slider, "PointA")}, B {Get(slider, "PointB")}, blk {Get(slider, "BlockPosition")}, en {((Behaviour)slider).isActiveAndEnabled}, v {Get(slider, "Velocity")})");
         }
 
         // ---------------------------------------------------------------- Synergy hooks

@@ -40,6 +40,18 @@ namespace TheBond.Managers
         [SerializeField] EnemyBossRef twin = new EnemyBossRef();
         [SerializeField] WaypointMarker bossWaypoint;
         [SerializeField] WaypointMarker twinWaypoint;
+        [Tooltip("PR #74's boss stem; driven from the boss's wake, phase and death.")]
+        [SerializeField] BossMusicController bossMusic;
+
+        TheBond.Enemies.BossStagger[] staggers = Array.Empty<TheBond.Enemies.BossStagger>();
+
+        public BossMusicController BossMusic => bossMusic;
+        /// <summary>The state last sent to the boss music: a boss is awake and alive / one is in phase 2 or later.</summary>
+        public bool MusicBossActive { get; private set; }
+        public bool MusicPhaseTwo { get; private set; }
+        public int StaggerCallouts { get; private set; }
+
+        public void ConfigureMusic(BossMusicController music) => bossMusic = music;
 
         [Serializable]
         public class EnemyBossRef
@@ -113,6 +125,41 @@ namespace TheBond.Managers
             UpdateWaypoints();
         }
 
+        void OnEnable()
+        {
+            var list = new List<TheBond.Enemies.BossStagger>();
+            foreach (EnemyBossRef b in new[] { boss, twin })
+                if (b != null && b.health != null && b.health.TryGetComponent(out TheBond.Enemies.BossStagger s)) list.Add(s);
+            staggers = list.ToArray();
+            foreach (var s in staggers) s.Staggered += OnBossStaggered;
+        }
+
+        void OnDisable()
+        {
+            foreach (var s in staggers) if (s != null) s.Staggered -= OnBossStaggered;
+            if (bossMusic != null) bossMusic.SetBossState(false, false);
+        }
+
+        void OnBossStaggered(TheBond.Enemies.BossStagger s)
+        {
+            StaggerCallouts++;
+            FloatingDamageNumbers.ShowCallout(s.transform.position + Vector3.up * 2.6f, "STAGGERED!", new Color32(255, 184, 48, 255));
+        }
+
+        /// <summary>Boss music follows the fight: on when a boss wakes, surge at phase 2, off when the last boss dies.</summary>
+        void UpdateMusic()
+        {
+            bool alive = BossActive;
+            bool phaseTwo = false;
+            foreach (var s in staggers)
+                if (s != null && s.CurrentPhase >= 2 && s.TryGetComponent(out Health h) && !h.IsDead) phaseTwo = true;
+            phaseTwo &= alive;
+            if (alive == MusicBossActive && phaseTwo == MusicPhaseTwo) return;
+            MusicBossActive = alive;
+            MusicPhaseTwo = phaseTwo;
+            if (bossMusic != null) bossMusic.SetBossState(alive, phaseTwo);
+        }
+
         /// <summary>Crimson off-screen arrows on the boss (and its twin).</summary>
         public void ConfigureWaypoints(WaypointMarker bossMarker, WaypointMarker twinMarker)
         {
@@ -134,7 +181,11 @@ namespace TheBond.Managers
             if (twinWaypoint != null) twinWaypoint.IsVisible = IsTwinFight && twin.Active(climax);
         }
 
-        void LateUpdate() => UpdateWaypoints();
+        void LateUpdate()
+        {
+            UpdateWaypoints();
+            UpdateMusic();
+        }
 
         void Update()
         {
