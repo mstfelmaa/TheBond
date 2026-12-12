@@ -168,9 +168,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyPursuer
   target: {fileID: 0}
-  moveSpeed: 2.6
+  moveSpeed: 3
   stoppingDistance: 1.4
-  turnSpeed: 540
+  turnSpeed: 720
   separationRadius: 1.1
   separationSpeed: 2.5
   bodyRadius: 0.45

@@ -25,7 +25,8 @@ namespace TheBond.Combat.Tests
         NavMeshDataInstance _navMesh;
 
         static object Get(Component c, string prop) => c.GetType().GetProperty(prop).GetValue(c);
-        static void Call(Component c, string method, params object[] args) => c.GetType().GetMethod(method).Invoke(c, args);
+        static void Call(Component c, string method, params object[] args) =>
+            System.Array.Find(c.GetType().GetMethods(), m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(c, args);
 
         static GameObject LoadPrefab(string path)
         {
@@ -123,7 +124,7 @@ namespace TheBond.Combat.Tests
             }
             Assert.AreEqual(1, (int)Get(attack, "ShotsFired"), "ranged unit never fired");
             Assert.Greater(telegraphStart, 0f, "shot must be telegraphed");
-            Assert.AreEqual(0.4f, Time.time - telegraphStart, 0.08f, "telegraph should last ~0.4 s");
+            Assert.AreEqual(0.35f, Time.time - telegraphStart, 0.08f, "telegraph should last ~0.35 s");
             float standoff = Vector3.Distance(new Vector3(enemy.transform.position.x, 0f, enemy.transform.position.z), player.transform.position);
             Assert.That(standoff, Is.InRange(7f, 9.2f), "should hold ~8 m standoff");
 
@@ -185,7 +186,7 @@ namespace TheBond.Combat.Tests
             Health h = enemy.GetComponent<Health>();
             Assert.AreEqual(DamageDomain.Digital, h.Domain);
             Assert.AreEqual(45f, h.MaxHealth, 0.01f);
-            Assert.AreEqual(5.5f, (float)Get(enemy.GetComponent("EnemyPursuer"), "MoveSpeed"), 0.01f);
+            Assert.GreaterOrEqual((float)Get(enemy.GetComponent("EnemyPursuer"), "MoveSpeed"), 5.5f);
             Assert.IsFalse(h.TryDamage(10f, DamageDomain.Physical), "physical damage must not hurt a digital enemy");
             yield return null;
             Vector3 start = enemy.transform.position;

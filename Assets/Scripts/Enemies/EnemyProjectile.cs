@@ -32,8 +32,12 @@ namespace TheBond.Enemies
         public Health HitTarget { get; private set; }
 
         /// <summary>Starts the shot. <paramref name="owner"/> is never hit.</summary>
-        public void Launch(Vector3 direction, Health owner)
+        public void Launch(Vector3 direction, Health owner) => Launch(direction, owner, 0f);
+
+        /// <summary>Starts the shot with a damage override (0 or less keeps the prefab's damage).</summary>
+        public void Launch(Vector3 direction, Health owner, float damageOverride)
         {
+            if (damageOverride > 0f) damage = damageOverride;
             direction.y = 0f;
             _direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
             _owner = owner;

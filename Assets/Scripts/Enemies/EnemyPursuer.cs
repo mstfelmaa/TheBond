@@ -79,6 +79,29 @@ namespace TheBond.Enemies
         public void SetTarget(Transform newTarget) => target = newTarget;
 
         public float MoveSpeed => moveSpeed;
+
+        float _slowMultiplier = 1f;
+        float _slowUntil = -1f;
+
+        /// <summary>Move speed after any active slow.</summary>
+        public float CurrentSpeed => Time.time < _slowUntil ? moveSpeed * _slowMultiplier : moveSpeed;
+        public bool IsSlowed => Time.time < _slowUntil;
+
+        /// <summary>Slows movement to <paramref name="multiplier"/> x for <paramref name="duration"/> seconds (strongest wins).</summary>
+        public void ApplySlow(float multiplier, float duration)
+        {
+            multiplier = Mathf.Clamp01(multiplier);
+            if (IsSlowed && multiplier > _slowMultiplier && Time.time + duration <= _slowUntil) return;
+            _slowMultiplier = IsSlowed ? Mathf.Min(_slowMultiplier, multiplier) : multiplier;
+            _slowUntil = Mathf.Max(_slowUntil, Time.time + duration);
+        }
+
+        /// <summary>Instantly moves the enemy (blink/teleport), keeping the NavMeshAgent consistent.</summary>
+        public void Teleport(Vector3 position)
+        {
+            if (UsingNavMesh) agent.Warp(position);
+            else transform.position = position;
+        }
         public float RetreatDistance => retreatDistance;
 
         /// <summary>True when movement is driven by the NavMeshAgent (a NavMesh was found).</summary>
@@ -157,13 +180,13 @@ namespace TheBond.Enemies
             Vector3 velocity = Vector3.zero;
             if (retreatDistance > 0f && distance < retreatDistance && distance > 0.0001f)
             {
-                velocity = SteerAroundCover(-toTarget / distance) * (moveSpeed * retreatSpeedFactor);
+                velocity = SteerAroundCover(-toTarget / distance) * (CurrentSpeed * retreatSpeedFactor);
             }
             else if (distance > stoppingDistance && distance > 0.0001f)
             {
                 Vector3 direction = SteerAroundCover(toTarget / distance);
                 // Never overshoot the stopping distance in one frame.
-                float speed = Mathf.Min(moveSpeed, (distance - stoppingDistance) / dt);
+                float speed = Mathf.Min(CurrentSpeed, (distance - stoppingDistance) / dt);
                 velocity = direction * speed;
             }
 
@@ -177,7 +200,7 @@ namespace TheBond.Enemies
                     separation -= towardTarget * inward;
             }
             velocity += separation * separationSpeed;
-            float maxSpeed = moveSpeed + separationSpeed;
+            float maxSpeed = CurrentSpeed + separationSpeed;
             if (velocity.sqrMagnitude > maxSpeed * maxSpeed)
                 velocity = velocity.normalized * maxSpeed;
 
@@ -189,11 +212,11 @@ namespace TheBond.Enemies
 
         void UpdateAgent(Vector3 toTarget, float distance)
         {
-            agent.speed = moveSpeed;
+            agent.speed = CurrentSpeed;
             agent.stoppingDistance = stoppingDistance;
             if (retreatDistance > 0f && distance < retreatDistance && distance > 0.0001f)
             {
-                agent.speed = moveSpeed * retreatSpeedFactor;
+                agent.speed = CurrentSpeed * retreatSpeedFactor;
                 agent.stoppingDistance = 0f;
                 Vector3 away = transform.position - toTarget / distance * (retreatDistance - distance + 1f);
                 if (Time.time >= _nextRepath && NavMesh.SamplePosition(away, out NavMeshHit hit, 2f, agent.areaMask))

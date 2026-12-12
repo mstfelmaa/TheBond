@@ -335,7 +335,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5794935654353955374, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: moveSpeed
-      value: 2.8
+      value: 3.1
       objectReference: {fileID: 0}
     - target: {fileID: 5794935654353955374, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: retreatDistance
@@ -440,10 +440,20 @@ MonoBehaviour:
   chargeLight: {fileID: 4472947918262459480}
   chargeLightBoost: 4
   range: 11
-  telegraphTime: 0.4
-  attackInterval: 2.2
+  telegraphTime: 0.35
+  attackInterval: 2
   targetAimHeight: 1
   combatAudio: {fileID: 1281857451602471321}
+  fireSound: 7
+  burstCount: 3
+  burstSpacing: 0.12
+  spreadCount: 1
+  spreadAngle: 0
+  projectileDamage: 7
+  alternatePatterns: 0
+  altBurstCount: 4
+  altSpreadCount: 1
+  altSpreadAngle: 0
 --- !u!108 &4472947918262459480 stripped
 Light:
   m_CorrespondingSourceObject: {fileID: 7647495384904561513, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
