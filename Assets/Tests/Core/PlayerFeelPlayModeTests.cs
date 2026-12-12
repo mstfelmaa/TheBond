@@ -130,7 +130,7 @@ namespace TheBond.Tests.Core
 
             Assert.IsTrue(player.GetComponent<PlayerMotor>().TryDash(Vector3.right));
             Assert.AreEqual(0.07f, rig.ShakeIntensity, 1e-4f, "dash pulse");
-            yield return new WaitForSeconds(0.15f);
+            yield return new WaitForSeconds(0.3f); // also past the dash i-frames
             Assert.IsFalse(rig.IsShaking, "dash pulse lasts ~0.08 s");
 
             Assert.IsFalse(player.GetComponent<Health>().TryDamage(10f, DamageDomain.Digital));

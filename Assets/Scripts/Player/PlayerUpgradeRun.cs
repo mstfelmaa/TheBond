@@ -11,6 +11,18 @@ namespace TheBond.Player
     /// </summary>
     public static class PlayerUpgradeRun
     {
+        // Catalog Ids. Player effects query PlayerStats.HasStatus(id); COMBAT/Integration may query Contains(id).
+        public const string RicochetRounds = "RicochetRounds";
+        public const string PiercingRail = "PiercingRail";
+        public const string OverclockedCadence = "OverclockedCadence";
+        public const string VolatileImpact = "VolatileImpact";
+        public const string PhaseDash = "PhaseDash";
+        public const string KineticPlating = "KineticPlating";
+        public const string AdrenalineLoop = "AdrenalineLoop";
+        public const string TwinBeam = "TwinBeam";
+        public const string ResonanceCapacitor = "ResonanceCapacitor";
+        public const string TetherSiphon = "TetherSiphon";
+
         private static readonly List<StatusEffect> upgrades = new List<StatusEffect>();
 
         /// <summary>Raised after any change to the run's upgrade list.</summary>

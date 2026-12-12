@@ -45,9 +45,13 @@ namespace TheBond.Player
             if (weaponSocket != null) weaponSocket.localPosition = RestLocalPosition;
         }
 
-        private void HandleFired(PlayerProjectile _)
+        private void HandleFired(PlayerProjectile _) => AddKick(kickDistance, maxKick);
+
+        /// <summary>Kicks the weapon back by distance metres (capped at limit), e.g. the Rail Piercer's heavy recoil.</summary>
+        public void AddKick(float distance, float limit)
         {
-            kick = Mathf.Min(kick + kickDistance, maxKick);
+            if (!(distance > 0f)) return;
+            kick = Mathf.Min(kick + distance, Mathf.Max(limit, distance));
             kickVelocity = 0f;
             Apply();
         }

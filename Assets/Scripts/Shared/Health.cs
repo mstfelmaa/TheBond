@@ -23,6 +23,11 @@ namespace TheBond.Shared
         public float CurrentHealth { get { EnsureInitialized(); return currentHealth; } }
         public bool IsDead => isDead;
 
+        /// <summary>
+        /// While true, TryDamage rejects all damage (returns false). Runtime-only, e.g. dash i-frames.
+        /// </summary>
+        public bool IsInvulnerable { get; set; }
+
         public event Action<Health> Died;
 
         private void Awake()
@@ -37,7 +42,7 @@ namespace TheBond.Shared
         public bool TryDamage(float amount, DamageDomain sourceDomain)
         {
             EnsureInitialized();
-            if (isDead || sourceDomain != domain || !(amount > 0f))
+            if (isDead || IsInvulnerable || sourceDomain != domain || !(amount > 0f))
             {
                 return false;
             }
@@ -49,6 +54,30 @@ namespace TheBond.Shared
                 Died?.Invoke(this);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Restores health up to MaxHealth. Returns true only when the amount is positive, this target is alive
+        /// and some health was actually restored. Never revives a dead target.
+        /// </summary>
+        public bool TryHeal(float amount)
+        {
+            EnsureInitialized();
+            if (isDead || !(amount > 0f) || currentHealth >= maxHealth) return false;
+            currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+            return true;
+        }
+
+        /// <summary>
+        /// Raises MaxHealth by a positive bonus (non-positive bonuses are ignored). With alsoHeal, a living target
+        /// also gains the same amount of current health. Dead targets keep zero health.
+        /// </summary>
+        public void IncreaseMaxHealth(float bonus, bool alsoHeal = true)
+        {
+            EnsureInitialized();
+            if (!(bonus > 0f)) return;
+            maxHealth += bonus;
+            if (alsoHeal && !isDead) currentHealth = Mathf.Min(maxHealth, currentHealth + bonus);
         }
 
         private void EnsureInitialized()

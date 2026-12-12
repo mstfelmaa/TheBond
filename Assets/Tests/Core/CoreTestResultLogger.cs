@@ -25,7 +25,10 @@ namespace TheBond.Tests.Core
             public void TestFinished(ITestResultAdaptor result)
             {
                 if (result.HasChildren) return;
-                Debug.Log($"[CoreTests] {result.TestStatus}: {result.FullName} {result.Message}");
+                string where = result.TestStatus == TestStatus.Failed && !string.IsNullOrEmpty(result.StackTrace)
+                    ? " @ " + result.StackTrace.Trim().Replace("\n", " | ")
+                    : "";
+                Debug.Log($"[CoreTests] {result.TestStatus}: {result.FullName} {result.Message}{where}");
             }
 
             public void RunFinished(ITestResultAdaptor result)

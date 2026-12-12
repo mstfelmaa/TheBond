@@ -78,9 +78,10 @@ namespace TheBond.Tests.Core
 
             player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(200f, 1f, 10f));
             Assert.IsNotNull(player.GetComponent<PlayerShooter>().TryFire());
-            Assert.IsTrue(player.GetComponent<PlayerMotor>().TryDash(Vector3.right));
+            // Damage before the dash: the dash grants i-frames (Health.IsInvulnerable).
             Assert.IsFalse(player.GetComponent<Health>().TryDamage(5f, DamageDomain.Digital));
             Assert.IsTrue(player.GetComponent<Health>().TryDamage(5f, DamageDomain.Physical));
+            Assert.IsTrue(player.GetComponent<PlayerMotor>().TryDash(Vector3.right));
             yield return null;
             yield return null;
             Assert.AreEqual(1, audio.ShotPlays);
