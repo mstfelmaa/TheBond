@@ -34,6 +34,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: 07 Gunmetal
     second: {fileID: 2100000, guid: 676fa6f06d5a9dd4fa2ebfe2c7776b37, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 14 Cryo glass
+    second: {fileID: 2100000, guid: 9759e7e929a9c1645b2ea43cb121b3e0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 15 Suspended body
+    second: {fileID: 2100000, guid: 7d2a215b17e45914c828176a3f694d63, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
