@@ -84,6 +84,10 @@ namespace TheBond.Player
         [SerializeField] private Color staggerFlareColor = new Color(7f, 5.6f, 2.2f, 1f);
         [SerializeField] private Color staggerFlareCoreColor = new Color(7.5f, 7.2f, 6.4f, 1f);
 
+        [Header("Pistol muzzle sparks")]
+        [SerializeField] private Color pistolSparkColor = new Color(7.5f, 5.8f, 2.6f, 1f);
+        [SerializeField, Range(0, 16)] private int pistolSparkCount = 5;
+
         [Header("Shotgun muzzle sparks")]
         [SerializeField] private Color shotgunSparkColor = new Color(6.5f, 3.8f, 1.1f, 1f);
         [SerializeField, Range(0, 24)] private int shotgunSparkCount = 9;
@@ -130,6 +134,7 @@ namespace TheBond.Player
         public const float StaggerFlareThreshold = 1.5f;
         public int StaggerFlareCount { get; private set; }
         public int ShotgunSparkCount { get; private set; }
+        public int PistolSparkCount { get; private set; }
         /// <summary>True while Soul Overcharge makes attacks hit Physical and Digital enemies.</summary>
         public bool IsSoulCharged => soulLink != null && soulLink.IsSoulOvercharged;
         public PlayerEnergyAmmo Energy => energy;
@@ -213,6 +218,12 @@ namespace TheBond.Player
             {
                 PlayerVfx.Sparks(slashMaterial, shotgunSparkColor, origin, dir, shotgunSparkCount, 0.5f, 0.09f, "VFX_ShotgunMuzzleSparks");
                 ShotgunSparkCount++;
+            }
+            else if (weapon == WeaponId.Handgun && pistolSparkCount > 0)
+            {
+                // Short, thin, tightly focused streaks: a crisp pistol muzzle spit.
+                PlayerVfx.Sparks(slashMaterial, pistolSparkColor, origin, dir, pistolSparkCount, 0.34f, 0.06f, "VFX_PistolMuzzleSparks", 0.018f, 0.35f);
+                PistolSparkCount++;
             }
 
             Fired?.Invoke(centre);

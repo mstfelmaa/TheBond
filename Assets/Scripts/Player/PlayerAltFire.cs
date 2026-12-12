@@ -109,6 +109,8 @@ namespace TheBond.Player
         [SerializeField] private string[] mobileComponentNames = { "EnemyPursuer" };
         [SerializeField] private Color blastColor = new Color(7f, 3.4f, 0.9f, 1f);
         [SerializeField] private Color blastCoreColor = new Color(8f, 6.4f, 3.6f, 1f);
+        [Tooltip("White-hot core of the shock cone and the muzzle spark burst.")]
+        [SerializeField] private Color blastWhiteColor = new Color(9f, 8.6f, 7.8f, 1f);
 
         [Header("Whirlwind Plasma Slash (Melee Blade)")]
         [SerializeField, Min(0f)] private float whirlDamage = 50f;
@@ -116,6 +118,8 @@ namespace TheBond.Player
         [SerializeField, Min(0f)] private float whirlHeight = 1.1f;
         [SerializeField] private Color whirlCyan = new Color(0.9f, 5f, 6.2f, 1f);
         [SerializeField] private Color whirlGold = new Color(6.5f, 4.6f, 1.4f, 1f);
+        [Tooltip("Spin of the Whirlwind trails (degrees per second).")]
+        [SerializeField] private float whirlSpinSpeed = 1080f;
 
         [Header("Feel")]
         [SerializeField, Min(0f)] private float recoilKick = 0.16f;
@@ -317,13 +321,18 @@ namespace TheBond.Player
 
             if (recoil != null) recoil.AddKick(recoilKick * 1.4f, recoilKick * 1.6f);
             Vector3 ground = new Vector3(centre.x, transform.position.y + 0.1f, centre.z);
-            PlayerVfx.Arc("VFX_ConcussionWave", beamMaterial, blastColor, ground, dir, blastReach, blastConeDegrees, 0.42f, 0.3f);
-            PlayerVfx.Arc("VFX_ConcussionWaveMid", beamMaterial, blastCoreColor, ground, dir, blastReach * 0.62f, blastConeDegrees * 0.92f, 0.26f, 0.24f);
-            PlayerVfx.Arc("VFX_ConcussionWaveInner", beamMaterial, blastCoreColor, ground, dir, blastReach * 0.3f, blastConeDegrees * 0.85f, 0.16f, 0.18f);
-            Vector3 left = Quaternion.AngleAxis(-half, Vector3.up) * dir, right = Quaternion.AngleAxis(half, Vector3.up) * dir;
-            PlayerVfx.Line("VFX_ConcussionEdge", beamMaterial, blastColor, new[] { ground, ground + left * blastReach }, 0.08f, 0.2f);
-            PlayerVfx.Line("VFX_ConcussionEdge", beamMaterial, blastColor, new[] { ground, ground + right * blastReach }, 0.08f, 0.2f);
-            PlayerVfx.Sparks(beamMaterial, blastCoreColor, origin, dir, 14, 0.9f, 0.2f, "VFX_ConcussionSparks");
+            // Crisp expanding 60 degree shock cone: amber outer wedge, white-hot core wedge, trailing wave fronts.
+            PlayerVfx.ShockCone("VFX_ConcussionWave", beamMaterial, blastColor, ground, dir, blastReach, blastConeDegrees, 0.3f, 0.3f);
+            PlayerVfx.ShockCone("VFX_ConcussionWaveCore", beamMaterial, blastWhiteColor, ground + Vector3.up * 0.02f, dir, blastReach * 0.92f, blastConeDegrees * 0.94f, 0.12f, 0.22f);
+            PlayerVfx.Arc("VFX_ConcussionFront", beamMaterial, blastCoreColor, ground, dir, blastReach * 0.62f, blastConeDegrees * 0.92f, 0.2f, 0.2f);
+            PlayerVfx.Arc("VFX_ConcussionFront", beamMaterial, blastCoreColor, ground, dir, blastReach * 0.32f, blastConeDegrees * 0.85f, 0.14f, 0.16f);
+            // Spark burst: a hot muzzle blast plus sparks thrown along the cone.
+            PlayerVfx.Sparks(beamMaterial, blastWhiteColor, origin, dir, 18, 1.1f, 0.22f, "VFX_ConcussionSparks", 0.04f, 0.55f);
+            for (int k = -1; k <= 1; k++)
+            {
+                Vector3 along = Quaternion.AngleAxis(k * half * 0.7f, Vector3.up) * dir;
+                PlayerVfx.Sparks(beamMaterial, blastColor, ground + along * blastReach * 0.7f + Vector3.up * 0.3f, along, 7, 0.7f, 0.2f, "VFX_ConcussionSparks", 0.035f, 0.7f);
+            }
             Concussed?.Invoke(LastConcussion);
         }
 
@@ -404,8 +413,10 @@ namespace TheBond.Player
             Vector3 ground = new Vector3(centre.x, transform.position.y, centre.z);
             PlayerVfx.Ring("VFX_WhirlwindRing", beamMaterial, whirlCyan, ground, whirlRadius, 0.34f, 0.32f);
             PlayerVfx.Ring("VFX_WhirlwindRingGold", beamMaterial, whirlGold, ground, whirlRadius * 0.8f, 0.16f, 0.26f);
-            PlayerVfx.Arc("VFX_WhirlwindSlash", beamMaterial, whirlCyan, centre, fwd, whirlRadius * 0.92f, 360f, 0.3f, 0.2f);
-            PlayerVfx.Arc("VFX_WhirlwindSlashCore", beamMaterial, whirlGold, centre, -fwd, whirlRadius * 0.72f, 360f, 0.1f, 0.16f);
+            // Dramatic dual spinning trail: a cyan blade trail and a gold one counter-rotating inside it.
+            PlayerVfx.SpinTrail("VFX_WhirlwindTrailCyan", beamMaterial, whirlCyan, centre, fwd, whirlRadius * 0.95f, 300f, 0.32f, 0.34f, whirlSpinSpeed);
+            PlayerVfx.SpinTrail("VFX_WhirlwindTrailGold", beamMaterial, whirlGold, centre + Vector3.down * 0.15f, -fwd, whirlRadius * 0.74f, 260f, 0.18f, 0.3f, -whirlSpinSpeed * 0.8f);
+            PlayerVfx.Arc("VFX_WhirlwindSlash", beamMaterial, whirlCyan, centre, fwd, whirlRadius * 0.92f, 360f, 0.12f, 0.16f);
             foreach (var t in targets)
                 PlayerVfx.Sparks(beamMaterial, whirlGold, t.Value, t.Value - centre, 8, 0.55f, 0.18f, "VFX_WhirlwindSparks");
             Whirled?.Invoke(LastWhirlwind);

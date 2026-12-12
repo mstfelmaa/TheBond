@@ -103,22 +103,22 @@ namespace TheBond.Player
             if (shotClip == null)
             {
                 shotVariants = new AudioClip[ShotVariantCount];
-                for (int i = 0; i < ShotVariantCount; i++) shotVariants[i] = SynthShot(i);
+                for (int i = 0; i < ShotVariantCount; i++) { int v = i; shotVariants[i] = Cached("Shot" + v, () => SynthShot(v)); }
                 shotClip = shotVariants[0];
             }
             else shotVariants = new[] { shotClip };
-            if (dashClip == null) dashClip = SynthDash();
-            if (hitClip == null) hitClip = SynthHit();
-            if (railClip == null) railClip = SynthRail();
-            if (syncClip == null) syncClip = SynthSync();
-            if (ricochetClip == null) ricochetClip = SynthRicochet();
-            if (shotgunClip == null) shotgunClip = SynthShotgun();
-            if (slashClip == null) slashClip = SynthSlash();
-            if (comboClip == null) comboClip = SynthComboChime();
-            if (crunchClip == null) crunchClip = SynthStaggerCrunch();
-            if (dryFireClip == null) dryFireClip = SynthDryFire();
-            if (concussionClip == null) concussionClip = SynthConcussion();
-            if (whirlwindClip == null) whirlwindClip = SynthWhirlwind();
+            if (dashClip == null) dashClip = Cached("SynthDash", SynthDash);
+            if (hitClip == null) hitClip = Cached("SynthHit", SynthHit);
+            if (railClip == null) railClip = Cached("SynthRail", SynthRail);
+            if (syncClip == null) syncClip = Cached("SynthSync", SynthSync);
+            if (ricochetClip == null) ricochetClip = Cached("SynthRicochet", SynthRicochet);
+            if (shotgunClip == null) shotgunClip = Cached("SynthShotgun", SynthShotgun);
+            if (slashClip == null) slashClip = Cached("SynthSlash", SynthSlash);
+            if (comboClip == null) comboClip = Cached("SynthComboChime", SynthComboChime);
+            if (crunchClip == null) crunchClip = Cached("SynthStaggerCrunch", SynthStaggerCrunch);
+            if (dryFireClip == null) dryFireClip = Cached("SynthDryFire", SynthDryFire);
+            if (concussionClip == null) concussionClip = Cached("SynthConcussion", SynthConcussion);
+            if (whirlwindClip == null) whirlwindClip = Cached("SynthWhirlwind", SynthWhirlwind);
         }
 
         private void OnEnable()
@@ -179,6 +179,19 @@ namespace TheBond.Player
             if (clip == null || source == null) return;
             source.pitch = 1f + Random.Range(-jitter, jitter);
             source.PlayOneShot(clip, volume);
+        }
+
+        // Synthesized clips are deterministic, so they are rendered once per session and shared by every player
+        // instance (respawns and tests no longer pay the synthesis cost / frame hitch on each spawn).
+        private static readonly System.Collections.Generic.Dictionary<string, AudioClip> synthCache =
+            new System.Collections.Generic.Dictionary<string, AudioClip>();
+
+        private static AudioClip Cached(string key, System.Func<AudioClip> synth)
+        {
+            if (synthCache.TryGetValue(key, out AudioClip clip) && clip != null) return clip;
+            clip = synth();
+            synthCache[key] = clip;
+            return clip;
         }
 
         // ---------- synthesized layered clips (deterministic, mono, 44.1 kHz) ----------
