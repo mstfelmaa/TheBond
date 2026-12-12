@@ -60,7 +60,7 @@ namespace TheBond.Combat.Tests
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 Scene sc = SceneManager.GetSceneAt(i);
-                if (sc != _scene && sc.isLoaded) others.Add(sc);
+                if (sc != _scene && sc.isLoaded && !sc.name.StartsWith("InitTestScene")) others.Add(sc); // the runner lives there
             }
             foreach (Scene sc in others) yield return SceneManager.UnloadSceneAsync(sc);
             yield return null;
@@ -82,10 +82,15 @@ namespace TheBond.Combat.Tests
             Health nodeHealth = node.GetComponent<Health>();
             Assert.AreEqual(DamageDomain.Physical, nodeHealth.Domain);
             Assert.AreEqual(20f, nodeHealth.MaxHealth, 0.01f);
+            Bounds vis = new Bounds(node.transform.position + Vector3.up * 0.65f, Vector3.zero);
+            foreach (var rend in node.transform.Find("Visual").GetComponentsInChildren<Renderer>()) vis.Encapsulate(rend.bounds);
+            Assert.AreEqual(1.3f, vis.size.y, 0.05f, "canister mesh ~1.3 m tall");
+            Assert.AreEqual(0.75f, vis.size.x, 0.05f, "canister mesh ~0.75 m wide");
             Bounds b = node.GetComponent<Collider>().bounds;
-            Assert.AreEqual(1.3f, b.size.y, 0.05f, "~1.3 m tall");
-            Assert.AreEqual(0.75f, b.size.x, 0.05f, "~0.75 m wide");
             Assert.AreEqual(0f, b.min.y, 0.05f, "pivot at ground center");
+            Assert.AreEqual(1.3f, b.size.y, 0.05f, "body collider matches the canister");
+            Bounds hv = node.transform.Find("HitVolume").GetComponent<Collider>().bounds;
+            Assert.GreaterOrEqual(hv.max.y, 2f, "hit volume reaches above the shooting height");
 
             GameObject heavy = Spawn(En + "HeavyEnforcerEnemy.prefab", new Vector3(3f, 0f, 0f));   // 160 HP: survives
             GameObject digital = Spawn(En + "DigitalEnemy.prefab", new Vector3(-3f, 0f, 1f));       // 50 HP: dies
