@@ -41,6 +41,32 @@ namespace TheBond.Player
         public int BouncesLeft => bouncesLeft;
         public int Bounces { get; private set; }
         public int TargetsHit { get; private set; }
+        /// <summary>Soul Overcharge: hits actors of either domain (Health.TryDamageAnyDomain).</summary>
+        public bool IsSoulCharged { get; private set; }
+
+        /// <summary>
+        /// Turns this shot into a Soul-charged one (call after Launch): it damages Physical and Digital actors alike and
+        /// glows cyan (body) / gold (trail).
+        /// </summary>
+        public void MakeSoulCharged(Color cyan, Color gold)
+        {
+            IsSoulCharged = true;
+            var block = new MaterialPropertyBlock();
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is TrailRenderer trail)
+                {
+                    trail.startColor = gold;
+                    trail.endColor = new Color(cyan.r, cyan.g, cyan.b, 0f);
+                    continue;
+                }
+                r.GetPropertyBlock(block);
+                block.SetColor("_BaseColor", cyan);
+                block.SetColor("_Color", cyan);
+                block.SetColor("_EmissionColor", gold);
+                r.SetPropertyBlock(block);
+            }
+        }
 
         public void Launch(Transform shooter, Vector3 worldDirection, DamageDomain shotDomain, float shotDamage)
         {
@@ -52,7 +78,7 @@ namespace TheBond.Player
         {
             piercesLeft = Mathf.Max(0, pierce);
             bouncesLeft = Mathf.Max(0, bounces);
-            Bounces = 0; TargetsHit = 0;
+            Bounces = 0; TargetsHit = 0; IsSoulCharged = false;
             struck.Clear();
             combat = PlayerCombatEvents.For(shooter);
             owner = shooter != null ? shooter.root : null;
@@ -81,16 +107,22 @@ namespace TheBond.Player
                 if (col == null || (owner != null && col.transform.root == owner)) continue;
 
                 Health target = col.GetComponentInParent<Health>();
-                if (target != null && target.Domain != domain && passThroughOtherDomain) continue;
+                if (target != null && !IsSoulCharged && target.Domain != domain && passThroughOtherDomain) continue;
                 if (target != null && struck.Contains(target)) continue;
                 Vector3 hitPoint = hits[i].distance > 0f ? hits[i].point : origin;
 
                 if (target != null)
                 {
                     struck.Add(target);
-                    bool accepted = combat != null
-                        ? combat.Deal(target, damage, domain, hitPoint, PlayerDamageSource.Bolt)
-                        : target.TryDamage(damage, domain);
+                    bool accepted;
+                    if (IsSoulCharged)
+                        accepted = combat != null
+                            ? combat.DealAnyDomain(target, damage, hitPoint, PlayerDamageSource.Bolt)
+                            : target.TryDamageAnyDomain(damage);
+                    else
+                        accepted = combat != null
+                            ? combat.Deal(target, damage, domain, hitPoint, PlayerDamageSource.Bolt)
+                            : target.TryDamage(damage, domain);
                     if (accepted) TargetsHit++;
                     if (piercesLeft > 0) { piercesLeft--; continue; }
                 }

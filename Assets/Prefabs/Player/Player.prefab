@@ -161,6 +161,9 @@ GameObject:
   - component: {fileID: 7254259639738975243}
   - component: {fileID: 2469833766419899353}
   - component: {fileID: 1058570330517738645}
+  - component: {fileID: 411154206931282239}
+  - component: {fileID: 7386377996445156063}
+  - component: {fileID: 1026857786882483025}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -369,6 +372,8 @@ MonoBehaviour:
   stats: {fileID: 3957859338661685488}
   combat: {fileID: 0}
   motor: {fileID: 0}
+  energy: {fileID: 7386377996445156063}
+  soulLink: {fileID: 411154206931282239}
   domain: 0
   weapon: 0
   damage: 25
@@ -599,6 +604,7 @@ MonoBehaviour:
   ricochetClip: {fileID: 0}
   shotgunClip: {fileID: 0}
   slashClip: {fileID: 0}
+  comboClip: {fileID: 0}
   shotVolume: 0.45
   dashVolume: 0.5
   hitVolume: 0.7
@@ -607,6 +613,7 @@ MonoBehaviour:
   ricochetVolume: 0.4
   shotgunVolume: 0.8
   slashVolume: 0.6
+  comboVolume: 0.75
   pitchJitter: 0.06
 --- !u!114 &5645347150460955687
 MonoBehaviour:
@@ -743,6 +750,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc59349b9649dde46b413135a300a3e2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerCombatEvents
+  comboMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  comboCyan: {r: 0.8, g: 4.6, b: 5.8, a: 1}
+  comboAmber: {r: 6, g: 3.4, b: 0.8, a: 1}
 --- !u!114 &3235053303235539907
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -929,6 +939,73 @@ MonoBehaviour:
       m_Flags: 0
     m_Flags: 0
     m_Priority: 0
+--- !u!114 &411154206931282239
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ba9589b8612ba14a9306c3cbcb13774, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerSoulLink
+  partner: {fileID: 0}
+  motor: {fileID: 1988340406663343891}
+  health: {fileID: 6443333103607557257}
+  soulDashRange: 1.8
+  bonusIFrames: 0.35
+  soulOverchargeDuration: 4.5
+  ringMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  overchargeColor: {r: 2.4, g: 5.2, b: 5.4, a: 1}
+  overchargeGold: {r: 6, g: 4.4, b: 1.2, a: 1}
+  findInterval: 0.5
+--- !u!114 &7386377996445156063
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07b4e95df87ebab4fb861f5e161e2ded, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerEnergyAmmo
+  soulLink: {fileID: 411154206931282239}
+  health: {fileID: 6443333103607557257}
+  maxAmmo: 16
+  handgunCost: 1
+  shotgunCost: 3
+  bladeCost: 0
+  regenNear: 8
+  regenFar: 2
+  nearRadius: 4.5
+--- !u!114 &1026857786882483025
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6abdc7093492f97408ce111b1f83b717, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerLastStand
+  health: {fileID: 6443333103607557257}
+  soulLink: {fileID: 411154206931282239}
+  healFraction: 0.5
+  invulnerableSeconds: 1.5
+  partnerOfflineSeconds: 12
+  pulseRadius: 4.5
+  knockbackDistance: 2.2
+  shakeAmplitude: 0.35
+  shakeDuration: 0.35
+  pulseMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  pulseColor: {r: 1.2, g: 6, b: 7, a: 1}
+  pulseCoreColor: {r: 5, g: 6, b: 6.5, a: 1}
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0

@@ -39,6 +39,10 @@ namespace TheBond.Player
         [SerializeField] private PlayerCombatEvents combat;
         [Tooltip("Optional; used for the blade lunge. Leave empty to use one on this object.")]
         [SerializeField] private PlayerMotor motor;
+        [Tooltip("Optional; Soul Energy spent per attack. Leave empty to use one on this object (none = free attacks).")]
+        [SerializeField] private PlayerEnergyAmmo energy;
+        [Tooltip("Optional; Soul Overcharge makes attacks hit both domains. Leave empty to use one on this object.")]
+        [SerializeField] private PlayerSoulLink soulLink;
         [SerializeField] private DamageDomain domain = DamageDomain.Physical;
         [SerializeField] private WeaponId weapon = WeaponId.Handgun;
 
@@ -105,6 +109,9 @@ namespace TheBond.Player
         /// <summary>Every projectile from the last gun shot (5 pellets for the Shotgun, 1 bolt for the Handgun).</summary>
         public IReadOnlyList<PlayerProjectile> LastVolley => lastVolley;
         public int SlashCount { get; private set; }
+        /// <summary>True while Soul Overcharge makes attacks hit Physical and Digital enemies.</summary>
+        public bool IsSoulCharged => soulLink != null && soulLink.IsSoulOvercharged;
+        public PlayerEnergyAmmo Energy => energy;
 
         private float DamageMultiplier => stats != null ? stats.DamageMultiplier : 1f;
 
@@ -122,6 +129,8 @@ namespace TheBond.Player
             if (stats == null) stats = GetComponent<PlayerStats>();
             if (combat == null) combat = GetComponent<PlayerCombatEvents>();
             if (motor == null) motor = GetComponent<PlayerMotor>();
+            if (energy == null) energy = GetComponent<PlayerEnergyAmmo>();
+            if (soulLink == null) soulLink = GetComponent<PlayerSoulLink>();
             if (fireAction.bindings.Count == 0) fireAction.AddBinding("<Mouse>/leftButton");
         }
 
@@ -156,6 +165,7 @@ namespace TheBond.Player
         {
             if (weapon == WeaponId.MeleeBlade) { TrySlash(); return null; }
             if (projectilePrefab == null || !Ready()) return null;
+            if (energy != null && !energy.TryConsume(weapon)) return null;
             nextFireTime = Time.time + EffectiveFireInterval;
             lastVolley.Clear();
 
@@ -183,6 +193,7 @@ namespace TheBond.Player
         public bool TrySlash()
         {
             if (weapon != WeaponId.MeleeBlade || !Ready()) return false;
+            if (energy != null && !energy.TryConsume(weapon)) return false;
             nextFireTime = Time.time + EffectiveFireInterval;
 
             Vector3 forward = aim != null ? aim.AimDirection : transform.forward;
@@ -195,8 +206,11 @@ namespace TheBond.Player
             int hitCount = SlashTargets(origin, forward);
             if (motor != null) motor.Lunge(forward, lungeDistance, lungeDuration);
 
-            PlayerVfx.Arc("VFX_BladeSlash", slashMaterial, slashColor, origin, forward, bladeReach * 0.92f, bladeArcDegrees, 0.22f, 0.16f);
-            PlayerVfx.Arc("VFX_BladeSlashCore", slashMaterial, slashCoreColor, origin, forward, bladeReach * 0.78f, bladeArcDegrees * 0.86f, 0.07f, 0.12f);
+            bool soul = IsSoulCharged;
+            Color outer = soul ? soulLink.OverchargeColor : slashColor;
+            Color core = soul ? soulLink.OverchargeGold : slashCoreColor;
+            PlayerVfx.Arc(soul ? "VFX_BladeSlashSoul" : "VFX_BladeSlash", slashMaterial, outer, origin, forward, bladeReach * 0.92f, bladeArcDegrees, soul ? 0.28f : 0.22f, 0.16f);
+            PlayerVfx.Arc(soul ? "VFX_BladeSlashSoulCore" : "VFX_BladeSlashCore", slashMaterial, core, origin, forward, bladeReach * 0.78f, bladeArcDegrees * 0.86f, 0.07f, 0.12f);
 
             SlashCount++;
             Slashed?.Invoke(new MeleeSlash(origin, forward, hitCount));
@@ -225,6 +239,7 @@ namespace TheBond.Player
             if (dir.sqrMagnitude < 0.0001f) dir = transform.forward;
             PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
             shot.Launch(transform, dir, domain, shotDamage, BoltPierce, BoltBounces);
+            if (IsSoulCharged) shot.MakeSoulCharged(soulLink.OverchargeColor, soulLink.OverchargeGold);
             lastVolley.Add(shot);
             return shot;
         }
@@ -237,13 +252,14 @@ namespace TheBond.Player
             slashTargets.Clear();
             Transform ownerRoot = transform.root;
             float half = bladeArcDegrees * 0.5f;
+            bool anyDomain = IsSoulCharged;
             int count = Physics.OverlapSphereNonAlloc(origin, bladeReach + 0.5f, overlap, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 Collider col = overlap[i];
                 if (col == null || col.transform.root == ownerRoot) continue;
                 Health h = col.GetComponentInParent<Health>();
-                if (h == null || h.IsDead || h.Domain != domain || struck.Contains(h)) continue;
+                if (h == null || h.IsDead || (!anyDomain && h.Domain != domain) || struck.Contains(h)) continue;
 
                 Vector3 closest = ClosestPoint(col, origin);
                 Vector3 to = closest - origin; to.y = 0f;
@@ -257,9 +273,16 @@ namespace TheBond.Player
             int hits = 0;
             foreach (var t in slashTargets)
             {
-                bool accepted = combat != null
-                    ? combat.Deal(t.Key, EffectiveBladeDamage, domain, t.Value, PlayerDamageSource.Melee)
-                    : t.Key.TryDamage(EffectiveBladeDamage, domain);
+                float dmg = EffectiveBladeDamage * PlayerCombatEvents.MeleeBonusFor(t.Key);
+                bool accepted;
+                if (anyDomain)
+                    accepted = combat != null
+                        ? combat.DealAnyDomain(t.Key, dmg, t.Value, PlayerDamageSource.Melee)
+                        : t.Key.TryDamageAnyDomain(dmg);
+                else
+                    accepted = combat != null
+                        ? combat.Deal(t.Key, dmg, domain, t.Value, PlayerDamageSource.Melee)
+                        : t.Key.TryDamage(dmg, domain);
                 if (accepted) hits++;
             }
             return hits;

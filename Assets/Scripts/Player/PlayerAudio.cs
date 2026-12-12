@@ -31,6 +31,7 @@ namespace TheBond.Player
         [SerializeField] private AudioClip ricochetClip;
         [SerializeField] private AudioClip shotgunClip;
         [SerializeField] private AudioClip slashClip;
+        [SerializeField] private AudioClip comboClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -41,6 +42,7 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float ricochetVolume = 0.4f;
         [SerializeField, Range(0f, 1f)] private float shotgunVolume = 0.8f;
         [SerializeField, Range(0f, 1f)] private float slashVolume = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float comboVolume = 0.75f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
 
         private AudioClip[] shotVariants;
@@ -53,6 +55,8 @@ namespace TheBond.Player
         public AudioClip RicochetClip => ricochetClip;
         public AudioClip ShotgunClip => shotgunClip;
         public AudioClip SlashClip => slashClip;
+        public AudioClip ComboClip => comboClip;
+        public int ComboPlays { get; private set; }
         public int ShotgunPlays { get; private set; }
         public int SlashPlays { get; private set; }
         public int ShotPlays { get; private set; }
@@ -87,6 +91,7 @@ namespace TheBond.Player
             if (ricochetClip == null) ricochetClip = SynthRicochet();
             if (shotgunClip == null) shotgunClip = SynthShotgun();
             if (slashClip == null) slashClip = SynthSlash();
+            if (comboClip == null) comboClip = SynthComboChime();
         }
 
         private void OnEnable()
@@ -97,6 +102,7 @@ namespace TheBond.Player
             if (altFire != null) altFire.Fired += HandleRail;
             if (bondSync != null) bondSync.SyncTriggered += HandleSync;
             if (combat != null) combat.Ricocheted += HandleRicochet;
+            PlayerCombatEvents.BondComboTriggered += HandleCombo;
         }
 
         private void OnDisable()
@@ -107,6 +113,7 @@ namespace TheBond.Player
             if (altFire != null) altFire.Fired -= HandleRail;
             if (bondSync != null) bondSync.SyncTriggered -= HandleSync;
             if (combat != null) combat.Ricocheted -= HandleRicochet;
+            PlayerCombatEvents.BondComboTriggered -= HandleCombo;
         }
 
         private void HandleShot(PlayerProjectile _)
@@ -125,6 +132,7 @@ namespace TheBond.Player
         private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume, pitchJitter); }
         private void HandleRail(RailShot _) { RailPlays++; Play(railClip, railVolume, pitchJitter * 0.4f); }
         private void HandleSync(BondSyncTier _) { SyncPlays++; Play(syncClip, syncVolume, 0f); }
+        private void HandleCombo(TheBond.Shared.Health _, Vector3 __) { ComboPlays++; Play(comboClip, comboVolume, 0f); }
         private void HandleRicochet(Vector3 _) { RicochetPlays++; Play(ricochetClip, ricochetVolume, pitchJitter * 2f); }
 
         private void Play(AudioClip clip, float volume, float jitter)
@@ -374,6 +382,29 @@ namespace TheBond.Player
             });
             Room(d, 0.3f, 0.55f, 0.3f, 29f, 43f, 57f);
             return Finish("SFX_PlayerSync_Synth", d, 0.9f, 1.05f);
+        }
+
+        /// <summary>
+        /// Bond Combo chime: an electric shock crack, then a bright rising two-note bell (cyan) over a warm fifth (amber),
+        /// with a short shimmer tail.
+        /// </summary>
+        public static AudioClip SynthComboChime()
+        {
+            float p1 = 0f, p2 = 0f, p3 = 0f;
+            float[] d = Render("SFX_PlayerBondCombo", 0.75f, (t, u, r) =>
+            {
+                float crack = Noise(r) * Mathf.Exp(-t * 90f) * 0.6f;
+                float f1 = t < 0.07f ? 880f : 1318.5f;
+                p1 += f1 / SampleRate;
+                p2 += 659.25f / SampleRate;
+                p3 += 2637f / SampleRate;
+                float bell = (Sin(p1) + Sin(p1 * 2.76f) * 0.3f) * Mathf.Exp(-Mathf.Max(0f, t - (t < 0.07f ? 0f : 0.07f)) * 6.5f);
+                float warm = Sin(p2) * Mathf.Clamp01(t / 0.02f) * Mathf.Exp(-t * 4.5f) * 0.45f;
+                float sparkle = Sin(p3) * Mathf.Exp(-t * 14f) * 0.2f * (0.6f + 0.4f * Mathf.Sin(t * 2f * Mathf.PI * 31f));
+                return crack + bell * 0.55f + warm + sparkle;
+            });
+            Room(d, 0.25f, 0.5f, 0.3f, 23f, 37f, 51f);
+            return Finish("SFX_PlayerBondCombo_Synth", d, 0.85f, 1.05f);
         }
 
         /// <summary>Ricochet: noise tick plus inharmonic metallic partials with a slight falling (doppler) pitch.</summary>
