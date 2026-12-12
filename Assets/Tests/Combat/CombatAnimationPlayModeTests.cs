@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 #if UNITY_EDITOR
+using UnityEditor;
 using UnityEditor.SceneManagement;
 #endif
 
@@ -152,6 +153,142 @@ namespace TheBond.Combat.Tests
             Assert.IsTrue(health.TryDamage(1000f, DamageDomain.Physical));
             yield return WaitFor(a, "Death", 0.3f);
             Assert.IsTrue(InState(a, "Death"), "robot should play Death when it dies");
+        }
+
+        // ------------------------------------------------------------------ non-sliding locomotion
+
+        static GameObject SpawnPrefab(string name, Vector3 at)
+        {
+#if UNITY_EDITOR
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemies/" + name + ".prefab");
+            Assert.IsNotNull(prefab, name);
+            return Object.Instantiate(prefab, at, Quaternion.identity);
+#else
+            Assert.Ignore("editor only"); return null;
+#endif
+        }
+
+        static object Prop(object o, string name) => o.GetType().GetProperty(name).GetValue(o);
+        static float PropF(object o, string name) => System.Convert.ToSingle(Prop(o, name));
+
+        /// <summary>Moves <paramref name="go"/> along <paramref name="dir"/> at <paramref name="speed"/> m/s for <paramref name="seconds"/>.</summary>
+        static IEnumerator Drive(GameObject go, Vector3 dir, float speed, float seconds, System.Action each = null)
+        {
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                go.transform.position += dir.normalized * speed * Time.deltaTime;
+                each?.Invoke();
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Robot_AnimatorSpeed_FollowsRealGroundSpeed_AndPlaybackMatchesFeet()
+        {
+            FreezePlayer();
+            GameObject robot = SpawnPrefab("PhysicalEnemy", new Vector3(300f, 0f, 300f));
+            ((Behaviour)robot.GetComponent("EnemyPursuer")).enabled = false;
+            var driver = robot.GetComponent("EnemyAnimatorDriver");
+            Animator a = robot.GetComponentInChildren<Animator>();
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(0f, PropF(driver, "Speed"), 0.0001f, "standing = exactly zero speed");
+            Assert.AreEqual(1f, a.speed, 0.0001f, "idle plays at normal rate");
+            Assert.AreEqual(0f, a.GetFloat("Speed"), 0.0001f);
+
+            foreach (float v in new[] { 1.8f, 2.8f, 4.5f })
+            {
+                yield return Drive(robot, Vector3.forward, v, 0.9f);
+                float speed = PropF(driver, "Speed");
+                Assert.AreEqual(v, speed, v * 0.12f, $"animator speed follows real travel at {v} m/s");
+                float clip = v >= PropF(driver, "RunThreshold") ? PropF(driver, "RunGroundSpeed") : PropF(driver, "WalkGroundSpeed");
+                Assert.AreEqual(v / clip, a.speed, 0.15f, $"playback rate scales so feet match {v} m/s");
+                Assert.AreEqual(v, a.speed * clip, v * 0.15f, "feet speed = ground speed");
+            }
+            Assert.IsTrue(InState(a, "Run"), "runs at 4.5 m/s");
+
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(0f, PropF(driver, "Speed"), 0.0001f, "stops dead: no sliding feet");
+            Assert.AreEqual(1f, a.speed, 0.0001f);
+            yield return WaitFor(a, "Idle", 2f);
+            Assert.IsTrue(InState(a, "Idle"));
+            Object.Destroy(robot);
+        }
+
+        [UnityTest]
+        public IEnumerator Robot_HoldingInRange_DoesNotDriftOrSlideInIdle()
+        {
+            FreezePlayer();
+            GameObject player = Find("PlayerFixture");
+            GameObject robot = SpawnPrefab("PhysicalEnemy", new Vector3(320f, 0f, 300f));
+            GameObject buddy = SpawnPrefab("PhysicalEnemy", new Vector3(320.9f, 0f, 300f)); // crowd pressure
+            var pursuer = robot.GetComponent("EnemyPursuer");
+            pursuer.GetType().GetMethod("SetTarget").Invoke(pursuer, new object[] { player.transform });
+            buddy.GetComponent("EnemyPursuer").GetType().GetMethod("SetTarget").Invoke(buddy.GetComponent("EnemyPursuer"), new object[] { player.transform });
+            player.transform.position = new Vector3(320.4f, 0f, 301.1f);
+            yield return new WaitForSeconds(1.2f);
+            Vector3 p0 = robot.transform.position;
+            var driver = robot.GetComponent("EnemyAnimatorDriver");
+            float maxSpeed = 0f;
+            for (float t = 0f; t < 1f; t += Time.deltaTime) { maxSpeed = Mathf.Max(maxSpeed, PropF(driver, "Speed")); yield return null; }
+            Vector3 d = robot.transform.position - p0; d.y = 0f;
+            Assert.Less(d.magnitude, 0.1f, "a holding enemy stands still");
+            Assert.AreEqual(0f, PropF(driver, "Speed"), 0.0001f);
+            Assert.Less(PropF(pursuer, "ActualSpeed"), 0.15f);
+            Object.Destroy(robot); Object.Destroy(buddy);
+        }
+
+        [UnityTest]
+        public IEnumerator HeavyMech_StompsInStepWithRealTravel_TiltsChassis_NoStepsStanding()
+        {
+            FreezePlayer();
+            GameObject mech = SpawnPrefab("HeavyEnforcerEnemy", new Vector3(340f, 0f, 300f));
+            ((Behaviour)mech.GetComponent("EnemyPursuer")).enabled = false;
+            var motion = mech.transform.Find("Model").GetComponent("ProceduralModelMotion");
+            Assert.AreEqual("MechStomp", Prop(motion, "CurrentMode").ToString());
+            Transform model = mech.transform.Find("Model");
+            yield return new WaitForSeconds(0.3f);
+            int steps0 = (int)Prop(motion, "Footfalls");
+            float maxPitch = 0f, minY = float.MaxValue, maxY = float.MinValue;
+            yield return Drive(mech, Vector3.forward, 1.95f, 2f, () =>
+            {
+                maxPitch = Mathf.Max(maxPitch, PropF(motion, "PitchDegrees"));
+                minY = Mathf.Min(minY, model.localPosition.y); maxY = Mathf.Max(maxY, model.localPosition.y);
+            });
+            float travelled = 1.95f * 2f;
+            float stride = (float)motion.GetType().GetField("strideLength", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(motion);
+            int steps = (int)Prop(motion, "Footfalls") - steps0;
+            Assert.AreEqual(travelled / (stride * 0.5f), steps, 1.5f, "one footfall per half stride of real travel");
+            Assert.Greater(maxPitch, 2f, "chassis tilts into travel");
+            Assert.Greater(maxY - minY, 0.04f, "weighty bob/stomp");
+
+            yield return new WaitForSeconds(0.6f);
+            int still = (int)Prop(motion, "Footfalls");
+            yield return new WaitForSeconds(1f);
+            Assert.AreEqual(still, (int)Prop(motion, "Footfalls"), "no steps while standing");
+            Assert.Less(PropF(motion, "Strength"), 0.1f);
+            Object.Destroy(mech);
+        }
+
+        [UnityTest]
+        public IEnumerator DigitalEnemy_BanksAndPulsesWhileMoving()
+        {
+            FreezePlayer();
+            GameObject orb = SpawnPrefab("DigitalEnemy", new Vector3(360f, 0f, 300f));
+            ((Behaviour)orb.GetComponent("EnemyPursuer")).enabled = false;
+            var motion = orb.transform.Find("Model").GetComponent("ProceduralModelMotion");
+            Assert.AreEqual("DigitalOrbit", Prop(motion, "CurrentMode").ToString());
+            yield return new WaitForSeconds(0.4f);
+            Assert.Less(Mathf.Abs(PropF(motion, "RollDegrees")), 2f, "level while hovering in place");
+            float maxRoll = 0f, maxPulse = 1f;
+            yield return Drive(orb, orb.transform.right, 2.25f, 1.2f, () =>
+            {
+                maxRoll = Mathf.Max(maxRoll, Mathf.Abs(PropF(motion, "RollDegrees")));
+                maxPulse = Mathf.Max(maxPulse, PropF(motion, "PulseScale"));
+            });
+            Assert.Greater(maxRoll, 6f, "banks into sideways travel");
+            Assert.Greater(maxPulse, 1.02f, "pulses while moving");
+            Assert.Greater(PropF(motion, "Strength"), 0.5f);
+            Object.Destroy(orb);
         }
     }
 }

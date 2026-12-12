@@ -8,16 +8,18 @@ namespace TheBond.Enemies
     /// a web shot (line telegraph, then a slowing <see cref="BossWebPool"/> under the target) and a leap slam
     /// (ring telegraph at the target, arcing jump, area damage on landing).
     /// Phase 2: triple web (three pools) and faster leaps (shorter telegraph and cooldown).
+    /// After each leap: 360-degree Venom Bolt Ring. It crouches (legs fold, warning ring around it), then
+    /// spits a rotating ring of 10 bolts in quick sequence; phase 2 adds a second, offset ring.
     /// </summary>
     public class BossCyberSpider : BossBehaviour
     {
-        enum S { Strafe, WebTelegraph, LeapTelegraph, Leaping, Recover }
+        enum S { Strafe, WebTelegraph, LeapTelegraph, Leaping, RingCrouch, RingFiring, Recover }
 
         [Header("Strafe")]
         [SerializeField, Min(0f)] float strafeRadius = 6.5f;
         [SerializeField, Min(0f)] float strafeSpeed = 5f;
         [SerializeField, Min(0.1f)] float strafeFlipTime = 1.3f;
-        [SerializeField, Min(0.1f)] float attackInterval = 1.8f;
+        [SerializeField, Min(0.1f)] float attackInterval = 1.35f;
         [SerializeField, Range(0.3f, 1f)] float phaseTwoIntervalScale = 0.7f;
         [Header("Web")]
         [SerializeField, Min(0.05f)] float webTelegraph = 0.45f;
@@ -33,9 +35,16 @@ namespace TheBond.Enemies
         [SerializeField, Min(0.05f)] float leapDuration = 0.45f;
         [SerializeField, Min(0f)] float leapHeight = 2.2f;
         [SerializeField, Min(0f)] float slamRadius = 2.4f;
-        [SerializeField, Min(0f)] float slamDamage = 24f;
+        [SerializeField, Min(0f)] float slamDamage = 31f;
         [SerializeField] Color slamColor = new Color(1f, 0.35f, 0.1f, 0.95f);
-        [SerializeField, Min(0f)] float recoverTime = 0.5f;
+        [SerializeField, Min(0f)] float recoverTime = 0.38f;
+        [Header("Venom Bolt Ring")]
+        [SerializeField, Min(0.05f)] float ringCrouchTime = 0.6f;
+        [SerializeField, Range(3, 24)] int ringBolts = 10;
+        [Tooltip("Seconds to spit the whole ring (bolts leave one after another, rotating).")]
+        [SerializeField, Min(0f)] float ringSpinTime = 0.45f;
+        [SerializeField, Min(0f)] float ringRadiusTelegraph = 3f;
+        [SerializeField] Color venomColor = new Color(0.75f, 1f, 0.2f, 0.95f);
         [Header("Leg motion (CHR_Boss_CyberSpider Leg_L1..L3 / Leg_R1..R3 pivots)")]
         [Tooltip("Empty = every child named Leg_L*/Leg_R* under Model.")]
         [SerializeField] Transform[] legs;
@@ -47,6 +56,9 @@ namespace TheBond.Enemies
         S _state = S.Strafe;
         float _stateStart, _nextFlip, _side = 1f;
         bool _nextIsLeap;
+        bool _ringNext;
+        int _ringFired, _ringsThisAttack;
+        float _ringStartAngle;
         Vector3 _leapFrom, _leapTo, _webAt;
         TelegraphMarker _marker;
         Quaternion[] _legRest;
@@ -61,6 +73,10 @@ namespace TheBond.Enemies
         public int TripleWebs { get; private set; }
         public int Leaps { get; private set; }
         public int SlamHits { get; private set; }
+        public int VenomRings { get; private set; }
+        public int VenomBolts { get; private set; }
+        public bool IsCrouching => _state == S.RingCrouch;
+        public float RingCrouchTime => ringCrouchTime;
         public float CurrentLeapTelegraph => Phase >= 2 ? phaseTwoLeapTelegraph : leapTelegraph;
         public float CurrentAttackInterval => attackInterval * (Phase >= 2 ? phaseTwoIntervalScale : 1f);
 
@@ -103,7 +119,7 @@ namespace TheBond.Enemies
             float dt = Time.deltaTime;
             Vector3 delta = transform.position - _lastPos; delta.y = 0f;
             _lastPos = transform.position;
-            bool airborne = _state == S.Leaping;
+            bool airborne = _state == S.Leaping || _state == S.RingCrouch;
             if (!airborne && !Dead) _gait += delta.magnitude * stepsPerMeter * Mathf.PI * 2f;
             float moving = dt > 0f ? Mathf.Clamp01(delta.magnitude / dt / 2f) : 0f;
             _tuck = Mathf.MoveTowards(_tuck, airborne ? 1f : 0f, dt * 6f);
@@ -139,8 +155,10 @@ namespace TheBond.Enemies
                     Strafe(target);
                     if (Elapsed >= CurrentAttackInterval)
                     {
-                        if (_nextIsLeap) StartLeap(target); else StartWeb(target);
-                        _nextIsLeap = !_nextIsLeap;
+                        // Web -> leap slam -> venom ring -> web ...
+                        if (_ringNext) { _ringNext = false; StartRing(); }
+                        else if (_nextIsLeap) { _nextIsLeap = false; _ringNext = true; StartLeap(target); }
+                        else { _nextIsLeap = true; StartWeb(target); }
                     }
                     break;
                 case S.WebTelegraph:
@@ -157,6 +175,13 @@ namespace TheBond.Enemies
                     p.y = _leapFrom.y + leapHeight * 4f * t * (1f - t);
                     transform.position = p;
                     if (t >= 1f) Land();
+                    break;
+                case S.RingCrouch:
+                    Face(target.position, 360f);
+                    if (Elapsed >= ringCrouchTime) { Kill(_marker); _ringFired = 0; _ringStartAngle = Random.Range(0f, 360f); Enter(S.RingFiring); Play(CombatSfx.DisruptorPulse); }
+                    break;
+                case S.RingFiring:
+                    FireRing();
                     break;
                 case S.Recover:
                     if (Elapsed >= recoverTime) Enter(S.Strafe);
@@ -176,6 +201,42 @@ namespace TheBond.Enemies
             goal.y = transform.position.y;
             MoveTowards(goal, strafeSpeed);
             Face(target.position, 540f);
+        }
+
+        void StartRing()
+        {
+            _ringsThisAttack = 0;
+            Kill(_marker);
+            _marker = TelegraphCircle(transform.position, ringRadiusTelegraph, ringCrouchTime, venomColor);
+            Play(CombatSfx.DisruptorBlink);
+            Enter(S.RingCrouch);
+        }
+
+        void FireRing()
+        {
+            // Bolts leave one after another around the body: a rotating ring.
+            int due = ringSpinTime <= 0f ? ringBolts : Mathf.Min(ringBolts, Mathf.FloorToInt(Elapsed / ringSpinTime * ringBolts) + 1);
+            float step = 360f / ringBolts;
+            while (_ringFired < due)
+            {
+                float a = _ringStartAngle + _ringFired * step;
+                Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+                Fire(dir, 0f, transform.position + Vector3.up * 0.8f + dir * 1.2f);
+                _ringFired++;
+                VenomBolts++;
+            }
+            if (_ringFired < ringBolts) return;
+            VenomRings++;
+            _ringsThisAttack++;
+            Play(CombatSfx.GlitchHit);
+            if (Phase >= 2 && _ringsThisAttack < 2)
+            {
+                _ringFired = 0;
+                _ringStartAngle += step * 0.5f; // offset second ring fills the gaps
+                _stateStart = Time.time;
+                return;
+            }
+            Enter(S.Recover);
         }
 
         void StartWeb(Transform target)

@@ -8,19 +8,22 @@ namespace TheBond.Enemies
     /// the sweep starts, then the beam swings across an arc; contact damage goes through Health.TryDamage,
     /// so Dash i-frames pass straight through) and a 5-pellet cannon spread.
     /// Phase 2: the laser sweeps back again (double sweep).
+    /// Cycle: laser -> cannon -> laser -> Barrage Salvo. The salvo drops a telegraph ring on the target, then
+    /// fires two rapid alternating spread waves of bolts (the second wave interleaves the first), with a fresh
+    /// ring before each wave.
     /// </summary>
     public class BossMecha : BossBehaviour
     {
-        enum S { Chase, LaserTelegraph, Sweeping, CannonTelegraph, Recover }
+        enum S { Chase, LaserTelegraph, Sweeping, CannonTelegraph, SalvoTelegraph, Salvo, Recover }
 
-        [SerializeField, Min(0f)] float chaseTime = 2.2f;
+        [SerializeField, Min(0f)] float chaseTime = 1.65f;
         [Header("Laser sweep")]
         [SerializeField, Min(0.05f)] float laserTelegraph = 0.9f;
         [SerializeField, Min(0.05f)] float sweepDuration = 1.4f;
         [SerializeField, Range(10f, 270f)] float sweepArc = 110f;
         [SerializeField, Min(1f)] float laserLength = 15f;
         [SerializeField, Min(0.05f)] float laserHalfWidth = 0.45f;
-        [SerializeField, Min(0f)] float laserDamage = 30f;
+        [SerializeField, Min(0f)] float laserDamage = 39f;
         [SerializeField] Material laserMaterial;
         [SerializeField] Color laserColor = new Color(1f, 0.1f, 0.08f, 1f);
         [SerializeField] float laserHeight = 1.5f;
@@ -28,11 +31,21 @@ namespace TheBond.Enemies
         [SerializeField, Min(0.05f)] float cannonTelegraph = 0.5f;
         [SerializeField, Range(1, 9)] int cannonPellets = 5;
         [SerializeField, Range(0f, 120f)] float cannonArc = 40f;
-        [SerializeField, Min(0f)] float recoverTime = 0.7f;
+        [SerializeField, Min(0f)] float recoverTime = 0.53f;
+        [Header("Barrage Salvo")]
+        [SerializeField, Min(0.05f)] float salvoTelegraph = 0.55f;
+        [SerializeField, Range(1, 4)] int salvoWaves = 2;
+        [SerializeField, Range(1, 12)] int salvoBolts = 6;
+        [SerializeField, Range(0f, 120f)] float salvoArc = 56f;
+        [SerializeField, Min(0.05f)] float salvoWaveGap = 0.32f;
+        [SerializeField, Min(0f)] float salvoRingRadius = 2.2f;
+        [SerializeField] Color salvoColor = new Color(1f, 0.45f, 0.1f, 0.95f);
 
         S _state = S.Chase;
         float _stateStart;
         bool _nextIsCannon;
+        bool _nextIsSalvo;
+        int _salvoWave;
         float _sweepStartYaw;
         int _sweepPass;
         bool _hitThisPass;
@@ -44,6 +57,8 @@ namespace TheBond.Enemies
         public int DoubleSweeps { get; private set; }
         public int LaserHits { get; private set; }
         public int CannonVolleys { get; private set; }
+        public int Salvos { get; private set; }
+        public int SalvoWavesFired { get; private set; }
         public bool IsLaserActive => _state == S.Sweeping;
         public Vector3 BeamStart { get; private set; }
         public Vector3 BeamEnd { get; private set; }
@@ -77,7 +92,13 @@ namespace TheBond.Enemies
                 case S.Chase:
                     if (target != null && Elapsed >= chaseTime)
                     {
-                        if (_nextIsCannon) { Enter(S.CannonTelegraph); Play(CombatSfx.DisruptorBlink); }
+                        // laser -> cannon -> laser -> salvo -> ...
+                        if (_nextIsCannon)
+                        {
+                            if (_nextIsSalvo) StartSalvo(target);
+                            else { Enter(S.CannonTelegraph); Play(CombatSfx.DisruptorBlink); }
+                            _nextIsSalvo = !_nextIsSalvo;
+                        }
                         else StartLaser(target);
                         _nextIsCannon = !_nextIsCannon;
                     }
@@ -99,10 +120,46 @@ namespace TheBond.Enemies
                         Enter(S.Recover);
                     }
                     break;
+                case S.SalvoTelegraph:
+                    if (target != null) Face(target.position, 360f);
+                    if (Elapsed >= salvoTelegraph) { _salvoWave = 0; Enter(S.Salvo); }
+                    break;
+                case S.Salvo:
+                    UpdateSalvo(target);
+                    break;
                 case S.Recover:
                     if (Elapsed >= recoverTime) Enter(S.Chase);
                     break;
             }
+        }
+
+        void StartSalvo(Transform target)
+        {
+            Salvos++;
+            Kill(_marker);
+            _marker = TelegraphCircle(Flat(target.position) + Vector3.up * transform.position.y, salvoRingRadius, salvoTelegraph, salvoColor);
+            Play(CombatSfx.DisruptorBlink);
+            Enter(S.SalvoTelegraph);
+        }
+
+        void UpdateSalvo(Transform target)
+        {
+            if (target != null) Face(target.position, 360f);
+            if (_salvoWave < salvoWaves && Elapsed >= _salvoWave * salvoWaveGap)
+            {
+                Kill(_marker);
+                Vector3 dir = target != null ? target.position - transform.position : transform.forward;
+                float step = salvoBolts > 1 ? salvoArc / (salvoBolts - 1) : 0f;
+                // Alternate the fan by half a step so the second wave fills the first wave's gaps.
+                Vector3 waveDir = Quaternion.Euler(0f, (_salvoWave % 2 == 0 ? -0.25f : 0.25f) * step, 0f) * dir;
+                FireSpread(waveDir, salvoBolts, salvoArc);
+                SalvoWavesFired++;
+                _salvoWave++;
+                Play(CombatSfx.ShotgunBoom);
+                if (_salvoWave < salvoWaves && target != null)
+                    _marker = TelegraphCircle(Flat(target.position) + Vector3.up * transform.position.y, salvoRingRadius, salvoWaveGap, salvoColor);
+            }
+            if (_salvoWave >= salvoWaves && Elapsed >= (salvoWaves - 1) * salvoWaveGap) Enter(S.Recover);
         }
 
         void StartLaser(Transform target)

@@ -7,23 +7,35 @@ namespace TheBond.Enemies
     /// S1 DUNE-WORM. Chases for a while, then burrows (sinks, untargetable: Health.IsInvulnerable and colliders
     /// off), telegraphs a glowing amber eruption ring under the target, and erupts there: area damage plus a
     /// radial bolt burst. Phase 2: a second eruption follows at the target's new position (double eruption).
+    /// Alternates with Seismic Line Surge: surfaced and rearing, it sends three sequential glowing tremor
+    /// eruptions chasing along the target's heading, each telegraphed by an amber floor ring (dash-dodgeable).
     /// </summary>
     public class BossSandWorm : BossBehaviour
     {
-        enum S { Chase, Burrowing, Telegraph, Erupting, Recover }
+        enum S { Chase, Burrowing, Telegraph, Erupting, Surge, Recover }
 
         [Header("Timing")]
-        [SerializeField, Min(0f)] float chaseTime = 2.6f;
+        [SerializeField, Min(0f)] float chaseTime = 1.95f;
         [SerializeField, Min(0.05f)] float burrowTime = 0.6f;
         [SerializeField, Min(0.05f)] float telegraphTime = 1.1f;
         [SerializeField, Min(0.05f)] float phaseTwoSecondTelegraph = 0.75f;
         [SerializeField, Min(0.05f)] float eruptTime = 0.45f;
-        [SerializeField, Min(0f)] float recoverTime = 0.9f;
+        [SerializeField, Min(0f)] float recoverTime = 0.68f;
         [Header("Eruption")]
         [SerializeField, Min(0f)] float eruptionRadius = 2.3f;
-        [SerializeField, Min(0f)] float eruptionDamage = 26f;
+        [SerializeField, Min(0f)] float eruptionDamage = 34f;
         [SerializeField, Range(0, 32)] int burstBolts = 10;
         [SerializeField] Color telegraphColor = new Color(1f, 0.62f, 0.12f, 0.95f);
+        [Header("Seismic Line Surge")]
+        [SerializeField, Range(1, 6)] int surgeTremors = 3;
+        [Tooltip("Seconds between successive tremor telegraphs.")]
+        [SerializeField, Min(0.05f)] float surgeSpacingTime = 0.38f;
+        [Tooltip("Each tremor's telegraph before it erupts.")]
+        [SerializeField, Min(0.05f)] float surgeTelegraph = 0.65f;
+        [Tooltip("How far ahead of the target, along its heading, each tremor lands (metres).")]
+        [SerializeField, Min(0f)] float surgeLead = 1.6f;
+        [SerializeField, Min(0f)] float surgeRadius = 1.4f;
+        [SerializeField, Min(0f)] float surgeDamage = 23f;
         [Header("Visual")]
         [Tooltip("Visual rig that sinks underground while burrowed (a child of Model).")]
         [SerializeField] Transform rig;
@@ -44,6 +56,10 @@ namespace TheBond.Enemies
         Vector3 _eruptAt;
         bool _secondPending;
         int _cycleEruptions;
+        int _cycles;
+        int _surgeIssued, _surgeErupted;
+        readonly System.Collections.Generic.List<(Vector3 at, float erupt, TelegraphMarker marker)> _tremors = new System.Collections.Generic.List<(Vector3, float, TelegraphMarker)>();
+        Vector3 _targetLast, _heading = Vector3.forward;
         TelegraphMarker _marker;
         Vector3 _rigBase;
         Collider[] _colliders;
@@ -59,6 +75,12 @@ namespace TheBond.Enemies
         public int EruptionHits { get; private set; }
         public Vector3 LastEruptionPoint { get; private set; }
         public float TelegraphTime => telegraphTime;
+        public bool IsSurging => _state == S.Surge;
+        public int SurgeLines { get; private set; }
+        public int SurgeTremorsErupted { get; private set; }
+        public int SurgeHits { get; private set; }
+        public System.Collections.Generic.List<Vector3> LastSurgePoints { get; } = new System.Collections.Generic.List<Vector3>();
+        public float SurgeTelegraph => surgeTelegraph;
         public int HeadLunges { get; private set; }
         public int JawSnaps { get; private set; }
         /// <summary>0 = jaws shut, 1 = fully open (this frame).</summary>
@@ -129,14 +151,72 @@ namespace TheBond.Enemies
 
         float Elapsed => Time.time - _stateStart;
 
+        void TrackHeading(Transform target)
+        {
+            if (target == null) return;
+            Vector3 v = Flat(target.position - _targetLast);
+            _targetLast = target.position;
+            if (v.sqrMagnitude > 0.0004f) _heading = Vector3.Lerp(_heading, v.normalized, 0.35f).normalized;
+        }
+
+        void BeginSurge()
+        {
+            SurgeLines++;
+            _surgeIssued = 0;
+            _surgeErupted = 0;
+            _tremors.Clear();
+            LastSurgePoints.Clear();
+            Transform t = Target;
+            // A standing target: the line runs from the worm through the target.
+            if (t != null && Flat(t.position - _targetLast).sqrMagnitude < 0.0004f) _heading = DirectionTo(t.position);
+            Lunge();
+            Play(CombatSfx.DisruptorPulse);
+            Enter(S.Surge);
+        }
+
+        void UpdateSurge(Transform target)
+        {
+            if (target != null) Face(target.position, 300f);
+            // Issue tremors one after another, each placed ahead of the target along its current heading.
+            if (_surgeIssued < surgeTremors && Elapsed >= _surgeIssued * surgeSpacingTime)
+            {
+                Vector3 at = target != null ? Flat(target.position) + _heading * surgeLead * (_surgeIssued == 0 ? 0.5f : 1f) : transform.position + transform.forward * (2f + _surgeIssued * 2f);
+                at.y = transform.position.y;
+                _tremors.Add((at, Time.time + surgeTelegraph, TelegraphCircle(at, surgeRadius, surgeTelegraph, telegraphColor)));
+                _surgeIssued++;
+                Play(CombatSfx.DisruptorBlink);
+            }
+            for (int i = 0; i < _tremors.Count; i++)
+            {
+                var tr = _tremors[i];
+                if (tr.erupt < 0f || Time.time < tr.erupt) continue;
+                Kill(tr.marker);
+                SurgeHits += DamageArea(tr.at, surgeRadius, surgeDamage);
+                ExpandingRing.Spawn(tr.at, surgeRadius * 1.5f, 0.4f, telegraphColor, 0.3f, telegraphMaterial);
+                Play(CombatSfx.Explosion);
+                LastSurgePoints.Add(tr.at);
+                SurgeTremorsErupted++;
+                _surgeErupted++;
+                JawSnaps++;
+                _tremors[i] = (tr.at, -1f, null);
+            }
+            if (_surgeErupted >= surgeTremors) { _tremors.Clear(); Enter(S.Recover); }
+        }
+
         void Update()
         {
+            TrackHeading(Target);
             if (Dead) return;
             Transform target = Target;
             switch (_state)
             {
                 case S.Chase:
-                    if (target != null && Elapsed >= chaseTime) { Burrows++; _cycleEruptions = 0; SetUnderground(true); Enter(S.Burrowing); }
+                    if (target != null && Elapsed >= chaseTime)
+                    {
+                        // Burrow eruption and Seismic Line Surge alternate (burrow first).
+                        if (_cycles++ % 2 == 0) { Burrows++; _cycleEruptions = 0; SetUnderground(true); Enter(S.Burrowing); }
+                        else BeginSurge();
+                    }
                     break;
                 case S.Burrowing:
                     SetRigDepth(Elapsed / burrowTime);
@@ -159,6 +239,9 @@ namespace TheBond.Enemies
                         }
                         else Enter(S.Recover);
                     }
+                    break;
+                case S.Surge:
+                    UpdateSurge(target);
                     break;
                 case S.Recover:
                     if (target != null) Face(target.position, 240f);
@@ -197,6 +280,7 @@ namespace TheBond.Enemies
         void SetUnderground(bool under)
         {
             if (health != null) health.IsInvulnerable = under;
+            if (_colliders == null) return; // paused before Awake (inactive scene object)
             foreach (var c in _colliders) if (c != null) c.enabled = !under;
         }
 
@@ -209,6 +293,8 @@ namespace TheBond.Enemies
         protected override void OnPaused()
         {
             Kill(_marker);
+            foreach (var tr in _tremors) Kill(tr.marker);
+            _tremors.Clear();
             if (health != null && !health.IsDead) SetUnderground(false);
             SetRigDepth(0f);
             _secondPending = false;

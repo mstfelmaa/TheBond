@@ -22,6 +22,9 @@ namespace TheBond.Enemies
         [SerializeField] protected float muzzleHeight = 1.3f;
         [Tooltip("Height aimed at on the target.")]
         [SerializeField] protected float targetAimHeight = 1f;
+        [Tooltip("Damage of this boss's bolts when an attack does not set its own (0 = projectile prefab default).")]
+        [SerializeField, Min(0f)] protected float boltDamage = 16f;
+        public float BoltDamage => boltDamage;
 
         protected Health health;
         protected BossStagger stagger;
@@ -107,7 +110,7 @@ namespace TheBond.Enemies
             if (direction.sqrMagnitude < 0.0001f) direction = transform.forward;
             Vector3 origin = from ?? transform.position + Vector3.up * muzzleHeight + direction.normalized * 0.8f;
             EnemyProjectile p = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(direction));
-            p.Launch(direction.normalized, health, damage);
+            p.Launch(direction.normalized, health, damage > 0f ? damage : boltDamage);
             ProjectilesFired++;
             return p;
         }

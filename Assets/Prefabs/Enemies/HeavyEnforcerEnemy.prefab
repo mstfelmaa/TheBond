@@ -328,15 +328,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: mode
-      value: 2
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: baseLift
-      value: 0.03
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: amplitude
-      value: 0.035
+      value: 0.08
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: frequency
@@ -347,12 +347,20 @@ PrefabInstance:
       value: 1.95
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: stompDrop
+      value: 0.07
+      objectReference: {fileID: 0}
+    - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: leanDegrees
       value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: swayDegrees
-      value: 1.2
+      value: 3.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: strideLength
+      value: 1.9
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 4103846214526550712, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}

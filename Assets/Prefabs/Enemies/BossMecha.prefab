@@ -152,7 +152,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: maxHealth
-      value: 480
+      value: 720
       objectReference: {fileID: 0}
     - target: {fileID: 5232126771801882926, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: offset.y
@@ -192,15 +192,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: mode
-      value: 2
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: baseLift
-      value: 0.03
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: amplitude
-      value: 0.03
+      value: 0.09
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: frequency
@@ -211,12 +211,24 @@ PrefabInstance:
       value: 1.8
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: stompDrop
+      value: 0.09
+      objectReference: {fileID: 0}
+    - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: leanDegrees
       value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: swayDegrees
-      value: 1
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: strideLength
+      value: 2.4
+      objectReference: {fileID: 0}
+    - target: {fileID: 8204759840725794366, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
+      propertyPath: twistDegrees
+      value: 2.5
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 4983142458380938832, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
@@ -268,7 +280,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
-  staggerDamage: 86
+  staggerDamage: 130
   staggerDuration: 2.8
   decayDelay: 2
   decayPerSecond: 0.12
@@ -300,20 +312,28 @@ MonoBehaviour:
   combatAudio: {fileID: 0}
   muzzleHeight: 1.8
   targetAimHeight: 1
-  chaseTime: 2.2
+  boltDamage: 16
+  chaseTime: 1.65
   laserTelegraph: 0.9
   sweepDuration: 1.4
   sweepArc: 110
   laserLength: 15
   laserHalfWidth: 0.45
-  laserDamage: 30
+  laserDamage: 39
   laserMaterial: {fileID: 2100000, guid: 7c8466cfa59a82c4389195277ce00c05, type: 2}
   laserColor: {r: 1, g: 0.1, b: 0.08, a: 1}
   laserHeight: 1.5
   cannonTelegraph: 0.5
   cannonPellets: 5
   cannonArc: 40
-  recoverTime: 0.7
+  recoverTime: 0.53
+  salvoTelegraph: 0.55
+  salvoWaves: 2
+  salvoBolts: 6
+  salvoArc: 56
+  salvoWaveGap: 0.32
+  salvoRingRadius: 2.2
+  salvoColor: {r: 1, g: 0.45, b: 0.1, a: 0.95}
 --- !u!4 &9023142617450769593 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6412147808263187494, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}

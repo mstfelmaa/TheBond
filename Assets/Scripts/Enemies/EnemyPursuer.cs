@@ -35,6 +35,8 @@ namespace TheBond.Enemies
 
         [Tooltip("Speed of the push-apart at full overlap.")]
         [SerializeField, Min(0f)] float separationSpeed = 2.5f;
+        [Tooltip("Below this speed (m/s) a crowd-separation nudge is skipped, so a holding enemy stands still instead of drifting/sliding in Idle.")]
+        [SerializeField, Min(0f)] float idleDriftDeadzone = 0.6f;
 
         [Header("Cover avoidance")]
         [Tooltip("Radius of the body used for obstacle checks.")]
@@ -60,6 +62,9 @@ namespace TheBond.Enemies
         [Tooltip("Seconds between destination updates while the target moves.")]
         [SerializeField, Min(0f)] float repathInterval = 0.15f;
         float _nextRepath;
+        Vector3 _lastPosition;
+        bool _warped;
+        float _actualSpeed;
 
         static readonly List<EnemyPursuer> Active = new List<EnemyPursuer>();
         const float Skin = 0.02f;
@@ -97,8 +102,33 @@ namespace TheBond.Enemies
         }
 
         /// <summary>Instantly moves the enemy (blink/teleport), keeping the NavMeshAgent consistent.</summary>
+        /// <summary>
+        /// Real flat speed of this enemy (m/s), measured from its actual displacement each frame
+        /// (NavMeshAgent or built-in steering alike). Teleports/warps never count as movement.
+        /// Animation drivers use this so feet only move when the body really moves.
+        /// </summary>
+        public float ActualSpeed => _actualSpeed;
+        /// <summary>True while the enemy is really travelling (ActualSpeed above a small threshold).</summary>
+        public bool IsMoving => _actualSpeed > 0.15f;
+
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            Vector3 p = transform.position;
+            if (dt > 0f)
+            {
+                Vector3 d = p - _lastPosition; d.y = 0f;
+                float raw = _warped ? 0f : d.magnitude / dt;
+                if (UsingNavMesh) raw = Mathf.Min(raw, agent.velocity.magnitude + 0.75f); // ignore depenetration pops
+                _actualSpeed = raw;
+            }
+            _warped = false;
+            _lastPosition = p;
+        }
+
         public void Teleport(Vector3 position)
         {
+            _warped = true;
             if (UsingNavMesh) agent.Warp(position);
             else transform.position = position;
         }
@@ -116,6 +146,8 @@ namespace TheBond.Enemies
 
         void OnEnable()
         {
+            _lastPosition = transform.position;
+            _actualSpeed = 0f;
             Active.Add(this);
             TryEnableAgent();
         }
@@ -204,6 +236,11 @@ namespace TheBond.Enemies
             if (velocity.sqrMagnitude > maxSpeed * maxSpeed)
                 velocity = velocity.normalized * maxSpeed;
 
+            // Holding position (no pursuit/retreat): ignore a weak separation nudge so the body does not
+            // creep sideways while the animator idles (that read as sliding).
+            bool holding = distance <= stoppingDistance && !(retreatDistance > 0f && distance < retreatDistance);
+            if (holding && velocity.magnitude < idleDriftDeadzone)
+                velocity = Vector3.zero;
             if (velocity.sqrMagnitude > 0.000001f)
                 transform.position += Slide(velocity * dt);
 

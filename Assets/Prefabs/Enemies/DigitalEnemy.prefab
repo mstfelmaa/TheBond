@@ -173,6 +173,7 @@ MonoBehaviour:
   turnSpeed: 720
   separationRadius: 1.1
   separationSpeed: 2.5
+  idleDriftDeadzone: 0.6
   bodyRadius: 0.45
   probeHeight: 0.8
   lookAhead: 1.2
@@ -544,13 +545,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 44e4872cdcb266f4fb63b5edfbcd9237, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Combat.ProceduralModelMotion
-  mode: 0
+  mode: 4
   amplitude: 0.12
   frequency: 0.6
   baseLift: 0.05
   swayDegrees: 10
-  fullSpeed: 3
-  leanDegrees: 6
+  fullSpeed: 2.25
+  leanDegrees: 8
+  strideLength: 1.8
+  stompDrop: 0.06
+  twistDegrees: 3
+  bankDegrees: 18
+  orbitRadius: 0.12
+  pulseAmount: 0.08
   punchSquash: 0.1
 --- !u!4 &8025121142633652887 stripped
 Transform:

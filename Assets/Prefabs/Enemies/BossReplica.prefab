@@ -173,7 +173,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: maxHealth
-      value: 520
+      value: 780
       objectReference: {fileID: 0}
     - target: {fileID: 5232126771801882926, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: offset.y
@@ -270,7 +270,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
-  staggerDamage: 94
+  staggerDamage: 140
   staggerDuration: 2.8
   decayDelay: 2
   decayPerSecond: 0.12
@@ -302,16 +302,17 @@ MonoBehaviour:
   combatAudio: {fileID: 0}
   muzzleHeight: 1.3
   targetAimHeight: 1
+  boltDamage: 16
   preferredRange: 6
   moveSpeed: 3.6
-  decideInterval: 1.5
+  decideInterval: 1.12
   dashDistance: 4
   dashDuration: 0.18
   railTelegraph: 0.7
   phaseTwoRailTelegraph: 0.45
   railLength: 18
   railHalfWidth: 0.4
-  railDamage: 28
+  railDamage: 36
   railMaterial: {fileID: 2100000, guid: 7c8466cfa59a82c4389195277ce00c05, type: 2}
   railColor: {r: 1, g: 0.15, b: 0.25, a: 1}
   shotgunPellets: 5
@@ -319,6 +320,14 @@ MonoBehaviour:
   slashRange: 2.4
   slashArc: 140
   slashTelegraph: 0.35
-  slashDamage: 22
-  recoverTime: 0.45
+  slashDamage: 29
+  recoverTime: 0.34
+  comboSlashes: 3
+  comboTelegraph: 0.32
+  comboLungeTime: 0.12
+  comboLungeDistance: 3.2
+  comboStandOff: 1.1
+  comboSlashRange: 2.3
+  comboSlashArc: 120
+  comboSlashDamage: 21
   animator: {fileID: 8942724833245804307}
