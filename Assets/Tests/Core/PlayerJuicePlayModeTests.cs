@@ -129,14 +129,40 @@ namespace TheBond.Tests.Core
         [UnityTest]
         public IEnumerator Laser_CollapsesWhenMuzzleIsInsideWall()
         {
+            Block(new Vector3(240f, -0.1f, 0f), new Vector3(10f, 0.2f, 10f), null); // floor, so the player does not fall
             var player = SpawnPlayer(new Vector3(240f, 0f, 0f));
             var laser = player.GetComponentInChildren<PlayerAimLaser>();
-            var wall = Block(new Vector3(240f, 1.5f, 0.6f), new Vector3(6f, 3f, 0.3f), null); // muzzle z≈0.64 is inside
-            player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(240.19f, 1.3f, 20f));
-            yield return null;
-            yield return null;
             Transform muzzle = player.transform.Find("Visual/WeaponSocket_R/Muzzle");
-            Assert.That(Vector3.Distance(laser.EndPoint, muzzle.position), Is.LessThan(0.01f), "no beam through a wall the player hugs");
+            yield return null;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            // Measure the rig's muzzle instead of assuming a fixed pose (PR #40's 1.87 m rig settles it ~0.6 m in front).
+            Vector3 m = player.transform.InverseTransformPoint(muzzle.position);
+            player.GetComponent<PlayerAim>().SetAimPoint(player.transform.TransformPoint(new Vector3(m.x, 1.3f, 20f)));
+
+            // 1) Hugging a wall (inner face just past the capsule): the beam never passes through it.
+            const float capsuleRadius = 0.4f;
+            float face = Mathf.Max(capsuleRadius + 0.02f, 0.45f);
+            var wall = Block(player.transform.TransformPoint(new Vector3(0f, 1.5f, face + 0.15f)), new Vector3(6f, 3f, 0.3f), null);
+            yield return null;
+            yield return null;
+            Assert.AreSame(wall.GetComponent<Collider>(), laser.HitCollider, "the hugged wall stops the beam");
+            // Either the muzzle is past the face (beam collapsed and hidden, EndPoint = muzzle) or the beam ends at the face.
+            bool drawn = laser.GetComponent<LineRenderer>().enabled;
+            Assert.IsTrue(!drawn || player.transform.InverseTransformPoint(laser.EndPoint).z < face + 0.01f, "no beam through a wall the player hugs");
+            Object.Destroy(wall);
+            yield return null;
+
+            // 2) Muzzle inside a wall: the body->muzzle check collapses the beam. The motor is off so the character
+            //    controller does not depenetrate from the wall, which may overlap the capsule depending on the rig.
+            player.GetComponent<PlayerMotor>().enabled = false;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            m = player.transform.InverseTransformPoint(muzzle.position);
+            wall = Block(player.transform.TransformPoint(new Vector3(0f, 1.5f, m.z - 0.05f + 0.15f)), new Vector3(6f, 3f, 0.3f), null);
+            yield return null;
+            yield return null;
+            Assert.That(Vector3.Distance(laser.EndPoint, muzzle.position), Is.LessThan(0.01f), "muzzle inside the wall collapses the beam");
             Assert.AreSame(wall.GetComponent<Collider>(), laser.HitCollider);
             Assert.IsFalse(laser.GetComponent<LineRenderer>().enabled, "collapsed beam is hidden, not drawn as a dot");
 
