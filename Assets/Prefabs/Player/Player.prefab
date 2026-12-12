@@ -150,6 +150,8 @@ GameObject:
   - component: {fileID: 442239705643273035}
   - component: {fileID: 6911540308296588625}
   - component: {fileID: 91943764389142445}
+  - component: {fileID: 5645347150460955687}
+  - component: {fileID: 6154587792517061602}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -564,6 +566,45 @@ MonoBehaviour:
   dashVolume: 0.5
   hitVolume: 0.7
   pitchJitter: 0.06
+--- !u!114 &5645347150460955687
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93d500186abbec440beae67ccad7fabe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerCameraShake
+  rig: {fileID: 0}
+  shooter: {fileID: 7236240541892571142}
+  motor: {fileID: 1988340406663343891}
+  hitFlash: {fileID: 3424150440203831136}
+  fireIntensity: 0.04
+  fireDuration: 0.05
+  damageIntensity: 0.18
+  damageDuration: 0.16
+  dashIntensity: 0.07
+  dashDuration: 0.08
+--- !u!114 &6154587792517061602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f066870152cb97d46a819cde79e40db7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerGunRecoil
+  shooter: {fileID: 7236240541892571142}
+  weaponSocket: {fileID: 8334365232272031578}
+  kickDistance: 0.06
+  maxKick: 0.09
+  returnTime: 0.07
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0
