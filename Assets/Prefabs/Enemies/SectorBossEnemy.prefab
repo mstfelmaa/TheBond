@@ -260,7 +260,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5794935654353955374, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: moveSpeed
-      value: 2.4
+      value: 1.8
       objectReference: {fileID: 0}
     - target: {fileID: 5794935654353955374, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: turnSpeed

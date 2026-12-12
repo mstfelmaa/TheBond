@@ -280,6 +280,31 @@ namespace TheBond.Combat.Tests
             Assert.Less((float)Get(tether, "CurrentWidth"), near, "tether thins with distance");
         }
 
+        /// <summary>Director balance pass: enemies at 0.75x to match the 4.5 m/s operative, partner 4.8 m/s.</summary>
+        [Test]
+        public void SpeedBalance_EnemiesAtThreeQuarters_PartnerJustAboveOperative()
+        {
+#if UNITY_EDITOR
+            var expected = new System.Collections.Generic.Dictionary<string, float>
+            {
+                { "PhysicalEnemy", 2.8f }, { "RangedPhysicalEnemy", 2.3f }, { "DigitalEnemy", 2.25f }, { "FastDigitalEnemy", 4.5f },
+                { "HeavyEnforcerEnemy", 1.95f }, { "DigitalDisruptorEnemy", 2.4f }, { "SectorBossEnemy", 1.8f }, { "DigitalBossEnemy", 1.95f },
+            };
+            foreach (var kv in expected)
+            {
+                GameObject prefab = LoadPrefab(En + kv.Key + ".prefab");
+                Assert.AreEqual(kv.Value, (float)Get(prefab.GetComponent("EnemyPursuer"), "MoveSpeed"), 0.001f, kv.Key);
+            }
+            Assert.AreEqual(2.8f, LoadPrefab(En + "PhysicalEnemy.prefab").GetComponent<UnityEngine.AI.NavMeshAgent>().speed, 0.001f);
+            Assert.AreEqual(2.25f, LoadPrefab(En + "DigitalEnemy.prefab").GetComponent<UnityEngine.AI.NavMeshAgent>().speed, 0.001f);
+            Component follower = LoadPrefab(PartnerPath).GetComponent("PartnerFollower");
+            float partnerSpeed = (float)follower.GetType().GetField("moveSpeed", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(follower);
+            Assert.AreEqual(4.8f, partnerSpeed, 0.001f, "partner catches up to the 4.5 m/s operative");
+#else
+            Assert.Ignore("editor only");
+#endif
+        }
+
         [Test]
         public void CombatSfx_AllSoundsSynthesize_WithBodyAndPunch()
         {

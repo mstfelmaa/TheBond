@@ -186,13 +186,13 @@ namespace TheBond.Combat.Tests
             Health h = enemy.GetComponent<Health>();
             Assert.AreEqual(DamageDomain.Digital, h.Domain);
             Assert.AreEqual(45f, h.MaxHealth, 0.01f);
-            Assert.GreaterOrEqual((float)Get(enemy.GetComponent("EnemyPursuer"), "MoveSpeed"), 5.5f);
+            Assert.AreEqual(4.5f, (float)Get(enemy.GetComponent("EnemyPursuer"), "MoveSpeed"), 0.01f, "matches the 4.5 m/s operative");
             Assert.IsFalse(h.TryDamage(10f, DamageDomain.Physical), "physical damage must not hurt a digital enemy");
             yield return null;
             Vector3 start = enemy.transform.position;
             yield return new WaitForSeconds(1f);
             float moved = Vector3.Distance(start, enemy.transform.position);
-            Assert.Greater(moved, 4.5f, "fast hunter should close ~5.5 m/s");
+            Assert.Greater(moved, 3.5f, "fast hunter should close ~4.5 m/s");
             yield return new WaitForSeconds(2.5f);
             Assert.AreEqual(partner.GetComponent<Health>().MaxHealth, partner.GetComponent<Health>().CurrentHealth, "digital hunters do not damage the partner in this demo");
             Assert.IsTrue(h.TryDamage(45f, DamageDomain.Digital));
