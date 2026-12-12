@@ -97,7 +97,9 @@ namespace TheBond.Combat.Tests
             Health h = heavy.GetComponent<Health>();
             Assert.AreEqual(DamageDomain.Physical, h.Domain);
             Assert.AreEqual(160f, h.MaxHealth, 0.01f);
-            Assert.AreEqual(1.35f, heavy.transform.Find("Model").localScale.x, 0.01f);
+            // Imposing silhouette: the CHR_HeavyMech model (authored at 2.2 m) instead of the 1.35x robot.
+            Bounds mech = heavy.transform.Find("Model").GetComponentInChildren<Renderer>().bounds;
+            Assert.That(mech.size.y, Is.InRange(2.0f, 2.6f), "heavy mech height");
             Component atk = heavy.GetComponent("EnemyRangedAttack");
             bool telegraphed = false;
             for (float t = 0f; t < 6f && (int)Get(atk, "ShotsFired") == 0; t += Time.deltaTime)
