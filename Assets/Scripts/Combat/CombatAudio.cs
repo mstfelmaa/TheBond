@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Combat
 {
     // Append new values at the end only: prefabs store these as integers.
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion }
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
@@ -84,6 +84,9 @@ namespace TheBond.Combat
                 case CombatSfx.DisruptorPulse: return Build("SFX_DisruptorPulse", 0.6f, 73, DisruptorPulse);
                 case CombatSfx.ResonanceSurge: return Build("SFX_ResonanceSurge", 1.1f, 79, ResonanceSurge);
                 case CombatSfx.Explosion: return Build("SFX_Explosion", 1.4f, 83, Explosion);
+                case CombatSfx.LootChimeRam: return Build("SFX_LootChimeRam", 0.42f, 89, LootChimeRam);
+                case CombatSfx.LootChimeCpu: return Build("SFX_LootChimeCpu", 0.65f, 97, LootChimeCpu);
+                case CombatSfx.CacheBreak: return Build("SFX_CacheBreak", 0.9f, 101, CacheBreak);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -238,6 +241,45 @@ namespace TheBond.Combat
             float chord = Sin(523f, t) + 0.8f * Sin(659f, t) + 0.7f * Sin(784f, t) + 0.5f * Sin(1046f, t) + 0.3f * Sin(1568f, t);
             float shimmer = Sin(3136f, t) * (0.5f + 0.5f * Sin(9f, t));
             return Sat(1.2f * (0.35f * chord * swell + 0.15f * shimmer * swell + 0.9f * Thump(t, 120f, 36f, 4f) + 0.3f * Noise(r) * Mathf.Exp(-t * 50f)));
+        }
+
+        // RAM pickup: crisp coin-like click into two quick rising bell notes (E6 then B6) with a sparkle.
+        static float LootChimeRam(float t, float d, System.Random r, State s)
+        {
+            float click = Noise(r) * Mathf.Exp(-t * 400f);
+            float n1 = (Sin(1318f, t) + 0.5f * Sin(2637f, t) + 0.25f * Sin(3954f, t)) * Mathf.Exp(-t * 16f);
+            float t2 = t - 0.055f;
+            float n2 = t2 > 0f ? (Sin(1976f, t2) + 0.5f * Sin(3951f, t2) + 0.2f * Sin(5927f, t2)) * Mathf.Exp(-t2 * 11f) : 0f;
+            float sparkle = Sin(7902f, t) * Mathf.Exp(-t * 30f) * (0.5f + 0.5f * Sin(31f, t));
+            return Sat(1.1f * (0.35f * click + 0.4f * n1 + 0.5f * n2 + 0.12f * sparkle));
+        }
+
+        // CPU pickup: brighter three-note arpeggio (E6 G#6 B6 then E7) over a soft digital shimmer and sub.
+        static float LootChimeCpu(float t, float d, System.Random r, State s)
+        {
+            float v = 0f;
+            float[] notes = { 1318f, 1661f, 1976f, 2637f };
+            for (int i = 0; i < notes.Length; i++)
+            {
+                float ti = t - i * 0.06f;
+                if (ti <= 0f) continue;
+                v += (Sin(notes[i], ti) + 0.4f * Sin(notes[i] * 2f, ti) + 0.15f * Sin(notes[i] * 3.01f, ti)) * Mathf.Exp(-ti * (i == 3 ? 5f : 12f));
+            }
+            float shimmer = Sin(5274f, t) * Sin(13f, t) * Mathf.Exp(-t * 6f);
+            float click = Noise(r) * Mathf.Exp(-t * 350f);
+            return Sat(0.9f * (0.4f * v + 0.15f * shimmer + 0.3f * click + 0.35f * Thump(t, 260f, 130f, 30f)));
+        }
+
+        // Loot cache break-open: latch snap, hollow crate thump, metal rattle and a rising reward shimmer.
+        static float CacheBreak(float t, float d, System.Random r, State s)
+        {
+            float snap = Noise(r) * Mathf.Exp(-t * 140f);
+            float thump = Thump(t, 160f, 55f, 9f);
+            float rattle = (r.NextDouble() < 0.03 * Mathf.Exp(-t * 6f) ? Noise(r) * 2f : 0f);
+            float ring = (Sin(587f, t) + 0.6f * Sin(1321f, t)) * Mathf.Exp(-t * 10f);
+            float rise = Mathf.Clamp01((t - 0.12f) / 0.5f);
+            float shimmer = t > 0.12f ? Sin(Mathf.Lerp(1200f, 2400f, rise), t) * Mathf.Sin(Mathf.PI * rise) * 0.6f : 0f;
+            return Sat(1.4f * (0.7f * snap + 0.9f * thump + 0.3f * rattle + 0.2f * ring + 0.25f * shimmer));
         }
     }
 }

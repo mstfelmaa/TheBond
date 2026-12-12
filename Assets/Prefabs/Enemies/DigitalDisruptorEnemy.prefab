@@ -20,6 +20,18 @@ PrefabInstance:
       propertyPath: fillColor.r
       value: 0.9
       objectReference: {fileID: 0}
+    - target: {fileID: 1809868341907433298, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
+      propertyPath: cpuCount
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1809868341907433298, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
+      propertyPath: ramChips
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1809868341907433298, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
+      propertyPath: ramAmount
+      value: 25
+      objectReference: {fileID: 0}
     - target: {fileID: 3067457765868492343, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

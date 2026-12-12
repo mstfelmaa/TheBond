@@ -6,12 +6,13 @@ namespace TheBond.Combat
     /// Lightweight procedural life for a visual child (the "Model" object of an actor prefab).
     /// Hover: smooth sine float with a little sway (digital partner and digital enemies).
     /// MechanicalBob: heavy stepping bob and roll that only plays while the actor moves (physical enemy).
+    /// HoverLean: subtle heavy float that leans forward into movement and rolls slightly (static heavy mech).
     /// Only this transform's local pose changes; the actor root, colliders and gameplay are untouched.
     /// </summary>
     [DisallowMultipleComponent]
     public class ProceduralModelMotion : MonoBehaviour
     {
-        public enum Mode { Hover, MechanicalBob }
+        public enum Mode { Hover, MechanicalBob, HoverLean } // append only: prefabs store ints
 
         [SerializeField] Mode mode = Mode.Hover;
         [Tooltip("Hover: float amplitude. Bob: step height.")]
@@ -24,6 +25,8 @@ namespace TheBond.Combat
         [SerializeField, Min(0f)] float swayDegrees = 4f;
         [Tooltip("Bob: actor speed (m/s) at which the bob reaches full strength.")]
         [SerializeField, Min(0.01f)] float fullSpeed = 3f;
+        [Tooltip("HoverLean: forward pitch in degrees at full speed.")]
+        [SerializeField, Min(0f)] float leanDegrees = 6f;
 
         [Header("Hit punch")]
         [Tooltip("Squash applied at the start of a punch (x/z grow, y shrinks by this fraction).")]
@@ -121,7 +124,18 @@ namespace TheBond.Combat
             _lastRootPosition = rootPosition;
             float speed = moved.magnitude / dt;
             float target = Mathf.Clamp01(speed / fullSpeed);
-            _strength = Mathf.MoveTowards(_strength, target, dt * 6f);
+            _strength = Mathf.MoveTowards(_strength, target, dt * (mode == Mode.HoverLean ? 3f : 6f));
+
+            if (mode == Mode.HoverLean)
+            {
+                _phase += dt * frequency * Mathf.PI * 2f;
+                CurrentOffset = baseLift + amplitude * Mathf.Sin(_phase);
+                transform.localPosition = _basePosition + Vector3.up * CurrentOffset;
+                float roll = swayDegrees * Mathf.Sin(_phase * 0.5f) * (0.4f + 0.6f * _strength);
+                transform.localRotation = _baseRotation * Quaternion.Euler(leanDegrees * _strength, 0f, roll);
+                ApplyPunch();
+                return;
+            }
             if (_strength > 0.001f)
                 _phase += dt * frequency * Mathf.PI * 2f * Mathf.Max(0.4f, _strength);
 

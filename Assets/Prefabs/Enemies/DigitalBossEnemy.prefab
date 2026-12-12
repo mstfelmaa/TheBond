@@ -134,8 +134,24 @@ PrefabInstance:
       value: 1.705
       objectReference: {fileID: 0}
     - target: {fileID: 1490802503943122081, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
+      propertyPath: cpuCount
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1490802503943122081, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
+      propertyPath: ramChips
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 1490802503943122081, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
+      propertyPath: ramAmount
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 1490802503943122081, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
       propertyPath: removeDelay
       value: 0.9
+      objectReference: {fileID: 0}
+    - target: {fileID: 1490802503943122081, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
+      propertyPath: scatterRadius
+      value: 1.8
       objectReference: {fileID: 0}
     - target: {fileID: 2827233375005056452, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
       propertyPath: m_LocalPosition.x

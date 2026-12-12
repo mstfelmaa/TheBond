@@ -169,6 +169,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.EnemyDeathHandler
   removeDelay: 0.5
   disableOnDeath: []
+  ramPickup: {fileID: 2691460854819672454, guid: 630305e08d4737e4fba6b711ed65be25, type: 3}
+  ramAmount: 12
+  ramChips: 1
+  cpuPickup: {fileID: 4187298252245883698, guid: 6f680b7cf8ac001428e559e76d7cc678, type: 3}
+  cpuCount: 0
+  scatterRadius: 1.1
 --- !u!114 &797621383953145161
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -428,6 +434,7 @@ MonoBehaviour:
   baseLift: 0
   swayDegrees: 2.5
   fullSpeed: 3
+  leanDegrees: 6
   punchSquash: 0.1
 --- !u!1 &7651330097956580286
 GameObject:
