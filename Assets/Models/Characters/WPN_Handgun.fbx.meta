@@ -7,23 +7,68 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: M_Graphite
-    second: {fileID: 2100000, guid: 64c4b293ffc706a42be8073fe8ca6dbb, type: 2}
+      name: M_Bot_AmberGlow
+    second: {fileID: 2100000, guid: 5ef7f4c831beb8241a7f0dc164eeb31a, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: M_Gunmetal
-    second: {fileID: 2100000, guid: 90652e5d6dd5071469ddbd439ac967b3, type: 2}
+      name: M_Bot_Armor
+    second: {fileID: 2100000, guid: 4f4bd36287f87eb4ab0aa10942d80e13, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: M_SteelTrim
-    second: {fileID: 2100000, guid: 24855a0915fc6d8459d82533a333eb3f, type: 2}
+      name: M_Bot_Graphite
+    second: {fileID: 2100000, guid: 10c0952d4ebbf8d459003b0344c0e213, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: M_WeaponGlow
-    second: {fileID: 2100000, guid: 494546e9758d6cf4cb25e582a0df5789, type: 2}
+      name: M_Bot_Joint
+    second: {fileID: 2100000, guid: 0d69098ac635f464096e8f8f4497913a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Bot_RedGlow
+    second: {fileID: 2100000, guid: 29b01ded89cf95b4f983e4dec6f0a28b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Bot_Steel
+    second: {fileID: 2100000, guid: 96cfebb1456586649b7c070c438b21b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_BladeEdge
+    second: {fileID: 2100000, guid: f99fe77112e3ad647997ce926cc55766, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_GlowAmber
+    second: {fileID: 2100000, guid: 36eb95ded8117454dbdb3c937c383f02, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_GlowCyan
+    second: {fileID: 2100000, guid: c52254f4c709d5e4bba4e735f6b08e38, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_GripWrap
+    second: {fileID: 2100000, guid: 5aa946ef3f9f74843aa159fc76ba7a84, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_Gunmetal
+    second: {fileID: 2100000, guid: 603b90d3b7c2c264385b854a4c260b68, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_Polymer
+    second: {fileID: 2100000, guid: 70fa03787d3cb3d46ac7060a24b6d2ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Wpn_Steel
+    second: {fileID: 2100000, guid: edf9ae9969343aa41ab99a2f9887ee9b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
@@ -62,8 +107,8 @@ ModelImporter:
     importPhysicalCameras: 1
     importVisibility: 1
     importBlendShapes: 1
-    importCameras: 1
-    importLights: 1
+    importCameras: 0
+    importLights: 0
     nodeNameCollisionStrategy: 1
     fileIdsGeneration: 2
     swapUVChannels: 0
@@ -100,7 +145,7 @@ ModelImporter:
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
   referencedClips: []
-  importAnimation: 1
+  importAnimation: 0
   humanDescription:
     serializedVersion: 3
     human: []
@@ -119,7 +164,7 @@ ModelImporter:
     skeletonHasParents: 1
   lastHumanDescriptionAvatarSource: {instanceID: 0}
   autoGenerateAvatarMappingIfUnspecified: 1
-  animationType: 2
+  animationType: 0
   humanoidOversampling: 1
   avatarSetup: 0
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1

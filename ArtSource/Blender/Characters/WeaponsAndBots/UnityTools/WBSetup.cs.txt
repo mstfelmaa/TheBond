@@ -1,0 +1,159 @@
+// TheBond weapons & robots: Unity 6000.3 batch setup (URP Lit materials, FBX material remaps, Humanoid avatars) and verification.
+// Copy to an Editor folder inside an owned path (e.g. Assets/Models/Characters/TmpWBEditor/Editor/WBSetup.cs), then run:
+//   Unity.exe -batchmode -nographics -projectPath <repo> -executeMethod WBSetup.Run -quit -logFile wb.log
+// Delete the temporary folder (and its .meta) afterwards. Never changes any asset GUID: only importer settings and new .mat files.
+using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine;
+
+public static class WBSetup {
+  const string Root = "Assets/Models/Characters/";
+  const string WDir = Root + "Weapons/", RDir = Root + "Robots/";
+  struct Spec { public string dir, tex; public Color col, emi; public float stops, bump, smoothMul; }
+  static Spec S(string dir, string tex, Color col, float bump = 1f, float sm = 1f, Color emi = default, float stops = 0f)
+    => new Spec { dir = dir, tex = tex, col = col, bump = bump, smoothMul = sm, emi = emi, stops = stops };
+  static readonly Dictionary<string, Spec> Mats = new Dictionary<string, Spec> {
+    { "M_Wpn_Gunmetal",  S(WDir, "Weapons/Textures/T_Wpn_Gunmetal", Color.white) },
+    { "M_Wpn_Polymer",   S(WDir, "Weapons/Textures/T_Wpn_Polymer", Color.white) },
+    { "M_Wpn_Steel",     S(WDir, "Weapons/Textures/T_Wpn_Steel", Color.white) },
+    { "M_Wpn_GripWrap",  S(WDir, "Weapons/Textures/T_Wpn_GripWrap", Color.white) },
+    { "M_Wpn_BladeEdge", S(WDir, "Weapons/Textures/T_Wpn_Steel", new Color(0.92f, 0.97f, 1f), 0.4f, 1.15f, new Color(0.35f, 0.85f, 1f), 0.5f) },
+    { "M_Wpn_GlowCyan",  S(WDir, null, new Color(0.15f, 0.75f, 0.9f), 1f, 1f, new Color(0.2f, 0.9f, 1f), 3f) },
+    { "M_Wpn_GlowAmber", S(WDir, null, new Color(0.9f, 0.5f, 0.1f), 1f, 1f, new Color(1f, 0.55f, 0.1f), 3f) },
+    { "M_Bot_Armor",     S(RDir, "Robots/Textures/T_Bot_Armor", Color.white) },
+    { "M_Bot_Graphite",  S(RDir, "Robots/Textures/T_Bot_Graphite", Color.white) },
+    { "M_Bot_Joint",     S(RDir, "Robots/Textures/T_Bot_Joint", Color.white) },
+    { "M_Bot_Steel",     S(RDir, "Weapons/Textures/T_Wpn_Steel", new Color(0.85f, 0.87f, 0.9f)) },
+    { "M_Bot_AmberGlow", S(RDir, null, new Color(0.9f, 0.45f, 0.08f), 1f, 1f, new Color(1f, 0.5f, 0.08f), 3f) },
+    { "M_Bot_RedGlow",   S(RDir, null, new Color(0.85f, 0.1f, 0.05f), 1f, 1f, new Color(1f, 0.12f, 0.05f), 3.2f) },
+  };
+  static readonly string[] Fbx = { "WPN_Handgun.fbx", "WPN_Shotgun.fbx", "WPN_MeleeBlade.fbx", "CHR_HeavyMech.fbx",
+                                   "Animated/CHR_Anim_RangedEnemy.fbx", "Animated/CHR_Anim_SecurityRobot.fbx" };
+
+  public static void Run() {
+    var log = new StringBuilder();
+    // 1. texture importers
+    foreach (var dir in new[] { WDir + "Textures", RDir + "Textures" })
+      foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { dir })) {
+        var p = AssetDatabase.GUIDToAssetPath(guid); var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        bool normal = p.EndsWith("_Normal.png"), data = p.EndsWith("_MetallicSmoothness.png");
+        ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+        ti.sRGBTexture = !(normal || data);
+        ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+        ti.alphaIsTransparency = false; ti.anisoLevel = 8; ti.wrapMode = TextureWrapMode.Repeat; ti.mipmapEnabled = true;
+        ti.maxTextureSize = p.Contains("T_Bot_") ? 2048 : 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+        ti.SaveAndReimport();
+      }
+    // 2. URP Lit materials
+    var lit = Shader.Find("Universal Render Pipeline/Lit"); var made = new Dictionary<string, Material>();
+    foreach (var kv in Mats) {
+      var s = kv.Value; var dir = s.dir + "Materials";
+      if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(s.dir.TrimEnd('/'), "Materials");
+      var path = dir + "/" + kv.Key + ".mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+      if (m == null) { m = new Material(lit); AssetDatabase.CreateAsset(m, path); }
+      m.shader = lit; m.SetColor("_BaseColor", s.col);
+      if (s.tex != null) {
+        System.Func<string, Texture2D> tex = k => AssetDatabase.LoadAssetAtPath<Texture2D>(Root + s.tex + "_" + k + ".png");
+        m.SetTexture("_BaseMap", tex("Albedo")); m.SetTexture("_BumpMap", tex("Normal")); m.SetFloat("_BumpScale", s.bump); m.EnableKeyword("_NORMALMAP");
+        m.SetTexture("_MetallicGlossMap", tex("MetallicSmoothness")); m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", Mathf.Clamp01(s.smoothMul));
+        m.EnableKeyword("_METALLICSPECGLOSSMAP");
+      } else { m.SetFloat("_Metallic", 0.2f); m.SetFloat("_Smoothness", 0.85f); m.DisableKeyword("_NORMALMAP"); m.DisableKeyword("_METALLICSPECGLOSSMAP"); }
+      if (s.stops > 0f) {
+        m.SetColor("_EmissionColor", s.emi * Mathf.Pow(2f, s.stops)); m.EnableKeyword("_EMISSION");
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+      } else { m.SetColor("_EmissionColor", Color.black); m.DisableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack; }
+      EditorUtility.SetDirty(m); made[kv.Key] = m;
+    }
+    AssetDatabase.SaveAssets();
+    // 3. FBX importers: remap slots to the new materials, drop remaps for slots the new meshes no longer have
+    foreach (var f in Fbx) {
+      var p = Root + f; var mi = (ModelImporter)AssetImporter.GetAtPath(p);
+      if (mi == null) { log.AppendLine("MISSING FBX " + p); continue; }
+      foreach (var key in mi.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material) && !made.ContainsKey(k.name)).ToList()) mi.RemoveRemap(key);
+      foreach (var kv in made) mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
+      mi.globalScale = 1f; mi.useFileScale = true; mi.importCameras = false; mi.importLights = false;
+      if (!f.StartsWith("Animated/")) { mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; }
+      mi.SaveAndReimport();
+    }
+    // 4. Humanoid avatars rebuilt from the new rest skeleton (human bone mapping kept / derived from bone names)
+    Humanize(Root + "Animated/CHR_Anim_RangedEnemy.fbx", null, log);
+    var map = new Dictionary<string, string> { {"Hips","Hips"},{"Spine","Spine"},{"Chest","Chest"},{"UpperChest","UpperChest"},{"Neck","Neck"},{"Head","Head"} };
+    foreach (var side in new[] { "Left", "Right" })
+      foreach (var b in new[] { "Shoulder", "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot", "Toes" }) map[side + b] = side + b;
+    Humanize(Root + "Animated/CHR_Anim_SecurityRobot.fbx", map, log);
+    Verify(log);
+    Debug.Log("WBSETUP_REPORT\n" + log + "WBSETUP_END");
+  }
+
+  static void Humanize(string path, Dictionary<string, string> boneToHuman, StringBuilder log) {
+    var mi = (ModelImporter)AssetImporter.GetAtPath(path); var hd = mi.humanDescription;
+    var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+    List<HumanBone> human;
+    if (boneToHuman == null) human = hd.human.ToList();      // keep the existing (validated) Humanoid mapping
+    else human = boneToHuman.Select(kv => new HumanBone { boneName = kv.Key, humanName = kv.Value, limit = new HumanLimit { useDefaultValues = true } }).ToList();
+    var skel = new List<SkeletonBone>();
+    foreach (var t in go.GetComponentsInChildren<Transform>(true))
+      skel.Add(new SkeletonBone { name = t == go.transform ? go.name : t.name, position = t.localPosition, rotation = t.localRotation, scale = t.localScale });
+    hd.human = human.ToArray(); hd.skeleton = skel.ToArray();
+    if (boneToHuman != null) { hd.upperArmTwist = 0.5f; hd.lowerArmTwist = 0.5f; hd.upperLegTwist = 0.5f; hd.lowerLegTwist = 0.5f; hd.armStretch = 0.05f; hd.legStretch = 0.05f; hd.feetSpacing = 0f; hd.hasTranslationDoF = false; }
+    mi.animationType = ModelImporterAnimationType.Human; mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; mi.humanDescription = hd;
+    if (mi.clipAnimations != null && mi.clipAnimations.Length > 0) {
+      var clips = mi.clipAnimations;
+      foreach (var c in clips) {   // keep names/takes/internal IDs; bake root so clips play in place and keep feet on the floor
+        c.lockRootRotation = true; c.keepOriginalOrientation = true; c.lockRootHeightY = true; c.keepOriginalPositionY = true;
+        c.lockRootPositionXZ = true; c.keepOriginalPositionXZ = true;
+      }
+      mi.clipAnimations = clips;
+    }
+    mi.SaveAndReimport();
+    var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
+    log.AppendLine(path + ": avatar=" + (av != null ? av.name : "NONE") + " isHuman=" + (av != null && av.isHuman) + " isValid=" + (av != null && av.isValid) + " humanBones=" + human.Count);
+  }
+
+  static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
+
+  public static void Verify(StringBuilder log) {
+    foreach (var f in Fbx) {
+      var p = Root + f; var go = AssetDatabase.LoadAssetAtPath<GameObject>(p); int bad = 0, tris = 0; var mats = new HashSet<string>();
+      bool first = true; Bounds b = new Bounds();
+      foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+        foreach (var m in r.sharedMaterials) { if (Bad(m)) bad++; else mats.Add(m.name); }
+        Mesh mesh = r is SkinnedMeshRenderer smr ? smr.sharedMesh : r.GetComponent<MeshFilter>().sharedMesh; tris += mesh.triangles.Length / 3;
+        foreach (var v in mesh.vertices) { var w = go.transform.InverseTransformPoint(r.transform.TransformPoint(v)); if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w); }
+      }
+      log.AppendLine("  " + f + ": renderers=" + go.GetComponentsInChildren<Renderer>(true).Length + " tris=" + tris + " bad=" + bad + " mats=[" + string.Join(",", mats.OrderBy(x => x)) + "] min=" + b.min.ToString("F3") + " max=" + b.max.ToString("F3"));
+    }
+    // sample every SecurityRobot clip through the Humanoid avatar: feet on floor, still facing +Z
+    var sp = Root + "Animated/CHR_Anim_SecurityRobot.fbx"; var inst = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(sp));
+    var anim = inst.GetComponent<Animator>(); if (anim == null) anim = inst.AddComponent<Animator>();
+    anim.avatar = AssetDatabase.LoadAllAssetsAtPath(sp).OfType<Avatar>().First();
+    foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(sp).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview"))) {
+      float minY = 999f, maxY = -999f; Vector3 fwd = Vector3.zero;
+      foreach (var t in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }) {
+        clip.SampleAnimation(inst, t * clip.length);
+        foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>()) {
+          var mm = new Mesh(); smr.BakeMesh(mm, true);
+          foreach (var v in mm.vertices) { var w = smr.transform.TransformPoint(v); minY = Mathf.Min(minY, w.y); maxY = Mathf.Max(maxY, w.y); }
+          Object.DestroyImmediate(mm);
+        }
+        var head = anim.GetBoneTransform(HumanBodyBones.Head); if (head != null) fwd += head.position;
+      }
+      log.AppendLine("  clip " + clip.name + " len=" + clip.length.ToString("F2") + " loop=" + clip.isLooping + " isHumanMotion=" + clip.humanMotion + " minY=" + minY.ToString("F3") + " maxY=" + maxY.ToString("F3"));
+    }
+    var opt = inst.GetComponentsInChildren<Transform>().First(t => t.name == "Head");
+    log.AppendLine("  security head forward(+Z dot)=" + Vector3.Dot(opt.forward, Vector3.forward).ToString("F2") + " up=" + opt.up.ToString("F2"));
+    Object.DestroyImmediate(inst);
+    int totalBad = 0;
+    foreach (var sg in AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" })) {
+      var scenePath = AssetDatabase.GUIDToAssetPath(sg); EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+      int total = 0, bad = 0, ours = 0;
+      foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(r.gameObject);
+        bool mine = src != null && Fbx.Any(f => AssetDatabase.GetAssetPath(src) == Root + f);
+        foreach (var m in r.sharedMaterials) { total++; if (mine) ours++; if (Bad(m)) { bad++; log.AppendLine("  BAD material on " + r.name + " in " + scenePath); } }
+      }
+      totalBad += bad;
+      log.AppendLine(scenePath + " (not saved): materialSlots=" + total + " missingOrPink=" + bad + " slotsOnTheseModels=" + ours);
+    }
+    log.AppendLine("TOTAL missingOrPink=" + totalBad);
+  }
+}
