@@ -34,7 +34,7 @@ namespace TheBond.Integration.Tests
         const string Laser = "TheBond.Combat.Hazards.SweepingLaserHazard";
         const string Slider = "TheBond.Combat.Hazards.SlidingHazardBarrier";
         // Per sector: { cover, pad, laser, slider } counts.
-        static readonly int[][] HazardCounts = { new[] { 2, 3, 0, 0 }, new[] { 2, 0, 1, 0 }, new[] { 0, 2, 0, 2 }, new[] { 0, 0, 1, 1 }, new[] { 0, 2, 1, 0 } };
+        static readonly int[][] HazardCounts = { new[] { 2, 3, 0, 0 }, new[] { 2, 4, 1, 0 }, new[] { 0, 5, 0, 2 }, new[] { 0, 5, 1, 1 }, new[] { 0, 4, 1, 0 } };
 
         static readonly Type Run = Type.GetType("TheBond.Managers.NarrativeRun, Assembly-CSharp", true);
 

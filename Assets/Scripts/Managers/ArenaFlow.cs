@@ -35,6 +35,13 @@ namespace TheBond.Managers
 
         public bool IsGameOver => gameOver;
         public bool IsClear => clear;
+
+        /// <summary>HP restored between sectors (no full heal: the operative carries her wounds forward).</summary>
+        public const float SectorRecovery = 28f;
+        /// <summary>True once this sector applied HP carried over from the previous one.</summary>
+        public bool CarriedHealthApplied { get; private set; }
+        /// <summary>Set when carried HP was applied; the HUD shows "+28 HP RECOVERY" and clears it.</summary>
+        public bool RecoveryToastPending { get; set; }
         public Health Player => player;
         public string SectorTitle => sectorTitle;
         public string NextScene => nextScene;
@@ -111,6 +118,29 @@ namespace TheBond.Managers
         {
             // Every sector starts with Last Stand available again (CORE: PlayerLastStand.ResetLastStand).
             if (player != null && player.TryGetComponent(out PlayerLastStand lastStand)) lastStand.ResetLastStand();
+            ApplyCarriedHealth();
+        }
+
+        /// <summary>Brings the operative down to the HP she carried out of the previous sector (+ the recovery).
+        /// Last Stand is switched off for the adjustment so it can never be spent here.</summary>
+        void ApplyCarriedHealth()
+        {
+            if (player == null || !NarrativeRun.SavedOperativeHealth.HasValue) return;
+            float target = Mathf.Clamp(NarrativeRun.SavedOperativeHealth.Value, 1f, player.MaxHealth);
+            float loss = player.CurrentHealth - target;
+            if (loss > 0f)
+            {
+                player.TryGetComponent(out PlayerLastStand lastStand);
+                bool wasEnabled = lastStand != null && lastStand.enabled;
+                if (lastStand != null) lastStand.enabled = false;
+                bool invulnerable = player.IsInvulnerable;
+                player.IsInvulnerable = false;
+                player.TryDamage(loss, player.Domain);
+                player.IsInvulnerable = invulnerable;
+                if (lastStand != null) lastStand.enabled = wasEnabled;
+            }
+            CarriedHealthApplied = true;
+            RecoveryToastPending = true;
         }
 
         IReadOnlyList<NarrativeLine> BuildArrivalLines()
@@ -168,6 +198,8 @@ namespace TheBond.Managers
         {
             if (string.IsNullOrEmpty(nextScene)) return;
             if (finalSector) NarrativeRun.ResetRun();
+            else if (player != null && !player.IsDead)
+                NarrativeRun.SavedOperativeHealth = Mathf.Min(player.MaxHealth, player.CurrentHealth + SectorRecovery);
             Time.timeScale = 1f;
             SceneManager.LoadScene(nextScene);
         }

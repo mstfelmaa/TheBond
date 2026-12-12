@@ -12,7 +12,7 @@ namespace TheBond.Managers
     /// Banks COMBAT's loot into the shared economy: every LootPickup.Collected adds its RAM (run currency) or CPU (saved
     /// meta currency) through RunEconomy, and is re-raised as <see cref="Banked"/> for the HUD's floating "+12 RAM" text.
     /// Also watches the operative's Physical bolts: one that passes through a living Digital enemy raises
-    /// <see cref="PartnerOnlyHit"/> once (the HUD shows "DIGITAL — PARTNER ONLY"), throttled so a volley reads as one cue.
+    /// <see cref="PartnerOnlyHit"/> once (the HUD shows "IMMUNE"), throttled so a volley reads as one cue.
     /// </summary>
     [DisallowMultipleComponent]
     public class RunLoot : MonoBehaviour
@@ -20,7 +20,9 @@ namespace TheBond.Managers
         /// <summary>Distance (m) at which a Physical bolt counts as passing through a Digital enemy.</summary>
         public const float PassRadius = 0.9f;
         /// <summary>Shortest gap (s) between two "partner only" cues.</summary>
-        public const float HintCooldown = 1.6f;
+        public const float HintCooldown = 0.75f;
+        /// <summary>COMBAT's upcoming LootKind.Health (index 2): the pickup heals in COMBAT; here it only raises the cue.</summary>
+        public const int HealthKind = 2;
 
         /// <summary>RAM / CPU collected since the run started (reset with the run).</summary>
         public static int RamThisRun { get; private set; }
@@ -73,7 +75,8 @@ namespace TheBond.Managers
         void OnCollected(LootKind kind, int amount, Vector3 at)
         {
             if (amount <= 0) return;
-            if (kind == LootKind.Cpu)
+            if ((int)kind == HealthKind) { }   // healed by COMBAT's pickup; the HUD shows "+25 HP"
+            else if (kind == LootKind.Cpu)
             {
                 RunEconomy.AddCpu(amount);
                 CpuThisRun += amount;

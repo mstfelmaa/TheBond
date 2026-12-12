@@ -189,10 +189,26 @@ namespace TheBond.Managers
         }
 
         // ------------------------------------------------------------------ Floating cues
-        void OnBanked(LootKind kind, int amount, Vector3 at) =>
-            ShowCue(kind == LootKind.Cpu ? $"+{amount} CPU" : $"+{amount} RAM", kind == LootKind.Cpu ? CpuGold : RamCyan, at + Vector3.up * 1.2f, 30);
+        static readonly Color HealthGreen = new Color(0.2f, 1f, 0.45f);
 
-        void OnPartnerOnly(Vector3 at) => ShowCue("DIGITAL — PARTNER ONLY", Purple, at + Vector3.up * 2.2f, 26);
+        /// <summary>Floating text for a banked pickup: "+12 RAM", "+1 CPU" or (COMBAT's health pickup) "+25 HP".</summary>
+        public static string BankedText(LootKind kind, int amount) => (int)kind switch
+        {
+            RunLoot.HealthKind => $"+{amount} HP",
+            (int)LootKind.Cpu => $"+{amount} CPU",
+            _ => $"+{amount} RAM",
+        };
+
+        void OnBanked(LootKind kind, int amount, Vector3 at)
+        {
+            Color color = (int)kind == RunLoot.HealthKind ? HealthGreen : kind == LootKind.Cpu ? CpuGold : RamCyan;
+            ShowCue(BankedText(kind, amount), color, at + Vector3.up * 1.2f, 30);
+        }
+
+        /// <summary>The cue a Physical shot through a Digital enemy raises.</summary>
+        public const string ImmuneText = "IMMUNE";
+
+        void OnPartnerOnly(Vector3 at) => ShowCue(ImmuneText, Purple, at + Vector3.up * 2.2f, 26);
 
         /// <summary>Shows a rising, fading label over world point <paramref name="world"/>.</summary>
         public void ShowCue(string text, Color color, Vector3 world, int size)
