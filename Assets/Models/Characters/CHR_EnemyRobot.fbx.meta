@@ -3,7 +3,27 @@ guid: 62cde0c311a006f4cbf6b589e61a6eaf
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_AmberPaint
+    second: {fileID: 2100000, guid: 9783e4e4d1aee6e44ab64453547e193d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Graphite
+    second: {fileID: 2100000, guid: 64c4b293ffc706a42be8073fe8ca6dbb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Gunmetal
+    second: {fileID: 2100000, guid: 90652e5d6dd5071469ddbd439ac967b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_RedGlow
+    second: {fileID: 2100000, guid: 163d377dd067f8a49b27c030ec9f09fe, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

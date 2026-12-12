@@ -3,7 +3,27 @@ guid: 828e6e6f10e8ef34e8fd488079e7e13b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Graphite
+    second: {fileID: 2100000, guid: 64c4b293ffc706a42be8073fe8ca6dbb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Gunmetal
+    second: {fileID: 2100000, guid: 90652e5d6dd5071469ddbd439ac967b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_SteelTrim
+    second: {fileID: 2100000, guid: 24855a0915fc6d8459d82533a333eb3f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_WeaponGlow
+    second: {fileID: 2100000, guid: 494546e9758d6cf4cb25e582a0df5789, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
