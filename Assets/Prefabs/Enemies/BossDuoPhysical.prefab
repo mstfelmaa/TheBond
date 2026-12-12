@@ -167,7 +167,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: maxHealth
-      value: 260
+      value: 390
       objectReference: {fileID: 0}
     - target: {fileID: 4983142458380938832, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: contactAttack
@@ -258,7 +258,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
-  staggerDamage: 47
+  staggerDamage: 70
   staggerDuration: 2.8
   decayDelay: 2
   decayPerSecond: 0.12
@@ -290,13 +290,21 @@ MonoBehaviour:
   combatAudio: {fileID: 0}
   muzzleHeight: 1.3
   targetAimHeight: 1
+  boltDamage: 16
   twin: {fileID: 0}
   flankDistance: 5.5
   moveSpeed: 3.2
   orbitDegrees: 25
-  burstInterval: 1.7
+  burstInterval: 1.28
   burstShots: 3
   burstSpacing: 0.14
+  crossfireInterval: 4.5
+  crossfireTelegraph: 0.6
+  crossfireWaves: 2
+  crossfireBolts: 5
+  crossfireArc: 26
+  crossfireWaveGap: 0.25
+  crossfireColor: {r: 1, g: 0.3, b: 0.6, a: 0.9}
   auraLight: {fileID: 4546298293728318205}
   auraColor: {r: 1, g: 0.1, b: 0.2, a: 1}
   auraIntensity: 5

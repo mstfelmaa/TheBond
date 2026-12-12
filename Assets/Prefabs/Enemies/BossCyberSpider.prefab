@@ -202,7 +202,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: maxHealth
-      value: 400
+      value: 600
       objectReference: {fileID: 0}
     - target: {fileID: 5232126771801882926, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: offset.y
@@ -299,7 +299,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
-  staggerDamage: 72
+  staggerDamage: 108
   staggerDuration: 2.8
   decayDelay: 2
   decayPerSecond: 0.12
@@ -331,10 +331,11 @@ MonoBehaviour:
   combatAudio: {fileID: 0}
   muzzleHeight: 1.3
   targetAimHeight: 1
+  boltDamage: 16
   strafeRadius: 6.5
   strafeSpeed: 5
   strafeFlipTime: 1.3
-  attackInterval: 1.8
+  attackInterval: 1.35
   phaseTwoIntervalScale: 0.7
   webTelegraph: 0.45
   webPoolRadius: 1.8
@@ -348,9 +349,14 @@ MonoBehaviour:
   leapDuration: 0.45
   leapHeight: 2.2
   slamRadius: 2.4
-  slamDamage: 24
+  slamDamage: 31
   slamColor: {r: 1, g: 0.35, b: 0.1, a: 0.95}
-  recoverTime: 0.5
+  recoverTime: 0.38
+  ringCrouchTime: 0.6
+  ringBolts: 10
+  ringSpinTime: 0.45
+  ringRadiusTelegraph: 3
+  venomColor: {r: 0.75, g: 1, b: 0.2, a: 0.95}
   legs:
   - {fileID: 7444084882072143589}
   - {fileID: 1476910226452546787}

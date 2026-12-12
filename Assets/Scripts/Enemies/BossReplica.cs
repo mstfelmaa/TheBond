@@ -7,16 +7,18 @@ namespace TheBond.Enemies
     /// S5 MIRROR OPERATIVE: an obsidian-crimson copy of the operative using her moves. Keeps mid range, then
     /// picks a tactical dash (sidestep), a telegraphed Rail beam, a shotgun spread, or (when close) a
     /// telegraphed slash. Phase 2: dashes chain straight into a Rail shot, twice.
+    /// Triple Dash-Slash Combo: three quick chained lunges, each re-aimed at the target and shown first by a
+    /// red arc telegraph at the strike point, ending in a frontal slash (dash i-frames dodge each one).
     /// Drives the operative Animator (Speed float, Shoot trigger, IsDead bool) without a separate driver.
     /// </summary>
     public class BossReplica : BossBehaviour
     {
-        enum S { Reposition, Dash, RailTelegraph, SlashTelegraph, Recover }
+        enum S { Reposition, Dash, RailTelegraph, SlashTelegraph, ComboTelegraph, ComboLunge, Recover }
 
         [Header("Movement")]
         [SerializeField, Min(0f)] float preferredRange = 6f;
         [SerializeField, Min(0f)] float moveSpeed = 3.6f;
-        [SerializeField, Min(0.1f)] float decideInterval = 1.5f;
+        [SerializeField, Min(0.1f)] float decideInterval = 1.12f;
         [Header("Dash")]
         [SerializeField, Min(0f)] float dashDistance = 4f;
         [SerializeField, Min(0.02f)] float dashDuration = 0.18f;
@@ -25,7 +27,7 @@ namespace TheBond.Enemies
         [SerializeField, Min(0.05f)] float phaseTwoRailTelegraph = 0.45f;
         [SerializeField, Min(1f)] float railLength = 18f;
         [SerializeField, Min(0.05f)] float railHalfWidth = 0.4f;
-        [SerializeField, Min(0f)] float railDamage = 28f;
+        [SerializeField, Min(0f)] float railDamage = 36f;
         [SerializeField] Material railMaterial;
         [SerializeField] Color railColor = new Color(1f, 0.15f, 0.25f, 1f);
         [Header("Shotgun")]
@@ -35,8 +37,18 @@ namespace TheBond.Enemies
         [SerializeField, Min(0f)] float slashRange = 2.4f;
         [SerializeField, Range(10f, 360f)] float slashArc = 140f;
         [SerializeField, Min(0.05f)] float slashTelegraph = 0.35f;
-        [SerializeField, Min(0f)] float slashDamage = 22f;
-        [SerializeField, Min(0f)] float recoverTime = 0.45f;
+        [SerializeField, Min(0f)] float slashDamage = 29f;
+        [SerializeField, Min(0f)] float recoverTime = 0.34f;
+        [Header("Triple Dash-Slash Combo")]
+        [SerializeField, Range(1, 5)] int comboSlashes = 3;
+        [SerializeField, Min(0.05f)] float comboTelegraph = 0.32f;
+        [SerializeField, Min(0.02f)] float comboLungeTime = 0.12f;
+        [SerializeField, Min(0f)] float comboLungeDistance = 3.2f;
+        [Tooltip("Stops this far short of the target so the slash lands in front of it.")]
+        [SerializeField, Min(0f)] float comboStandOff = 1.1f;
+        [SerializeField, Min(0f)] float comboSlashRange = 2.3f;
+        [SerializeField, Range(10f, 360f)] float comboSlashArc = 120f;
+        [SerializeField, Min(0f)] float comboSlashDamage = 21f;
         [Header("Animation")]
         [SerializeField] Animator animator;
 
@@ -44,6 +56,9 @@ namespace TheBond.Enemies
         float _stateStart;
         int _choice;
         int _chainLeft;
+        int _comboLeft;
+        Vector3 _comboFrom, _comboTo;
+        GameObject _arc;
         Vector3 _dashFrom, _dashTo, _railDir;
         TelegraphMarker _marker;
         LineRenderer _rail;
@@ -61,6 +76,10 @@ namespace TheBond.Enemies
         public int Slashes { get; private set; }
         public int SlashHits { get; private set; }
         public int ChainedDashRails { get; private set; }
+        public int ComboSequences { get; private set; }
+        public int ComboSlashes { get; private set; }
+        public int ComboHits { get; private set; }
+        public bool IsComboing => _state == S.ComboTelegraph || _state == S.ComboLunge;
 
         protected override void Awake()
         {
@@ -109,6 +128,12 @@ namespace TheBond.Enemies
                         Face(target.position, 720f);
                         if (Elapsed >= slashTelegraph) Slash(target);
                         break;
+                    case S.ComboTelegraph:
+                        if (Elapsed >= comboTelegraph) { KillArc(); Enter(S.ComboLunge); Play(CombatSfx.DisruptorBlink); }
+                        break;
+                    case S.ComboLunge:
+                        ComboLungeStep(target);
+                        break;
                     case S.Recover:
                         if (Elapsed >= recoverTime) Enter(S.Reposition);
                         break;
@@ -140,10 +165,11 @@ namespace TheBond.Enemies
 
             float dist = FlatMotion.FlatDistance(transform.position, target.position);
             if (dist <= slashRange + 0.4f) { StartSlash(); return; }
-            switch (_choice++ % 3)
+            switch (_choice++ % 4)
             {
                 case 0: StartDash(target, Phase >= 2 ? 2 : 0); break;
                 case 1: StartRail(target); break;
+                case 3: ComboSequences++; _comboLeft = comboSlashes; StartComboStep(target); break;
                 default:
                     FireSpread(target.position - transform.position, shotgunPellets, shotgunArc);
                     ShotgunVolleys++;
@@ -211,6 +237,68 @@ namespace TheBond.Enemies
             Enter(S.Recover);
         }
 
+        void StartComboStep(Transform target)
+        {
+            Vector3 dir = DirectionTo(target.position);
+            float dist = FlatMotion.FlatDistance(transform.position, target.position);
+            float travel = Mathf.Clamp(dist - comboStandOff, 0.5f, comboLungeDistance);
+            _comboFrom = transform.position;
+            _comboTo = transform.position + dir * travel;
+            transform.rotation = Quaternion.LookRotation(dir);
+            KillArc();
+            _arc = SpawnArc(_comboTo, dir, comboSlashRange, comboSlashArc, comboTelegraph, railColor);
+            Enter(S.ComboTelegraph);
+        }
+
+        void ComboLungeStep(Transform target)
+        {
+            float t = Mathf.Clamp01(Elapsed / comboLungeTime);
+            Vector3 p = Vector3.Lerp(_comboFrom, _comboTo, t);
+            if (pursuer != null) pursuer.Teleport(p); else transform.position = p;
+            if (t < 1f) return;
+            // Slash at the end of the lunge: cone in front, through TryDamage (dash i-frames dodge it).
+            ComboSlashes++;
+            var h = TargetHealth;
+            if (IsOpponent(h) && FlatMotion.FlatDistance(transform.position, h.transform.position) <= comboSlashRange)
+            {
+                float angle = Vector3.Angle(transform.forward, Flat(h.transform.position - transform.position));
+                if (angle <= comboSlashArc * 0.5f && h.TryDamage(comboSlashDamage, health.Domain)) ComboHits++;
+            }
+            Shoot();
+            Play(CombatSfx.MetalHit);
+            _comboLeft--;
+            if (_comboLeft > 0 && target != null) StartComboStep(target);
+            else Enter(S.Recover);
+        }
+
+        /// <summary>A flat red arc (the slash's reach) at <paramref name="center"/>, facing <paramref name="dir"/>; fades and self-destructs.</summary>
+        GameObject SpawnArc(Vector3 center, Vector3 dir, float radius, float arcDegrees, float duration, Color color)
+        {
+            var go = new GameObject("Telegraph_ReplicaArc");
+            go.transform.position = new Vector3(center.x, transform.position.y + 0.05f, center.z);
+            var l = go.AddComponent<LineRenderer>();
+            l.sharedMaterial = telegraphMaterial;
+            l.useWorldSpace = true;
+            l.widthMultiplier = 0.14f;
+            l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            const int n = 18;
+            l.positionCount = n + 2;
+            float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            Vector3 c = go.transform.position - dir * radius * 0.35f;
+            l.SetPosition(0, c);
+            for (int i = 0; i <= n; i++)
+            {
+                float a = (yaw - arcDegrees * 0.5f + arcDegrees * i / n) * Mathf.Deg2Rad;
+                l.SetPosition(i + 1, c + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * radius);
+            }
+            l.loop = true;
+            l.startColor = l.endColor = color;
+            Destroy(go, duration + 0.05f);
+            return go;
+        }
+
+        void KillArc() { if (_arc != null) Destroy(_arc); _arc = null; }
+
         void StartSlash()
         {
             Kill(_marker);
@@ -235,6 +323,8 @@ namespace TheBond.Enemies
 
         protected override void OnPaused()
         {
+            KillArc();
+            _comboLeft = 0;
             Kill(_marker);
             if (_rail != null) _rail.enabled = false;
             _chainLeft = 0;

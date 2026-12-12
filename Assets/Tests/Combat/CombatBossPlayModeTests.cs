@@ -135,12 +135,12 @@ namespace TheBond.Combat.Tests
         {
             var specs = new (string file, float hp, DamageDomain domain, string behaviour, string display)[]
             {
-                ("BossSandWorm", 360f, DamageDomain.Physical, "BossSandWorm", "DUNE-WORM"),
-                ("BossCyberSpider", 400f, DamageDomain.Physical, "BossCyberSpider", "ARACHNE-02"),
-                ("BossDuoPhysical", 260f, DamageDomain.Physical, "BossTwinVanguard", "TWIN VANGUARD"),
-                ("BossDuoDigital", 260f, DamageDomain.Digital, "BossTwinVanguard", "TWIN VANGUARD"),
-                ("BossMecha", 480f, DamageDomain.Physical, "BossMecha", "TITAN-MECH"),
-                ("BossReplica", 520f, DamageDomain.Physical, "BossReplica", "MIRROR OPERATIVE"),
+                ("BossSandWorm", 540f, DamageDomain.Physical, "BossSandWorm", "DUNE-WORM"),
+                ("BossCyberSpider", 600f, DamageDomain.Physical, "BossCyberSpider", "ARACHNE-02"),
+                ("BossDuoPhysical", 390f, DamageDomain.Physical, "BossTwinVanguard", "TWIN VANGUARD"),
+                ("BossDuoDigital", 390f, DamageDomain.Digital, "BossTwinVanguard", "TWIN VANGUARD"),
+                ("BossMecha", 720f, DamageDomain.Physical, "BossMecha", "TITAN-MECH"),
+                ("BossReplica", 780f, DamageDomain.Physical, "BossReplica", "MIRROR OPERATIVE"),
             };
             foreach (var s in specs)
             {
@@ -194,7 +194,7 @@ namespace TheBond.Combat.Tests
             Assert.That(partial, Is.GreaterThan(0.2f).And.LessThan(1f), "ranged hits build the meter");
             Assert.IsFalse((bool)Get(stagger, "IsStaggered"));
 
-            h.TryDamage(60f, DamageDomain.Physical);
+            h.TryDamage(75f, DamageDomain.Physical);
             yield return null;
             Assert.IsTrue((bool)Get(stagger, "IsStaggered"), "meter full -> staggered");
             Assert.AreEqual(2.5f, (float)Get(stagger, "MeleeDamageMultiplier"), 0.001f);
@@ -246,7 +246,7 @@ namespace TheBond.Combat.Tests
 
             Call(boss.GetComponent("BossStagger"), "EnterPhase", 2);
             int eruptions = GetInt(worm, "Eruptions");
-            yield return WaitUntil(() => GetInt(worm, "DoubleEruptions") >= 1, 8f, "phase-2 double eruption");
+            yield return WaitUntil(() => GetInt(worm, "DoubleEruptions") >= 1, 14f, "phase-2 double eruption");
             yield return WaitUntil(() => GetInt(worm, "Eruptions") >= eruptions + 2, 3f, "second eruption");
         }
 
@@ -387,6 +387,190 @@ namespace TheBond.Combat.Tests
             player.GetComponent<CharacterController>().enabled = true;
             Call(boss.GetComponent("BossStagger"), "EnterPhase", 2);
             yield return WaitUntil(() => GetInt(rep, "ChainedDashRails") >= 2, 10f, "phase-2 chained dash + rail");
+        }
+
+        // ------------------------------------------------------------------ difficulty + new patterns
+
+        static float Field(object o, string name)
+        {
+            for (Type t = o.GetType(); t != null; t = t.BaseType)
+            {
+                var f = t.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+                if (f != null) return Convert.ToSingle(f.GetValue(o));
+            }
+            Assert.Fail(name + " missing"); return 0f;
+        }
+
+        [Test]
+        public void Bosses_HitHarderAndAttackSooner()
+        {
+            // ~+30% damage, ~-25% cooldowns versus the first boss pass.
+            var expect = new (string prefab, string comp, string field, float value)[]
+            {
+                ("BossSandWorm", "BossSandWorm", "eruptionDamage", 34f), ("BossSandWorm", "BossSandWorm", "chaseTime", 1.95f), ("BossSandWorm", "BossSandWorm", "recoverTime", 0.68f),
+                ("BossCyberSpider", "BossCyberSpider", "slamDamage", 31f), ("BossCyberSpider", "BossCyberSpider", "attackInterval", 1.35f),
+                ("BossDuoPhysical", "BossTwinVanguard", "burstInterval", 1.28f), ("BossDuoDigital", "BossTwinVanguard", "burstInterval", 1.28f),
+                ("BossMecha", "BossMecha", "laserDamage", 39f), ("BossMecha", "BossMecha", "chaseTime", 1.65f),
+                ("BossReplica", "BossReplica", "railDamage", 36f), ("BossReplica", "BossReplica", "slashDamage", 29f), ("BossReplica", "BossReplica", "decideInterval", 1.12f),
+            };
+            foreach (var e in expect)
+                Assert.AreEqual(e.value, Field(Load<GameObject>(En + e.prefab + ".prefab").GetComponent(e.comp), e.field), 0.001f, e.prefab + "." + e.field);
+            foreach (var b in new[] { "BossSandWorm", "BossCyberSpider", "BossDuoPhysical", "BossDuoDigital", "BossMecha", "BossReplica" })
+                Assert.GreaterOrEqual(Field(Load<GameObject>(En + b + ".prefab").GetComponent("BossBehaviour"), "boltDamage"), 12f * 1.3f, b + " bolts hit ~30% harder");
+        }
+
+        [UnityTest]
+        public IEnumerator SandWorm_SeismicLineSurge_ThreeTremorsChaseAlongHeading_DodgeableByIFrames()
+        {
+            var (player, ph) = SpawnPlayer(new Vector3(1100f, 0f, 0f));
+            var cc = player.GetComponent<CharacterController>();
+            var boss = Spawn(En + "BossSandWorm.prefab", new Vector3(1100f, 0f, -7f));
+            var worm = boss.GetComponent("BossSandWorm");
+            SetField(worm, "chaseTime", 0.3f);
+            SetField(worm, "_cycles", 1); // next cycle = surge
+            ph.IsInvulnerable = true;     // dash i-frames
+            float before = ph.CurrentHealth;
+            bool sawTelegraph = false;
+            float end = Time.time + 5f;
+            while (GetInt(worm, "SurgeTremorsErupted") < 3 && Time.time < end)
+            {
+                cc.Move(Vector3.right * 3f * Time.deltaTime); // the player runs along +X
+                if ((bool)Get(worm, "IsSurging") && Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t => t.GetComponent("TelegraphMarker") != null)) sawTelegraph = true;
+                yield return null;
+            }
+            Assert.AreEqual(1, GetInt(worm, "SurgeLines"));
+            Assert.AreEqual(3, GetInt(worm, "SurgeTremorsErupted"), "three sequential tremors");
+            Assert.IsTrue(sawTelegraph, "each tremor is telegraphed by a floor ring");
+            var pts = (List<Vector3>)Get(worm, "LastSurgePoints");
+            Assert.AreEqual(3, pts.Count);
+            Assert.Less(pts[0].x, pts[1].x); Assert.Less(pts[1].x, pts[2].x);
+            Assert.Greater(pts[2].x - pts[0].x, 1.5f, "tremors chase along the player's heading");
+            Assert.AreEqual(0, GetInt(worm, "SurgeHits"), "i-frames dodge the tremors");
+            Assert.AreEqual(before, ph.CurrentHealth, 0.001f);
+
+            // A standing, vulnerable player is caught by the line.
+            ph.IsInvulnerable = false;
+            SetField(worm, "_cycles", 1);
+            int lines = GetInt(worm, "SurgeLines");
+            yield return WaitUntil(() => GetInt(worm, "SurgeLines") > lines && !(bool)Get(worm, "IsSurging"), 8f, "second surge");
+            Assert.GreaterOrEqual(GetInt(worm, "SurgeHits"), 1);
+            Assert.Less(ph.CurrentHealth, before);
+        }
+
+        [UnityTest]
+        public IEnumerator CyberSpider_VenomBoltRing_CrouchTelegraph_Rotating10Bolts_PhaseTwoDoubleRing()
+        {
+            var (player, _) = SpawnPlayer(new Vector3(1200f, 0f, 0f));
+            var boss = Spawn(En + "BossCyberSpider.prefab", new Vector3(1207f, 0f, 0f));
+            var spider = boss.GetComponent("BossCyberSpider");
+            SetField(spider, "attackInterval", 0.3f);
+            SetField(spider, "_ringNext", true);
+            yield return WaitUntil(() => (bool)Get(spider, "IsCrouching"), 3f, "crouch telegraph");
+            Assert.IsTrue(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t => t.GetComponent("TelegraphMarker") != null), "warning ring while crouched");
+            int fired = GetInt(spider, "ProjectilesFired");
+            yield return WaitUntil(() => GetInt(spider, "VenomRings") >= 1, 3f, "venom ring");
+            Assert.AreEqual(10, GetInt(spider, "VenomBolts"), "10-bolt ring");
+            Assert.AreEqual(fired + 10, GetInt(spider, "ProjectilesFired"));
+            var bolts = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => t.parent == null && t.name.StartsWith("PRJ_")).ToList();
+            Assert.GreaterOrEqual(bolts.Count, 8, "bolts in flight");
+            var angles = bolts.Select(b => Mathf.Atan2(b.position.x - boss.transform.position.x, b.position.z - boss.transform.position.z) * Mathf.Rad2Deg).ToList();
+            Assert.Greater(angles.Max() - angles.Min(), 270f, "bolts cover 360 degrees");
+
+            Call(boss.GetComponent("BossStagger"), "EnterPhase", 2);
+            SetField(spider, "_ringNext", true);
+            int rings = GetInt(spider, "VenomRings");
+            yield return WaitUntil(() => GetInt(spider, "VenomRings") >= rings + 2, 6f, "phase-2 double ring");
+            Assert.GreaterOrEqual(GetInt(spider, "VenomBolts"), 30);
+        }
+
+        [UnityTest]
+        public IEnumerator TwinVanguard_CrossfireSyncBarrage_BothFireTogether_StopsWhenOneDies()
+        {
+            var (player, _) = SpawnPlayer(new Vector3(1300f, 0f, 0f));
+            var phys = Spawn(En + "BossDuoPhysical.prefab", new Vector3(1305f, 0f, 0f));
+            var digi = Spawn(En + "BossDuoDigital.prefab", new Vector3(1295f, 0f, 0f));
+            var pt = phys.GetComponent("BossTwinVanguard");
+            var dt = digi.GetComponent("BossTwinVanguard");
+            yield return null;
+            yield return null;
+            foreach (var t in new[] { pt, dt }) { SetField(t, "crossfireInterval", 2f); SetField(t, "_nextCrossfire", Time.time + 0.4f); }
+            int fired = GetInt(pt, "ProjectilesFired");
+            yield return WaitUntil(() => GetInt(pt, "CrossfireBarrages") >= 1 && GetInt(dt, "CrossfireBarrages") >= 1, 3f, "crossfire");
+            Assert.AreEqual((float)Get(pt, "LastCrossfireStart"), (float)Get(dt, "LastCrossfireStart"), 0.0001f, "both twins start together");
+            Assert.IsTrue((bool)Get(pt, "IsCrossfiring") && (bool)Get(dt, "IsCrossfiring"));
+            Assert.IsTrue(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t => t.GetComponent("TelegraphMarker") != null), "aim line telegraph");
+            yield return WaitUntil(() => !(bool)Get(pt, "IsCrossfiring"), 3f, "barrage end");
+            Assert.AreEqual(2, GetInt(pt, "CrossfireWavesFired"), "two alternating waves");
+            Assert.GreaterOrEqual(GetInt(pt, "ProjectilesFired") - fired, 10, "converging fans of bolts");
+
+            digi.GetComponent<Health>().TryDamage(9999f, DamageDomain.Digital);
+            yield return null;
+            int barrages = GetInt(pt, "CrossfireBarrages");
+            yield return new WaitForSeconds(2.5f);
+            Assert.AreEqual(barrages, GetInt(pt, "CrossfireBarrages"), "no crossfire once a twin is down");
+            Assert.IsTrue((bool)Get(pt, "IsEnraged"));
+        }
+
+        [UnityTest]
+        public IEnumerator Mecha_BarrageSalvo_TelegraphRings_TwoAlternatingWaves()
+        {
+            var (player, ph) = SpawnPlayer(new Vector3(1400f, 0f, 0f));
+            var boss = Spawn(En + "BossMecha.prefab", new Vector3(1407f, 0f, 0f));
+            var mecha = boss.GetComponent("BossMecha");
+            SetField(mecha, "chaseTime", 0.3f);
+            SetField(mecha, "_nextIsCannon", true);
+            SetField(mecha, "_nextIsSalvo", true);
+            yield return WaitUntil(() => GetInt(mecha, "Salvos") >= 1, 3f, "salvo");
+            Assert.AreEqual("SalvoTelegraph", Get(mecha, "State").ToString());
+            Assert.IsTrue(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t => t.GetComponent("TelegraphMarker") != null), "telegraph ring on the target");
+            int fired = GetInt(mecha, "ProjectilesFired");
+            yield return WaitUntil(() => GetInt(mecha, "SalvoWavesFired") >= 2, 3f, "two waves");
+            Assert.AreEqual(fired + 12, GetInt(mecha, "ProjectilesFired"), "2 waves x 6 bolts");
+            Assert.AreEqual(0, GetInt(mecha, "Sweeps"), "the salvo ran instead of the laser");
+            // The cycle returns to the laser afterwards.
+            yield return WaitUntil(() => GetInt(mecha, "Sweeps") >= 1, 5f, "laser after salvo");
+        }
+
+        [UnityTest]
+        public IEnumerator Replica_TripleDashSlashCombo_ArcTelegraphs_HitsUnlessDodged()
+        {
+            var (player, ph) = SpawnPlayer(new Vector3(1500f, 0f, 0f));
+            var boss = Spawn(En + "BossReplica.prefab", new Vector3(1506f, 0f, 0f));
+            var rep = boss.GetComponent("BossReplica");
+            SetField(rep, "decideInterval", 0.3f);
+            SetField(rep, "_choice", 3);
+            bool sawArc = false;
+            float end = Time.time + 4f;
+            while (GetInt(rep, "ComboSlashes") < 3 && Time.time < end)
+            {
+                if (GameObject.Find("Telegraph_ReplicaArc") != null) sawArc = true;
+                yield return null;
+            }
+            Assert.AreEqual(1, GetInt(rep, "ComboSequences"));
+            Assert.AreEqual(3, GetInt(rep, "ComboSlashes"), "three chained lunge slashes");
+            Assert.IsTrue(sawArc, "red arc telegraph before each slash");
+            Assert.GreaterOrEqual(GetInt(rep, "ComboHits"), 1, "the combo catches a standing player");
+            Assert.Less(ph.CurrentHealth, ph.MaxHealth);
+            Assert.Less(FlatMotion(boss.transform.position, player.transform.position), 3f, "lunged in to the player");
+
+            // Dodged with i-frames: no further hits.
+            yield return WaitUntil(() => !(bool)Get(rep, "IsComboing"), 2f, "combo end");
+            ph.IsInvulnerable = true;
+            int hits = GetInt(rep, "ComboHits");
+            SetField(rep, "_choice", 3);
+            Place(player, boss.transform.position + Vector3.left * 5f);
+            yield return WaitUntil(() => GetInt(rep, "ComboSequences") >= 2 && !(bool)Get(rep, "IsComboing"), 6f, "second combo");
+            Assert.AreEqual(hits, GetInt(rep, "ComboHits"), "i-frames dodge every slash");
+        }
+
+        static float FlatMotion(Vector3 a, Vector3 b) => Flat(a, b);
+
+        static void Place(GameObject player, Vector3 at)
+        {
+            var cc = player.GetComponent<CharacterController>();
+            cc.enabled = false;
+            player.transform.position = at;
+            cc.enabled = true;
         }
 
         // ------------------------------------------------------------------ partner hooks

@@ -114,7 +114,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4918019046719273886, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: maxHealth
-      value: 360
+      value: 540
       objectReference: {fileID: 0}
     - target: {fileID: 5232126771801882926, guid: 1b324f5a9a9b5924dbdbee12354975ee, type: 3}
       propertyPath: offset.y
@@ -214,7 +214,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cba0b428a7ab354a8cfce6bf4280eeb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossStagger
-  staggerDamage: 65
+  staggerDamage: 97
   staggerDuration: 2.8
   decayDelay: 2
   decayPerSecond: 0.12
@@ -246,16 +246,23 @@ MonoBehaviour:
   combatAudio: {fileID: 0}
   muzzleHeight: 1.3
   targetAimHeight: 1
-  chaseTime: 2.6
+  boltDamage: 16
+  chaseTime: 1.95
   burrowTime: 0.6
   telegraphTime: 1.1
   phaseTwoSecondTelegraph: 0.75
   eruptTime: 0.45
-  recoverTime: 0.9
+  recoverTime: 0.68
   eruptionRadius: 2.3
-  eruptionDamage: 26
+  eruptionDamage: 34
   burstBolts: 10
   telegraphColor: {r: 1, g: 0.62, b: 0.12, a: 0.95}
+  surgeTremors: 3
+  surgeSpacingTime: 0.38
+  surgeTelegraph: 0.65
+  surgeLead: 1.6
+  surgeRadius: 1.4
+  surgeDamage: 23
   rig: {fileID: 5273789122679656979}
   burrowDepth: 2.6
   head: {fileID: 1348295352722587918}
