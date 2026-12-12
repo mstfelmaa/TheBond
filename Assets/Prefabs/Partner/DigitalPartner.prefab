@@ -455,7 +455,7 @@ MonoBehaviour:
   followTarget: {fileID: 0}
   followOffset: {x: -1.5, y: 0, z: -1}
   arriveDistance: 0.3
-  moveSpeed: 6
+  moveSpeed: 4.8
   catchUpDistance: 5
   catchUpSpeed: 11
   teleportDistance: 18

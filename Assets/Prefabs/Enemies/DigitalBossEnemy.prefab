@@ -243,7 +243,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6319936239250523902, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
       propertyPath: moveSpeed
-      value: 2.6
+      value: 1.95
       objectReference: {fileID: 0}
     - target: {fileID: 6319936239250523902, guid: 5e276c90dab7e4841b75b746360428d8, type: 3}
       propertyPath: stoppingDistance
