@@ -11,7 +11,7 @@ public static class EnvMaterialSetup {
   const string Tex = Root + "Textures/", MatDir = Root + "Materials/";
 
   // slot name -> (texture set, base colour, emission colour (linear), emission intensity in stops, bump scale)
-  struct Spec { public string set; public Color baseCol; public Color emis; public float stops; public float bump; }
+  struct Spec { public string set; public Color baseCol; public Color emis; public float stops; public float bump; public bool transparent; }
   static readonly Dictionary<string, Spec> Mats = new Dictionary<string, Spec> {
     {"01 Warm grey concrete",      new Spec{set="Concrete",   baseCol=new Color(1f,1f,1f),          bump=1.0f}},
     {"02 Cool graphite",           new Spec{set="Graphite",   baseCol=new Color(1f,1f,1f),          bump=0.8f}},
@@ -21,7 +21,15 @@ public static class EnvMaterialSetup {
     {"06 Dark observation glass",  new Spec{set="DarkGlass",  baseCol=new Color(1f,1f,1f),          emis=new Color(0.04f,0.30f,0.38f), stops=0f,   bump=0.3f}},
     {"07 Gunmetal",                new Spec{set="Gunmetal",   baseCol=new Color(1f,1f,1f),          bump=0.7f}},
     {"08 Muted purple",            new Spec{set="LightStrip", baseCol=new Color(0.42f,0.18f,0.70f), emis=new Color(0.55f,0.18f,1.0f),  stops=2.5f, bump=0.5f}},
+    // wet megacity corridor / backdrop kit
+    {"09 Neon magenta",            new Spec{set="LightStrip", baseCol=new Color(0.75f,0.08f,0.55f), emis=new Color(1.0f,0.08f,0.65f),  stops=2.5f, bump=0.5f}},
+    {"10 Tinted window glass",     new Spec{set="DarkGlass",  baseCol=new Color(0.55f,0.75f,0.80f,0.28f), bump=0.2f, transparent=true}},
+    {"11 Tower windows amber",     new Spec{set="WindowGrid", baseCol=new Color(1f,1f,1f),          emis=new Color(1.0f,0.55f,0.18f),  stops=2.0f}},
+    {"12 Tower windows teal",      new Spec{set="WindowGrid", baseCol=new Color(1f,1f,1f),          emis=new Color(0.10f,0.75f,0.80f), stops=2.0f}},
+    {"13 Holo billboard",          new Spec{set="HoloAd",     baseCol=new Color(0.90f,0.20f,0.75f), emis=new Color(1.0f,0.15f,0.80f),  stops=3.0f}},
   };
+  // texture sets imported at 2048 (the rest stay at 1024); HoloAd is a single non-tiling graphic
+  static readonly string[] HiRes = { "T_Env_Concrete_", "T_Env_Graphite_", "T_Env_Gunmetal_", "T_Env_HoloAd_" };
   // slot names used by the older crate/rack exports -> kit material
   static readonly Dictionary<string, string> Alias = new Dictionary<string, string> {
     {"Graphite powdercoat","02 Cool graphite"}, {"Industrial grey","07 Gunmetal"}, {"Inset dark slate","02 Cool graphite"},
@@ -37,8 +45,9 @@ public static class EnvMaterialSetup {
       ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
       ti.sRGBTexture = !(normal || data);
       ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
-      ti.alphaIsTransparency = false; ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 4;
-      ti.mipmapEnabled = true; ti.maxTextureSize = 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+      ti.alphaIsTransparency = false; ti.anisoLevel = 8;
+      ti.wrapMode = p.Contains("T_Env_HoloAd_") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+      ti.mipmapEnabled = true; ti.maxTextureSize = HiRes.Any(h => p.Contains(h)) ? 2048 : 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
       ti.SaveAndReimport();
     }
     // 2. materials
@@ -52,9 +61,12 @@ public static class EnvMaterialSetup {
       m.shader = lit;
       var tex = (System.Func<string, Texture2D>)(k => AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "T_Env_" + s.set + "_" + k + ".png"));
       m.SetTexture("_BaseMap", tex("Albedo")); m.SetColor("_BaseColor", s.baseCol);
-      m.SetTexture("_BumpMap", tex("Normal")); m.SetFloat("_BumpScale", s.bump); m.EnableKeyword("_NORMALMAP");
-      m.SetTexture("_MetallicGlossMap", tex("MetallicSmoothness")); m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 1f);
-      m.SetFloat("_SmoothnessTextureChannel", 0f); m.EnableKeyword("_METALLICSPECGLOSSMAP");
+      var nrm = tex("Normal"); m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", s.bump);
+      if (nrm != null) m.EnableKeyword("_NORMALMAP"); else m.DisableKeyword("_NORMALMAP");
+      var ms = tex("MetallicSmoothness"); m.SetTexture("_MetallicGlossMap", ms); m.SetFloat("_SmoothnessTextureChannel", 0f);
+      if (ms != null) { m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 1f); m.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+      else { m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 0.8f); m.DisableKeyword("_METALLICSPECGLOSSMAP"); }
+      SetSurface(m, s.transparent);
       var em = tex("Emission");
       if (em != null && s.emis.maxColorComponent > 0f) {
         m.SetTexture("_EmissionMap", em); m.SetColor("_EmissionColor", s.emis * Mathf.Pow(2f, s.stops));
@@ -84,6 +96,18 @@ public static class EnvMaterialSetup {
     Debug.Log("ENVMAT>\n" + log);
   }
 
+  static void SetSurface(Material m, bool transparent) {
+    m.SetFloat("_Surface", transparent ? 1f : 0f); m.SetFloat("_Blend", 0f);
+    m.SetFloat("_SrcBlend", (float)(transparent ? BlendMode.SrcAlpha : BlendMode.One));
+    m.SetFloat("_DstBlend", (float)(transparent ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
+    m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+    m.SetFloat("_DstBlendAlpha", (float)(transparent ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
+    m.SetFloat("_ZWrite", transparent ? 0f : 1f);
+    if (transparent) { m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Transparent"); m.renderQueue = (int)RenderQueue.Transparent; }
+    else { m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Opaque"); m.renderQueue = -1; }
+    m.SetShaderPassEnabled("DepthOnly", !transparent);
+  }
+
   static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
 
   public static void Verify(StringBuilder log) {
@@ -94,6 +118,14 @@ public static class EnvMaterialSetup {
       foreach (var r in go.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) {
         if (Bad(m)) fbxBad++; else if (!AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) fbxNonKit++;
       }
+      int nonId = 0; bool first = true; Bounds b = new Bounds(); bool uvs = true;
+      foreach (var t in go.GetComponentsInChildren<Transform>(true)) {
+        if (t.localPosition.sqrMagnitude > 1e-10f || Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.01f || (t.localScale - Vector3.one).sqrMagnitude > 1e-10f) nonId++;
+        var mf = t.GetComponent<MeshFilter>(); if (mf == null) continue;
+        if (mf.sharedMesh.uv == null || mf.sharedMesh.uv.Length == 0) uvs = false;
+        foreach (var v in mf.sharedMesh.vertices) { var w = go.transform.InverseTransformPoint(t.TransformPoint(v)); if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w); }
+      }
+      log.AppendLine("  " + System.IO.Path.GetFileName(p) + ": nonIdentityTransforms=" + nonId + " uvs=" + uvs + " min=" + b.min.ToString("F3") + " max=" + b.max.ToString("F3"));
     }
     log.AppendLine("FBX renderers: badMaterials=" + fbxBad + " nonKitMaterials=" + fbxNonKit);
     var scene = EditorSceneManager.OpenScene("Assets/Scenes/Game/FirstArena.unity", OpenSceneMode.Single);
