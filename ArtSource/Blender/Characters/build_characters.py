@@ -5,6 +5,7 @@ saves one .blend per character and exports one FBX per character.
 
 Run (Blender 5.x, background):
   blender -b --factory-startup --python build_characters.py -- <repo_root> [names...]
+  blender -b --factory-startup --python build_characters.py -- <repo_root> --uv-only <names...>
 
 Conventions
   * metres, 1 Blender unit = 1 m = 1 Unity unit
@@ -344,14 +345,73 @@ def build_one(name, repo):
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.shade_flat()
 
+    box_uvs(obj, TILE_M.get(name, 1.0))
+    blend_path, fbx_path = paths(name, repo)
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
+    export_fbx(fbx_path)
+    d = obj.dimensions
+    print(f"BUILT {name} dims=({d.x:.3f},{d.y:.3f},{d.z:.3f}) "
+          f"tris={sum(len(p.vertices) - 2 for p in obj.data.polygons)} "
+          f"mats={[m.name for m in obj.data.materials]}")
+
+
+# metres covered by one UV tile (one texture repeat) per model; textures are tileable
+TILE_M = {"CHR_Operative": 0.5, "CHR_EnemyRobot": 0.6, "WPN_Handgun": 0.25}
+
+
+def box_uvs(obj, tile_m=1.0):
+    """Replace all UVs with one clean world-space box projection (tileable textures).
+
+    Each face is projected along its dominant normal axis, so texel density is the
+    same everywhere (1 UV unit = tile_m metres) and panels/stripes stay straight.
+    """
+    import bmesh
+    me = obj.data
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    me.uv_layers.new(name="UVMap")
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv = bm.loops.layers.uv.active
+    mw = obj.matrix_world
+    for f in bm.faces:
+        nrm = mw.to_3x3() @ f.normal
+        a = [abs(c) for c in nrm]
+        for lp in f.loops:
+            p = mw @ lp.vert.co
+            if a[2] >= a[0] and a[2] >= a[1]:
+                u, v = p.x * (1 if nrm.z >= 0 else -1), p.y
+            elif a[0] >= a[1]:
+                u, v = p.y * (-1 if nrm.x >= 0 else 1), p.z
+            else:
+                u, v = p.x * (1 if nrm.y < 0 else -1), p.z
+            lp[uv].uv = (u / tile_m, v / tile_m)
+    bm.to_mesh(me)
+    bm.free()
+
+
+def paths(name, repo):
     blend_dir = os.path.join(repo, "ArtSource", "Blender", "Characters")
     fbx_dir = os.path.join(repo, "Assets", "Models", "Characters")
     os.makedirs(blend_dir, exist_ok=True)
     os.makedirs(fbx_dir, exist_ok=True)
-    blend_path = os.path.join(blend_dir, name + ".blend")
-    fbx_path = os.path.join(fbx_dir, name + ".fbx")
+    return os.path.join(blend_dir, name + ".blend"), os.path.join(fbx_dir, name + ".fbx")
 
-    bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
+
+def uv_only(name, repo):
+    """Open the saved .blend, add box UVs, save and re-export. Geometry is untouched."""
+    blend_path, fbx_path = paths(name, repo)
+    bpy.ops.wm.open_mainfile(filepath=blend_path)
+    obj = bpy.data.objects[name]
+    box_uvs(obj, TILE_M.get(name, 1.0))
+    bpy.ops.wm.save_mainfile(compress=True)
+    export_fbx(fbx_path)
+    d = obj.dimensions
+    print(f"UV {name} dims=({d.x:.4f},{d.y:.4f},{d.z:.4f}) uv_layers={[l.name for l in obj.data.uv_layers]} "
+          f"mats={[m.name for m in obj.data.materials]}")
+
+
+def export_fbx(fbx_path):
     bpy.ops.export_scene.fbx(
         filepath=fbx_path,
         use_selection=False,
@@ -367,17 +427,17 @@ def build_one(name, repo):
         bake_anim=False,
         path_mode="AUTO",
     )
-    d = obj.dimensions
-    print(f"BUILT {name} dims=({d.x:.3f},{d.y:.3f},{d.z:.3f}) "
-          f"tris={sum(len(p.vertices) - 2 for p in obj.data.polygons)} "
-          f"mats={[m.name for m in obj.data.materials]}")
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     repo = argv[0]
-    names = argv[1:] or list(CHARACTERS)
-    for n in names:
+    rest = argv[1:]
+    if rest and rest[0] == "--uv-only":
+        for n in rest[1:]:
+            uv_only(n, repo)
+        return
+    for n in rest or list(CHARACTERS):
         build_one(n, repo)
 
 

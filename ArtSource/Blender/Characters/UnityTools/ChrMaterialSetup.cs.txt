@@ -1,0 +1,129 @@
+// TheBond character material setup (Unity 6000.3.30f1, URP). Reference copy, kept outside Assets so it never compiles.
+// To rerun: copy into Assets/Models/Characters/Editor/ChrMaterialSetup.cs, run
+//   Unity -batchmode -projectPath <repo> -executeMethod ChrMaterialSetup.Run -quit -logFile <log>
+// then delete the copy, its .meta, and the Editor folder + .meta. It (1) sets texture import types, (2) creates or
+// updates the URP Lit materials, (3) remaps the CHR_Operative / CHR_EnemyRobot / WPN_Handgun FBX material slots via
+// externalObjects (top-level .fbx.meta guid untouched), (4) verifies. Same pattern as the environment kit (PR #17).
+using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering;
+
+public static class ChrMaterialSetup {
+  const string Root = "Assets/Models/Characters/";
+  const string Tex = Root + "Textures/", MatDir = Root + "Materials/";
+
+  // material -> (texture set or null for flat colour, base colour, emission colour (linear), emission stops,
+  //              bump scale, metallic + smoothness used when there is no texture)
+  struct Spec { public string set; public Color baseCol; public Color emis; public float stops; public float bump; public float metal; public float smooth; }
+  static readonly Dictionary<string, Spec> Mats = new Dictionary<string, Spec> {
+    {"M_Chr_OperativeCoat",  new Spec{set="CoatFabric", baseCol=new Color(1f,1f,1f),          bump=0.8f}},
+    {"M_Chr_OperativePlate", new Spec{set="LightPlate", baseCol=new Color(0.88f,0.91f,0.95f), bump=0.9f}},
+    {"M_Chr_SteelTrim",      new Spec{set="LightPlate", baseCol=new Color(1f,1f,1f),          bump=0.5f}},
+    {"M_Chr_Skin",           new Spec{set=null, baseCol=new Color(0.80f,0.60f,0.48f), metal=0f, smooth=0.35f}},
+    {"M_Chr_Hair",           new Spec{set=null, baseCol=new Color(0.10f,0.08f,0.07f), metal=0f, smooth=0.45f}},
+    {"M_Chr_Gunmetal",       new Spec{set="ArmorPlate", baseCol=new Color(1f,1f,1f),          bump=0.9f}},
+    {"M_Chr_Graphite",       new Spec{set="ArmorPlate", baseCol=new Color(0.72f,0.74f,0.78f), bump=0.9f}},
+    {"M_Chr_AmberPaint",     new Spec{set="Hazard",     baseCol=new Color(1f,1f,1f),          bump=0.6f}},
+    {"M_Chr_RedGlow",        new Spec{set="Glow", baseCol=new Color(1f,0.15f,0.10f),  emis=new Color(1f,0.08f,0.04f),  stops=3f, bump=0.4f}},
+    {"M_Chr_WeaponGlow",     new Spec{set="Glow", baseCol=new Color(0.85f,0.95f,1f),  emis=new Color(0.55f,0.95f,1f),  stops=3f, bump=0.4f}},
+  };
+  // per FBX: Blender slot name -> material
+  static readonly Dictionary<string, Dictionary<string, string>> Remap = new Dictionary<string, Dictionary<string, string>> {
+    {"CHR_Operative", new Dictionary<string, string> {
+      {"M_Graphite","M_Chr_OperativeCoat"}, {"M_Gunmetal","M_Chr_OperativePlate"}, {"M_SteelTrim","M_Chr_SteelTrim"},
+      {"M_Skin","M_Chr_Skin"}, {"M_Hair","M_Chr_Hair"}, {"M_WeaponGlow","M_Chr_WeaponGlow"}}},
+    {"CHR_EnemyRobot", new Dictionary<string, string> {
+      {"M_Gunmetal","M_Chr_Gunmetal"}, {"M_Graphite","M_Chr_Graphite"}, {"M_AmberPaint","M_Chr_AmberPaint"}, {"M_RedGlow","M_Chr_RedGlow"}}},
+    {"WPN_Handgun", new Dictionary<string, string> {
+      {"M_Gunmetal","M_Chr_Gunmetal"}, {"M_Graphite","M_Chr_Graphite"}, {"M_SteelTrim","M_Chr_SteelTrim"}, {"M_WeaponGlow","M_Chr_WeaponGlow"}}},
+  };
+
+  public static void Run() {
+    var log = new StringBuilder();
+    // 1. texture importers
+    foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[]{ Tex.TrimEnd('/') })) {
+      var p = AssetDatabase.GUIDToAssetPath(guid); var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+      bool normal = p.EndsWith("_Normal.png"), data = p.EndsWith("_MetallicSmoothness.png");
+      ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+      ti.sRGBTexture = !(normal || data);
+      ti.alphaSource = data ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+      ti.alphaIsTransparency = false; ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 4;
+      ti.mipmapEnabled = true; ti.maxTextureSize = 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+      ti.SaveAndReimport();
+    }
+    // 2. materials
+    if (!AssetDatabase.IsValidFolder(MatDir.TrimEnd('/'))) AssetDatabase.CreateFolder(Root.TrimEnd('/'), "Materials");
+    var lit = Shader.Find("Universal Render Pipeline/Lit");
+    var made = new Dictionary<string, Material>();
+    foreach (var kv in Mats) {
+      var path = MatDir + kv.Key + ".mat"; var s = kv.Value;
+      var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+      if (m == null) { m = new Material(lit); AssetDatabase.CreateAsset(m, path); }
+      m.shader = lit;
+      m.SetColor("_BaseColor", s.baseCol);
+      if (s.set != null) {
+        var tex = (System.Func<string, Texture2D>)(k => AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "T_Chr_" + s.set + "_" + k + ".png"));
+        m.SetTexture("_BaseMap", tex("Albedo"));
+        m.SetTexture("_BumpMap", tex("Normal")); m.SetFloat("_BumpScale", s.bump); m.EnableKeyword("_NORMALMAP");
+        m.SetTexture("_MetallicGlossMap", tex("MetallicSmoothness")); m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 1f);
+        m.SetFloat("_SmoothnessTextureChannel", 0f); m.EnableKeyword("_METALLICSPECGLOSSMAP");
+        var em = tex("Emission");
+        if (em != null && s.emis.maxColorComponent > 0f) {
+          m.SetTexture("_EmissionMap", em); m.SetColor("_EmissionColor", s.emis * Mathf.Pow(2f, s.stops));
+          m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+        } else {
+          m.SetTexture("_EmissionMap", null); m.SetColor("_EmissionColor", Color.black);
+          m.DisableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        }
+      } else {
+        m.SetTexture("_BaseMap", null); m.SetTexture("_BumpMap", null); m.DisableKeyword("_NORMALMAP");
+        m.SetTexture("_MetallicGlossMap", null); m.DisableKeyword("_METALLICSPECGLOSSMAP");
+        m.SetFloat("_Metallic", s.metal); m.SetFloat("_Smoothness", s.smooth);
+        m.SetTexture("_EmissionMap", null); m.SetColor("_EmissionColor", Color.black); m.DisableKeyword("_EMISSION");
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+      }
+      EditorUtility.SetDirty(m); made[kv.Key] = m;
+    }
+    AssetDatabase.SaveAssets();
+    // 3. remap FBX slots (only the three textured models)
+    foreach (var fbx in Remap) {
+      var p = Root + fbx.Key + ".fbx";
+      var mi = (ModelImporter)AssetImporter.GetAtPath(p);
+      var slots = AssetDatabase.LoadAllAssetsAtPath(p).OfType<Material>().Select(x => x.name).Distinct().ToList();
+      foreach (var id in mi.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material)).ToList()) slots.Add(id.name);
+      foreach (var n in slots.Distinct()) {
+        if (!fbx.Value.ContainsKey(n)) { log.AppendLine("UNMAPPED slot '" + n + "' in " + p); continue; }
+        mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), n), made[fbx.Value[n]]);
+      }
+      mi.SaveAndReimport();
+      log.AppendLine(p + ": " + string.Join(", ", slots.Distinct().Select(n => n + "->" + (fbx.Value.ContainsKey(n) ? fbx.Value[n] : "?"))));
+    }
+    Verify(log);
+    Debug.Log("CHRMAT>\n" + log);
+  }
+
+  static bool Bad(Material m) => m == null || m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader";
+
+  public static void Verify(StringBuilder log) {
+    foreach (var fbx in Remap.Keys) {
+      var p = Root + fbx + ".fbx"; int bad = 0, notChr = 0; var names = new List<string>();
+      var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+      foreach (var r in go.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) {
+        if (Bad(m)) bad++; else { names.Add(m.name); if (!AssetDatabase.GetAssetPath(m).StartsWith(MatDir)) notChr++; }
+      }
+      var mf = go.GetComponentInChildren<MeshFilter>();
+      log.AppendLine(fbx + ": bad=" + bad + " notCharacterMaterials=" + notChr + " uv0=" + (mf.sharedMesh.uv.Length > 0) +
+                     " bounds=" + mf.sharedMesh.bounds.min.ToString("F3") + ".." + mf.sharedMesh.bounds.max.ToString("F3") + " mats=" + string.Join(",", names));
+    }
+    foreach (var pf in new[]{ "Assets/Prefabs/Player/Player.prefab", "Assets/Prefabs/Enemies/PhysicalEnemy.prefab" }) {
+      var go = AssetDatabase.LoadAssetAtPath<GameObject>(pf); if (go == null) { log.AppendLine("missing " + pf); continue; }
+      int bad = 0; var names = new List<string>();
+      foreach (var r in go.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) { if (Bad(m)) bad++; else names.Add(m.name); }
+      log.AppendLine(pf + ": bad=" + bad + " mats=" + string.Join(",", names.Distinct()));
+    }
+    var scene = EditorSceneManager.OpenScene("Assets/Scenes/Game/FirstArena.unity", OpenSceneMode.Single);
+    int total = 0, badS = 0;
+    foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+      foreach (var m in r.sharedMaterials) { total++; if (Bad(m)) { badS++; log.AppendLine("  BAD material on " + r.name); } }
+    log.AppendLine("FirstArena (not saved): materialSlots=" + total + " missingOrPink=" + badS);
+  }
+}

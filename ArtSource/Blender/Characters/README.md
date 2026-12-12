@@ -60,3 +60,42 @@ The script overwrites the .blend files and FBX exports of the models you name (C
 Claude (an AI assistant) generated these models procedurally from Blender primitives with `build_characters.py`. The work was done on Mert's machine in Blender 5.3.1. No external, purchased or third-party assets were used.
 
 `Previews/` holds Workbench renders made from the re-imported FBX files: an orthographic view at about 45°, a front view, the operative holding the handgun, and the projectiles.
+
+## PBR textures and URP materials (pass 3)
+
+**Provenance / licence:** `generate_character_textures.py` generates every texture procedurally from seeded numpy noise in Blender 5.3.1's bundled Python. No CC0 or other external images, scans or assets were used, so no third-party licence applies. Claude (an AI assistant) authored the textures. To regenerate them:
+`blender -b --factory-startup --python generate_character_textures.py -- <repo>/Assets/Models/Characters/Textures`
+
+**Textures** are in `Assets/Models/Characters/Textures/`. All of them are seamlessly tileable PNGs that follow the environment kit's conventions:
+- `T_Chr_<Set>_Albedo` (sRGB)
+- `_Normal` (tangent space, OpenGL +Y, imported as a normal map)
+- `_MetallicSmoothness` (R holds metallic, A holds smoothness, linear)
+- `_Emission`, only for the Glow set
+
+| Set | Size | Look |
+| --- | --- | --- |
+| CoatFabric | 1024 | Light cool-silver tactical twill with quilted seams and stitching |
+| LightPlate | 1024 | Brushed light gunmetal with crisp panel seams, inset lines and corner rivets |
+| ArmorPlate | 1024 | Brushed gunmetal with seams, rivet rows beside the seams, scratches and worn edges |
+| Hazard | 512 | Crisp amber/black 45° industrial stripes with chipped paint |
+| Glow | 512 | Segmented diffuser with scanlines, used as an emission mask |
+
+Metallic is moderate (LightPlate 0.55, ArmorPlate 0.45). Fully metallic armour turned near-black in the dark, low-reflection arena, and the moderate value keeps a readable diffuse value.
+
+**Materials** are in `Assets/Models/Characters/Materials/`. All of them use URP Lit:
+
+| Material | Texture set | Used by FBX slot |
+| --- | --- | --- |
+| M_Chr_OperativeCoat | CoatFabric | Operative `M_Graphite` |
+| M_Chr_OperativePlate | LightPlate (tint 0.88–0.95) | Operative `M_Gunmetal` |
+| M_Chr_SteelTrim | LightPlate | Operative + Handgun `M_SteelTrim` |
+| M_Chr_Skin / M_Chr_Hair | flat colour | Operative `M_Skin` / `M_Hair` |
+| M_Chr_Gunmetal | ArmorPlate | Robot + Handgun `M_Gunmetal` |
+| M_Chr_Graphite | ArmorPlate (tint 0.72–0.78) | Robot + Handgun `M_Graphite` |
+| M_Chr_AmberPaint | Hazard | Robot `M_AmberPaint` |
+| M_Chr_RedGlow | Glow, HDR red emission (+3 stops) | Robot `M_RedGlow` |
+| M_Chr_WeaponGlow | Glow, HDR cyan-white emission (+3 stops) | Operative + Handgun `M_WeaponGlow` |
+
+**Remap:** `CHR_Operative`, `CHR_EnemyRobot` and `WPN_Handgun` `.fbx.meta` list these materials under `externalObjects`. Nothing else in those files changed, and every top-level `guid:` is unchanged. Companion, Digital entity and VFX keep their imported materials, because COMBAT/PLAYER override them on the prefabs. The reference editor script is `UnityTools/ChrMaterialSetup.cs.txt`; it is kept outside `Assets`, so it never compiles.
+
+**UVs:** Operative, Robot and Handgun now have one clean world-space box-projected `UVMap`, applied with `build_characters.py -- <repo> --uv-only <names>`. One UV tile covers 0.5 m on the Operative, 0.6 m on the Robot and 0.25 m on the Handgun. Geometry, object names, mesh names, material slot order, dimensions, pivots and the handgun socket did not change.
