@@ -121,6 +121,7 @@ namespace TheBond.Tests.Core
             Assert.AreSame(physical.GetComponent<Collider>(), laser.HitCollider, "beam stops on a physical enemy");
             Assert.AreEqual(100f, digital.GetComponent<Health>().CurrentHealth);
 
+            player.GetComponent<PlayerLastStand>().enabled = false; // the death path, not Last Stand
             player.GetComponent<Health>().TryDamage(1000f, DamageDomain.Physical);
             yield return null;
             Assert.IsFalse(line.enabled, "laser hides when the player is dead");

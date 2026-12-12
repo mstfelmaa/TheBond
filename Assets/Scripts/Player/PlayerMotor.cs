@@ -174,6 +174,20 @@ namespace TheBond.Player
             return true;
         }
 
+        /// <summary>
+        /// Extends the current dash i-frames (or starts new ones) by seconds, through Health.IsInvulnerable, e.g. the
+        /// Soul Dash bonus. Ignored when disabled, dead or for non-positive values.
+        /// </summary>
+        public void AddIFrames(float seconds)
+        {
+            if (!enabled || !(seconds > 0f) || health == null || health.IsDead) return;
+            iFramesRemaining = Mathf.Max(0f, iFramesRemaining) + seconds;
+            if (!health.IsInvulnerable) { health.IsInvulnerable = true; grantedInvulnerability = true; }
+        }
+
+        /// <summary>Seconds of dash i-frames left (0 when none).</summary>
+        public float IFramesRemaining => Mathf.Max(0f, iFramesRemaining);
+
         /// <summary>True while a melee lunge is still pushing the player.</summary>
         public bool IsLunging => lungeRemaining > 0f;
 

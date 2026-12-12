@@ -30,6 +30,14 @@ namespace TheBond.Shared
 
         public event Action<Health> Died;
 
+        /// <summary>
+        /// Invoked when an accepted hit would bring CurrentHealth to 0 or below. Listeners are asked in order; the first
+        /// one that returns true cancels the death: Died is not raised and the target stays alive (the listener may heal
+        /// it; it is left with at least 1 health). Listeners run while CurrentHealth reads 0 and the target is not yet
+        /// dead, so TryHeal works inside them.
+        /// </summary>
+        public event Func<bool> BeforeFatalDamage;
+
         private void Awake()
         {
             EnsureInitialized();
@@ -42,18 +50,47 @@ namespace TheBond.Shared
         public bool TryDamage(float amount, DamageDomain sourceDomain)
         {
             EnsureInitialized();
-            if (isDead || IsInvulnerable || sourceDomain != domain || !(amount > 0f))
-            {
-                return false;
-            }
+            if (sourceDomain != domain) return false;
+            return ApplyDamage(amount);
+        }
+
+        /// <summary>
+        /// Applies damage regardless of Domain (e.g. Soul Overcharge hits that cut through both layers).
+        /// Returns true only when the amount is positive and this target is alive and not invulnerable.
+        /// </summary>
+        public bool TryDamageAnyDomain(float amount)
+        {
+            EnsureInitialized();
+            return ApplyDamage(amount);
+        }
+
+        private bool ApplyDamage(float amount)
+        {
+            if (isDead || IsInvulnerable || !(amount > 0f)) return false;
 
             currentHealth = Mathf.Max(0f, currentHealth - amount);
             if (currentHealth <= 0f)
             {
+                if (FatalDamageCancelled())
+                {
+                    if (currentHealth < 1f) currentHealth = Mathf.Min(1f, maxHealth);
+                    return true;
+                }
                 isDead = true;
                 Died?.Invoke(this);
             }
             return true;
+        }
+
+        private bool FatalDamageCancelled()
+        {
+            Func<bool> handlers = BeforeFatalDamage;
+            if (handlers == null) return false;
+            foreach (Delegate d in handlers.GetInvocationList())
+            {
+                if (((Func<bool>)d)()) return true;
+            }
+            return false;
         }
 
         /// <summary>

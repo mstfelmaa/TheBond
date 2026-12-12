@@ -139,7 +139,9 @@ namespace TheBond.Tests.Core
             yield return WaitForState(a, Upper, "Aim", 1.5f, r => ok = r);
             Assert.IsTrue(ok, "Hit returns to Aim");
 
-            // Death (both layers)
+            // Death (both layers). Last Stand would cancel the first fatal hit; this test covers the death path.
+            var lastStand = health.GetComponent<PlayerLastStand>();
+            if (lastStand != null) lastStand.enabled = false;
             Assert.IsTrue(health.TryDamage(1000f, DamageDomain.Physical));
             yield return WaitForState(a, Base, "Death", 0.3f, r => ok = r);
             Assert.IsTrue(ok, "Health.Died -> Death");
