@@ -44,8 +44,11 @@ namespace TheBond.Enemies
 
         static readonly List<EnemyPursuer> Active = new List<EnemyPursuer>();
         const float Skin = 0.02f;
+        const float CastInset = 0.05f;
         readonly RaycastHit[] _hits = new RaycastHit[16];
         float _avoidSide = 1f;
+        float _avoidCommitUntil = -1f;
+        const float AvoidCommitTime = 0.6f;
 
         public Transform Target => target;
         public float StoppingDistance => stoppingDistance;
@@ -137,10 +140,18 @@ namespace TheBond.Enemies
                 return direction;
 
             Vector3 tangent = FlatMotion.Flatten(direction - Vector3.Dot(direction, normal) * normal);
-            if (tangent.sqrMagnitude < 0.04f) // nearly head-on: keep going round the same side
-                tangent = Vector3.Cross(Vector3.up, normal) * _avoidSide;
-            else
-                _avoidSide = Mathf.Sign(Vector3.Dot(tangent, Vector3.Cross(Vector3.up, normal)));
+            // Pick a side once and commit to it for a moment, so a head-on approach cannot dither
+            // left/right against the obstacle.
+            Vector3 side = Vector3.Cross(Vector3.up, normal);
+            if (Time.time >= _avoidCommitUntil)
+            {
+                if (tangent.sqrMagnitude >= 0.04f)
+                    _avoidSide = Mathf.Sign(Vector3.Dot(tangent, side));
+                else if (_avoidCommitUntil < 0f)
+                    _avoidSide = (GetInstanceID() & 1) == 0 ? 1f : -1f;
+            }
+            _avoidCommitUntil = Time.time + AvoidCommitTime;
+            tangent = side * _avoidSide;
 
             // Blend more strongly towards the tangent the closer the obstacle is.
             float closeness = 1f - Mathf.Clamp01(hit.distance / lookAhead);
@@ -164,7 +175,7 @@ namespace TheBond.Enemies
                     break;
                 }
 
-                float allowed = Mathf.Max(0f, hit.distance - Skin);
+                float allowed = Mathf.Max(0f, hit.distance - CastInset - Skin);
                 total += direction * allowed;
                 Vector3 normal = FlatMotion.Flatten(hit.normal).normalized;
                 Vector3 leftover = direction * (length - allowed);
@@ -180,7 +191,12 @@ namespace TheBond.Enemies
         {
             nearest = default;
             Vector3 origin = from + Vector3.up * probeHeight;
-            int count = Physics.SphereCastNonAlloc(origin, bodyRadius, direction, _hits, distance,
+            // Cast slightly thinner than the body so a surface we are already touching does not
+            // block sliding along it; only surfaces we move into count.
+            float castRadius = Mathf.Max(0.05f, bodyRadius - CastInset);
+            origin -= direction * CastInset;
+            distance += CastInset;
+            int count = Physics.SphereCastNonAlloc(origin, castRadius, direction, _hits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             bool found = false;
@@ -191,6 +207,8 @@ namespace TheBond.Enemies
                 if (c == null || c.transform.IsChildOf(transform))
                     continue;
                 if (hit.distance <= 0f && hit.point == Vector3.zero) // started inside: ignore
+                    continue;
+                if (Vector3.Dot(FlatMotion.Flatten(hit.normal), direction) > -0.05f) // parallel or moving away
                     continue;
                 if (c.GetComponentInParent<Health>() != null) // actors are handled by separation/stopping
                     continue;
