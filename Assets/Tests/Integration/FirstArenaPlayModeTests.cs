@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
+using TheBond.Player;
 using TheBond.Shared;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -71,6 +72,7 @@ namespace TheBond.Integration.Tests
         public IEnumerator PlayerDead_EndsGameWithoutClear()
         {
             Health player = GameObject.Find("Player").GetComponent<Health>();
+            player.GetComponent<PlayerLastStand>().enabled = false;   // single-hit defeat: no Last Stand save
             Assert.IsTrue(player.TryDamage(1000f, DamageDomain.Physical));
             yield return null;
             Assert.IsTrue(FlowValue("IsGameOver"));

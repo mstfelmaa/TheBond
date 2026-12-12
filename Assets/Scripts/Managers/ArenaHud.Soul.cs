@@ -1,0 +1,222 @@
+using TheBond.Enemies;
+using TheBond.Partner;
+using TheBond.Player;
+using TheBond.Shared;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TheBond.Managers
+{
+    /// <summary>
+    /// Soul layer of the HUD: the Soul Energy ammo bar (bright cyan near the partner), the Last Stand status
+    /// (LAST CHANCE READY / PARTNER OFFLINE Xs), the Soul Overcharge badge and timer, the boss stagger sub-bar
+    /// (flashing STAGGERED — MELEE x2.5!), the dual TWIN VANGUARD health bars, and the Last Stand / Bond Combo cues.
+    /// </summary>
+    public partial class ArenaHud
+    {
+        static readonly Color EnergyDim = new Color(0.35f, 0.93f, 1f, 0.45f);
+        static readonly Color OverchargeGold = new Color(1f, 0.82f, 0.4f);
+        static readonly Color StaggerAmber = new Color(1f, 0.72f, 0.2f);
+
+        PlayerEnergyAmmo energyAmmo;
+        PlayerSoulLink soulLink;
+        PlayerLastStand lastStand;
+        PartnerAutoAttack partnerAttack;
+
+        Text energyText, lastStandText, overchargeText;
+        RectTransform energyFill, overchargeFill;
+        Image energyFillImage;
+        GameObject overchargeBox;
+        RectTransform staggerBack, staggerFill;
+        Image staggerFillImage;
+        RectTransform twinBack0, twinBack1, twinFill0, twinFill1, singleBossBack;
+        BossStagger bossStagger, twinStagger;
+        bool soulBound;
+
+        public float EnergyFill01 => energyFill != null ? energyFill.anchorMax.x : 0f;
+        public bool EnergyBright => energyFillImage != null && energyFillImage.color == Cyan;
+        public string EnergyText => energyText != null ? energyText.text : null;
+        public string LastStandText => lastStandText != null ? lastStandText.text : null;
+        public bool OverchargeVisible => overchargeBox != null && overchargeBox.activeSelf;
+        public string OverchargeText => overchargeText != null ? overchargeText.text : null;
+        public bool StaggerBarVisible => staggerBack != null && staggerBack.gameObject.activeInHierarchy;
+        public float StaggerFill01 => staggerFill != null ? staggerFill.anchorMax.x : 0f;
+        public bool TwinBarsVisible => twinBack0 != null && twinBack0.gameObject.activeInHierarchy;
+        public float TwinFill01(int index) => index == 0 ? (twinFill0 != null ? twinFill0.anchorMax.x : 0f) : (twinFill1 != null ? twinFill1.anchorMax.x : 0f);
+
+        void StartSoulHud()
+        {
+            Health player = flow.Player;
+            if (player != null)
+            {
+                energyAmmo = player.GetComponent<PlayerEnergyAmmo>();
+                soulLink = player.GetComponent<PlayerSoulLink>();
+                lastStand = player.GetComponent<PlayerLastStand>();
+            }
+            if (synergy != null)
+            {
+                partnerAttack = synergy.Partner;
+                synergy.PartnerKnockedOffline += OnPartnerKnockedOffline;
+                synergy.BondComboFired += OnBondComboFired;
+                soulBound = true;
+            }
+            UpdateSoulHud();
+        }
+
+        void StopSoulHud()
+        {
+            if (!soulBound || synergy == null) return;
+            synergy.PartnerKnockedOffline -= OnPartnerKnockedOffline;
+            synergy.BondComboFired -= OnBondComboFired;
+            soulBound = false;
+        }
+
+        void OnPartnerKnockedOffline(float seconds)
+        {
+            Health player = flow != null ? flow.Player : null;
+            Vector3 at = player != null ? player.transform.position + Vector3.up * 2.6f : Vector3.zero;
+            ShowCue($"LAST CHANCE — PARTNER OFFLINE {Mathf.CeilToInt(seconds)}s", Cyan, at, 30);
+        }
+
+        void OnBondComboFired(Health target, Vector3 point) => ShowCue("BOND COMBO!", OverchargeGold, point + Vector3.up * 1.4f, 32);
+
+        void UpdateSoulHud()
+        {
+            if (energyAmmo != null && energyFill != null)
+            {
+                float ammo = energyAmmo.AmmoNormalized;
+                bool near = energyAmmo.IsNearPartner;
+                energyFill.anchorMax = new Vector2(ammo, 1f);
+                energyFillImage.color = near ? Cyan : EnergyDim;
+                energyText.text = $"SOUL ENERGY  {Mathf.RoundToInt(ammo * 100f)}%";
+                energyText.color = near ? Cyan : IvoryDim;
+            }
+
+            if (lastStandText != null)
+            {
+                if (partnerAttack != null && partnerAttack.IsOffline)
+                {
+                    lastStandText.text = $"PARTNER OFFLINE  {Mathf.CeilToInt(partnerAttack.OfflineRemaining)}s";
+                    lastStandText.color = Danger;
+                }
+                else if (lastStand != null && lastStand.LastStandAvailable)
+                {
+                    lastStandText.text = "LAST CHANCE READY";
+                    lastStandText.color = Cyan;
+                }
+                else
+                {
+                    lastStandText.text = lastStand != null ? "LAST CHANCE USED" : "";
+                    lastStandText.color = IvoryDim;
+                }
+            }
+
+            if (overchargeBox != null)
+            {
+                bool on = soulLink != null && soulLink.IsSoulOvercharged;
+                if (overchargeBox.activeSelf != on) overchargeBox.SetActive(on);
+                if (on)
+                {
+                    overchargeText.text = "SOUL OVERCHARGE  " + soulLink.SoulOverchargeRemaining.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
+                    overchargeFill.anchorMax = new Vector2(soulLink.SoulOverchargeNormalized, 1f);
+                }
+            }
+        }
+
+        // Called by UpdateBoss while a boss is awake: dual twin bars, the stagger sub-bar and the STAGGERED call-out.
+        void UpdateBossSoul()
+        {
+            Health boss = zones.BossHealth;
+            Health second = zones.IsTwinFight ? zones.TwinHealth : null;
+            if (bossStagger == null && boss != null) bossStagger = boss.GetComponent<BossStagger>();
+            if (twinStagger == null && second != null) twinStagger = second.GetComponent<BossStagger>();
+
+            bool twin = second != null;
+            if (singleBossBack.gameObject.activeSelf == twin) singleBossBack.gameObject.SetActive(!twin);
+            if (twinBack0.gameObject.activeSelf != twin)
+            {
+                twinBack0.gameObject.SetActive(twin);
+                twinBack1.gameObject.SetActive(twin);
+            }
+            if (twin)
+            {
+                twinFill0.anchorMax = new Vector2(Fraction(boss), 1f);
+                twinFill1.anchorMax = new Vector2(Fraction(second), 1f);
+                // The combined bar (BossFill01) tracks the pair's total health.
+                float max = (boss != null ? boss.MaxHealth : 0f) + second.MaxHealth;
+                float cur = (boss != null && !boss.IsDead ? boss.CurrentHealth : 0f) + (second.IsDead ? 0f : second.CurrentHealth);
+                bossFill.anchorMax = new Vector2(max > 0f ? Mathf.Clamp01(cur / max) : 0f, 1f);
+            }
+
+            // Stagger: the living boss with the most stagger build-up (a twin pair shares the sub-bar).
+            BossStagger shown = Pick(bossStagger, boss, twinStagger, second);
+            bool hasStagger = shown != null;
+            if (staggerBack.gameObject.activeSelf != hasStagger) staggerBack.gameObject.SetActive(hasStagger);
+            if (!hasStagger) return;
+            bool staggered = shown.IsStaggered;
+            float fill = staggered ? (shown.StaggerDuration > 0f ? Mathf.Clamp01(shown.StaggerRemaining / shown.StaggerDuration) : 1f) : shown.Stagger01;
+            staggerFill.anchorMax = new Vector2(fill, 1f);
+            bool flash = Mathf.Repeat(Time.unscaledTime, 0.5f) < 0.3f;
+            staggerFillImage.color = staggered ? (flash ? Color.white : StaggerAmber) : StaggerAmber;
+            if (staggered)
+            {
+                bossName.text = "STAGGERED — MELEE x2.5!";
+                bossName.color = flash ? StaggerAmber : Color.white;
+            }
+            else bossName.color = Color.white;
+        }
+
+        static float Fraction(Health h) => h == null || h.IsDead || h.MaxHealth <= 0f ? 0f : Mathf.Clamp01(h.CurrentHealth / h.MaxHealth);
+
+        static BossStagger Pick(BossStagger a, Health ha, BossStagger b, Health hb)
+        {
+            bool aOk = a != null && ha != null && !ha.IsDead;
+            bool bOk = b != null && hb != null && !hb.IsDead;
+            if (aOk && bOk)
+            {
+                if (a.IsStaggered != b.IsStaggered) return a.IsStaggered ? a : b;
+                return a.Stagger01 >= b.Stagger01 ? a : b;
+            }
+            return aOk ? a : bOk ? b : null;
+        }
+
+        // ------------------------------------------------------------------ Layout
+        void BuildSoulHud(RectTransform root)
+        {
+            // Soul Energy: a thin bar along the bottom of the weapon slots box, with its readout on the title row.
+            var weapons = (RectTransform)root.Find("Weapon Slots");
+            if (weapons != null)
+            {
+                energyText = Crisp(Label("Soul Energy", weapons, "SOUL ENERGY  100%", MinFontSize, IvoryDim, TextAnchor.MiddleRight,
+                    new Vector2(-16f, -8f), new Vector2(260f, 28f), right: true));
+                energyFill = Bar(weapons, "Soul Energy Bar", new Vector2(16f, -80f), 424f, 6f, EnergyDim, out energyFillImage);
+            }
+
+            // Top-right, under the run economy: Last Stand status, then the Soul Overcharge badge (only while it lasts).
+            RectTransform stand = Box("Last Stand Status", root, new Vector2(1f, 1f), new Vector2(-28f, -252f), new Vector2(300f, 48f));
+            Frame(stand, Obsidian, Hairline, Border);
+            lastStandText = Crisp(Label("Status", stand, "LAST CHANCE READY", MinFontSize, Cyan, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
+            Stretch(lastStandText.rectTransform, stand);
+
+            RectTransform over = Box("Soul Overcharge", root, new Vector2(1f, 1f), new Vector2(-28f, -312f), new Vector2(300f, 60f));
+            Frame(over, Obsidian, OverchargeGold, Border);
+            overchargeText = Crisp(Label("Label", over, "SOUL OVERCHARGE", MinFontSize, OverchargeGold, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(280f, 30f), centre: true));
+            overchargeFill = Bar(over, "Timer", new Vector2(14f, -42f), 272f, 6f, OverchargeGold, out _);
+            overchargeBox = over.gameObject;
+            overchargeBox.SetActive(false);
+
+            // Boss bar: a stagger sub-bar under the health bar, and dual bars for a twin pair.
+            RectTransform boss = (RectTransform)bossGroup.transform;
+            singleBossBack = (RectTransform)bossFill.parent;
+            staggerFill = Bar(boss, "Boss Stagger", new Vector2(20f, -73f), 700f, 6f, StaggerAmber, out staggerFillImage);
+            staggerBack = (RectTransform)staggerFill.parent;
+            staggerBack.gameObject.SetActive(false);
+            twinFill0 = Bar(boss, "Twin Health A", new Vector2(20f, -52f), 345f, 18f, Danger, out _);
+            twinFill1 = Bar(boss, "Twin Health B", new Vector2(375f, -52f), 345f, 18f, Purple, out _);
+            twinBack0 = (RectTransform)twinFill0.parent;
+            twinBack1 = (RectTransform)twinFill1.parent;
+            twinBack0.gameObject.SetActive(false);
+            twinBack1.gameObject.SetActive(false);
+        }
+    }
+}

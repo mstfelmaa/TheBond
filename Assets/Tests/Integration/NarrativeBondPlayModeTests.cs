@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
+using TheBond.Player;
 using TheBond.Shared;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -182,6 +183,7 @@ namespace TheBond.Integration.Tests
         public IEnumerator Defeat_ShowsGoodMemoryThenSeparationMemory([ValueSource(nameof(Arenas))] string arena)
         {
             yield return Load(arena);
+            GameObject.Find("Player").GetComponent<PlayerLastStand>().enabled = false;   // single-hit defeat: no Last Stand save
             Assert.IsTrue(GameObject.Find("Player").GetComponent<Health>().TryDamage(10000f, DamageDomain.Physical));
             yield return null;
             yield return null;
@@ -208,6 +210,7 @@ namespace TheBond.Integration.Tests
             Component flow = Flow();
             Call(flow, "LoadNextSector");
             yield return WaitForNewFlow(flow, "SecondArena");
+            GameObject.Find("Player").GetComponent<PlayerLastStand>().enabled = false;   // single-hit defeat: no Last Stand save
             Assert.IsTrue(GameObject.Find("Player").GetComponent<Health>().TryDamage(10000f, DamageDomain.Physical));
             yield return null;
             yield return null;
@@ -228,6 +231,7 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("FirstArena");
             Assert.AreEqual(2, ((string[])Get(Hud(), "ArrivalLineTexts")).Length);
+            GameObject.Find("Player").GetComponent<PlayerLastStand>().enabled = false;   // single-hit defeat: no Last Stand save
             Assert.IsTrue(GameObject.Find("Player").GetComponent<Health>().TryDamage(10000f, DamageDomain.Physical));
             yield return null;
             yield return null;

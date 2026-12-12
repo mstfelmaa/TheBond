@@ -29,6 +29,16 @@ namespace TheBond.Managers.EditorTools
         const string MaterialFolder = "Assets/Scenes/Game/Materials";
         const string Env = "Assets/Models/Environment/";
         const string EnemyFolder = "Assets/Prefabs/Enemies/";
+        const string HazardFolder = "Assets/Prefabs/Combat/Hazards/";
+        const string Cover = "HazardDestructibleCover", FloorPad = "HazardFloorPad", Laser = "HazardSweepingLaser", Slider = "HazardSlidingBarrier";
+
+        sealed class HazardSpot
+        {
+            public string Prefab;
+            public Vector3 Position;
+            public float Yaw, Length, StartDelay;
+            public bool Timed;
+        }
 
         /// <summary>Build Settings order: 0 MainMenu, 1-5 the sectors.</summary>
         public static readonly string[] SceneOrder = { "MainMenu", "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
@@ -150,7 +160,7 @@ namespace TheBond.Managers.EditorTools
             Shadow = new Color(0.118f, 0.059f, 0.024f),
         };
 
-        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss, DigitalBoss }
+        enum Kind { Physical, Ranged, Digital, Fast, Heavy, Disruptor, Boss, DigitalBoss, Twin }
 
         readonly struct Spawn
         {
@@ -176,6 +186,8 @@ namespace TheBond.Managers.EditorTools
         static Spawn X(float x, float z) => new Spawn(Kind.Disruptor, x, z);
         static Spawn B(float x, float z) => new Spawn(Kind.Boss, x, z);
         static Spawn N(float x, float z) => new Spawn(Kind.DigitalBoss, x, z);
+        /// <summary>The second boss of a twin pair (the sector's twin prefab).</summary>
+        static Spawn T(float x, float z) => new Spawn(Kind.Twin, x, z);
 
         // Floor-detail tiles: roots on the 2 m grid (x -8..90, z -4..6); a root covers X/Z [root-2, root].
         static IEnumerable<Vector2Int> Row(int z, int fromX, int toX, int step)
@@ -251,7 +263,10 @@ namespace TheBond.Managers.EditorTools
             arena.AddExplosives((12f, -4.6f), (13f, -4.2f), (40f, -8.4f), (48f, 2f), (70f, -8.4f), (80f, 3.5f));
             arena.AddMemory(12f, -4.4f);
             arena.AddMemory(50f, -8f);
-            arena.Finish("FirstArena", 1, "WARDEN-01", new[]
+            // Interactive hazards: destructible cover seals the treasure door (shoot it open), shock pads in both plazas.
+            arena.AddHazard(Cover, 35f, 7f).AddHazard(Cover, 37f, 7f);
+            arena.AddHazard(FloorPad, 44f, -8f).AddHazard(FloorPad, 74f, 2f, startDelay: 1.2f).AddHazard(FloorPad, 86f, -2f, startDelay: 2.4f);
+            arena.Finish("FirstArena", 1, "DUNE-WORM", "BossSandWorm", new[]
             {
                 // Zone 1 (Breach): exactly 3 PhysicalEnemy + 3 DigitalEnemy across the sector (COMBAT's FirstArena test).
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), D(5f, 1f), P(6.5f, -3.6f)),
@@ -341,7 +356,10 @@ namespace TheBond.Managers.EditorTools
             arena.AddExplosives((10f, -4.6f), (11f, -4.2f), (23.5f, 5.4f), (14f, -5.4f), (38f, -5f), (50f, 4.6f), (70f, -6.6f), (86f, 6.4f));
             arena.AddMemory(24f, -4.4f);
             arena.AddMemory(66f, -6f);
-            arena.Finish("SecondArena", 2, "VEX-09 ENFORCER", new[]
+            // A timed laser fence cuts across both lanes (dash through it); cover plugs the boss hall's middle shortcut.
+            arena.AddHazard(Laser, 19f, -5.6f, length: 11.2f, timed: true);
+            arena.AddHazard(Cover, 81f, -1f, 90f).AddHazard(Cover, 81f, 1f, 90f);
+            arena.Finish("SecondArena", 2, "ARACHNE-02", "BossCyberSpider", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
                 new PocketSpec("Breach B", 10f, 0, P(16f, 4f), D(18f, -4f), F(22f, 4f)),
@@ -420,13 +438,16 @@ namespace TheBond.Managers.EditorTools
                 (28f, -9f), (29.2f, -9.6f), (30f, 6f), (36f, -4f), (36f, 2.4f), (40f, -8f), (41f, 7f), (43f, -2f), (27f, 2f), (33f, -10.6f),
                 (51f, 3f), (70f, -6.5f), (76f, 6.5f), (86f, -6.5f), (88f, 5f));
             arena.AddMemory(38f, -10.4f);
-            arena.Finish("ThirdArena", 3, "PYRE-04 JUGGERNAUT", new[]
+            // Crusher barriers sweep both reactor bridges; shock pads sit between the chamber's canisters.
+            arena.AddHazard(Slider, 6f, -1f, 90f).AddHazard(Slider, 49f, 1f, 90f);
+            arena.AddHazard(FloorPad, 32f, -4f).AddHazard(FloorPad, 40f, 2f, startDelay: 1.6f);
+            arena.Finish("ThirdArena", 3, "TWIN VANGUARD", "BossDuoPhysical", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), P(0f, 3f), D(-1f, 0f), R(6f, -1f)),
                 new PocketSpec("Breach B", 6f, 0, H(19f, 1f), F(18f, -4f), R(20.5f, 4f)),
                 new PocketSpec("Escalation", 24f, 1, H(30f, -6f), R(34f, 6f), X(38f, -8f), P(40f, 4f), F(42f, -2f)),
                 new PocketSpec("Escalation B", 36f, 1, P(44f, 8f), R(50f, 1.5f), H(54f, 1f)),
-                new PocketSpec("Boss Climax", 66f, 2, B(80f, 0f), R(73f, -6f), P(75f, 6f), H(84f, -4f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(78f, -4f), T(82f, 4f), R(73f, -6f), P(75f, 6f), H(84f, -4f)),
             });
         }
 
@@ -503,13 +524,16 @@ namespace TheBond.Managers.EditorTools
             arena.AddExplosives((9f, -4.6f), (10f, -4.2f), (24f, -4.4f), (32f, 8.4f), (48f, -8.4f), (50f, 8.4f), (75f, 6.5f), (81f, -6.5f));
             arena.AddMemory(19f, -4.4f);
             arena.AddMemory(30f, -8.4f);
-            arena.Finish("FourthArena", 4, "NULL-SOVEREIGN", new[]
+            // A sweeping laser fans across the hub from the south wall; a crusher patrols the east arm.
+            arena.AddHazard(Laser, 40f, -9f, length: 10f);
+            arena.AddHazard(Slider, 55f, 0f, 90f);
+            arena.Finish("FourthArena", 4, "TITAN-MECH", "BossMecha", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), F(5f, 1f), P(7f, -3.5f)),
                 new PocketSpec("Breach B", 8f, 0, D(15f, 2f), X(17f, -1f), F(20f, 3f), R(21f, -3f)),
                 new PocketSpec("Escalation", 28f, 1, X(32f, -3f), D(36f, 6f), F(44f, -6f), H(46f, 3f), X(50f, 0f)),
                 new PocketSpec("Escalation B", 44f, 1, F(54f, -4f), D(56f, 3f), X(58f, 0f)),
-                new PocketSpec("Boss Climax", 66f, 2, N(80f, 0f), D(73f, -5f), F(75f, 5f), X(84f, 4f), R(82f, -4f)),
+                new PocketSpec("Boss Climax", 66f, 2, B(80f, 0f), D(73f, -5f), F(75f, 5f), X(84f, 4f), R(82f, -4f)),
             });
         }
 
@@ -585,13 +609,16 @@ namespace TheBond.Managers.EditorTools
             arena.AddRain(new Color(0.55f, 0.85f, 0.95f, 0.2f));
             arena.AddExplosives((2f, -4.6f), (3f, -4.2f), (30f, 6f), (36f, -6.4f), (46f, 6.4f), (64f, -9f), (70f, 9f), (76f, -10f));
             arena.AddMemory(32f, -6.4f);
-            arena.Finish("FifthArena", 5, "AEGIS CONTAINMENT GUARD", new[]
+            // A timed laser fence on the rainy bridge, shock pads at the hall's mouth; the replica guards the capsule.
+            arena.AddHazard(Laser, 12f, -1.8f, length: 3.6f, timed: true);
+            arena.AddHazard(FloorPad, 66f, -5f).AddHazard(FloorPad, 66f, 5f, startDelay: 1.4f);
+            arena.Finish("FifthArena", 5, "MIRROR OPERATIVE", "BossReplica", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), D(0f, 3f), F(2f, 0f)),
                 new PocketSpec("Breach B", 2f, 0, R(14f, 0f), D(18f, -1f), P(22f, 2f)),
                 new PocketSpec("Escalation", 28f, 1, H(34f, 2f), X(38f, -5f), R(44f, 5f), X(46f, -2f), F(48f, -5f)),
                 new PocketSpec("Escalation B", 40f, 1, R(52f, -3f), X(53f, 3f), F(54f, 0f)),
-                new PocketSpec("Boss Climax", 60f, 2, B(72f, 0f), R(68f, 6f), R(68f, -6f), X(76f, 8f), D(76f, -8f)),
+                new PocketSpec("Boss Climax", 60f, 2, B(76f, 0f), R(68f, 6f), R(68f, -6f), X(76f, 8f), D(76f, -8f)),
             });
         }
 
@@ -1005,6 +1032,16 @@ namespace TheBond.Managers.EditorTools
 
             public void AddMemory(float x, float z) => memories.Add(new Vector3(x, 0f, z));
 
+            readonly List<HazardSpot> hazardSpots = new List<HazardSpot>();
+
+            /// <summary>COMBAT's interactive hazard prefabs, placed after the NavMesh bake (cover carves its own hole).</summary>
+            public ArenaBuild AddHazard(string prefab, float x, float z, float yaw = 0f, float length = 0f, bool timed = false, float startDelay = 0f)
+            {
+                if (!layout.WalkableAt(x, z)) throw new System.InvalidOperationException($"{prefab} at ({x}, {z}) is off the floor plan");
+                hazardSpots.Add(new HazardSpot { Prefab = prefab, Position = new Vector3(x, 0f, z), Yaw = yaw, Length = length, Timed = timed, StartDelay = startDelay });
+                return this;
+            }
+
             void FinishHazards(Transform player, int sectorNumber)
             {
                 var hazards = new GameObject("Hazards").transform;
@@ -1044,6 +1081,25 @@ namespace TheBond.Managers.EditorTools
                     glow.shadows = LightShadows.None;
                     node.AddComponent<MemoryNode>().Configure(player, sectorNumber, i, glow);
                 }
+
+                var hazardRoot = new GameObject("Interactive Hazards").transform;
+                foreach (HazardSpot spot in hazardSpots)
+                {
+                    GameObject hazard = Place(Load(HazardFolder + spot.Prefab + ".prefab"), spot.Prefab, spot.Position, hazardRoot, spot.Yaw);
+                    if (hazard.TryGetComponent(out TheBond.Combat.Hazards.SweepingLaserHazard laser))
+                    {
+                        var so = new SerializedObject(laser);
+                        if (spot.Length > 0f) so.FindProperty("length").floatValue = spot.Length;
+                        so.FindProperty("mode").enumValueIndex = spot.Timed ? (int)TheBond.Combat.Hazards.SweepingLaserHazard.Mode.Timed : (int)TheBond.Combat.Hazards.SweepingLaserHazard.Mode.Sweep;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                    if (spot.StartDelay > 0f && hazard.TryGetComponent(out TheBond.Combat.Hazards.FloorHazardPad pad))
+                    {
+                        var so = new SerializedObject(pad);
+                        so.FindProperty("startDelay").floatValue = spot.StartDelay;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
             }
 
             // Side treasure rooms: COMBAT's LootCache (placed after the bake, like the canisters) under a gold-cyan spot,
@@ -1077,8 +1133,9 @@ namespace TheBond.Managers.EditorTools
                 return pockets;
             }
 
-            public void Finish(string sceneName, int sectorNumber, string bossName, PocketSpec[] pockets)
+            public void Finish(string sceneName, int sectorNumber, string bossName, string bossPrefabName, PocketSpec[] pockets)
             {
+                bossPrefab = bossPrefabName;
                 if (!layout.WalkableAt(PlayerSpawn.x, PlayerSpawn.z)) throw new System.InvalidOperationException(sceneName + ": the player spawn is off the floor plan");
                 foreach (PocketSpec spec in pockets)
                     foreach (Spawn spawn in spec.Spawns)
@@ -1105,6 +1162,14 @@ namespace TheBond.Managers.EditorTools
                 GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", PlayerSpawn, null);
                 GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", PlayerSpawn + new Vector3(-1.5f, 0f, -1f), null);
                 partner.GetComponent<PartnerFollower>().SetFollowTarget(player.transform);
+                // CORE soul systems find their Partner by reference, not by name.
+                var soulLink = player.GetComponent<PlayerSoulLink>();
+                var soulSo = new SerializedObject(soulLink);
+                soulSo.FindProperty("partner").objectReferenceValue = partner.transform;
+                soulSo.ApplyModifiedPropertiesWithoutUndo();
+                var ammoSo = new SerializedObject(player.GetComponent<PlayerEnergyAmmo>());
+                ammoSo.FindProperty("soulLink").objectReferenceValue = soulLink;
+                ammoSo.ApplyModifiedPropertiesWithoutUndo();
 
                 var cameraObject = new GameObject("Main Camera");
                 cameraObject.tag = "MainCamera";
@@ -1126,8 +1191,8 @@ namespace TheBond.Managers.EditorTools
                 var enemyRoot = new GameObject("Enemies");
                 var enemyHealth = new List<Health>();
                 var zoneEnemies = new[] { new List<Health>(), new List<Health>(), new List<Health>() };
-                Health bossHealth = null;
-                Behaviour bossMarker = null, bossPursuer = null;
+                Health bossHealth = null, twinHealth = null;
+                Behaviour bossMarker = null, bossPursuer = null, bossBrain = null, twinMarker = null, twinPursuer = null, twinBrain = null;
                 var encounterPockets = new List<EncounterDirector.Pocket>();
                 foreach (PocketSpec spec in pockets)
                 {
@@ -1147,14 +1212,17 @@ namespace TheBond.Managers.EditorTools
                         if (enemy.TryGetComponent(out EnemyContactAttack contact)) behaviours.Add(contact);
                         if (enemy.TryGetComponent(out EnemyDisruptor disruptor)) behaviours.Add(disruptor);
                         if (enemy.TryGetComponent(out EnemyRadialBurst burst)) behaviours.Add(burst);
-                        if ((spawn.Kind == Kind.Boss || spawn.Kind == Kind.DigitalBoss) && enemy.TryGetComponent(out EnemyBoss boss))
+                        // Multi-phase boss brains sleep with the rest of the pocket until it triggers.
+                        BossBehaviour brain = enemy.GetComponent<BossBehaviour>();
+                        if (brain != null) behaviours.Add(brain);
+                        bool isBoss = spawn.Kind == Kind.Boss || spawn.Kind == Kind.DigitalBoss || spawn.Kind == Kind.Twin;
+                        if (isBoss && enemy.TryGetComponent(out EnemyBoss boss))
                         {
                             var so = new SerializedObject(boss);
                             so.FindProperty("bossDisplayName").stringValue = bossName;
                             so.ApplyModifiedPropertiesWithoutUndo();
-                            bossHealth = h;
-                            bossMarker = boss;
-                            bossPursuer = pursuer;
+                            if (spawn.Kind == Kind.Twin) { twinHealth = h; twinMarker = boss; twinPursuer = pursuer; twinBrain = brain; }
+                            else { bossHealth = h; bossMarker = boss; bossPursuer = pursuer; bossBrain = brain; }
                         }
                         health.Add(h);
                         enemyHealth.Add(h);
@@ -1165,6 +1233,15 @@ namespace TheBond.Managers.EditorTools
                     encounterPockets.Add(pocket);
                 }
                 encounterPockets.AddRange(FinishTreasure(player.transform, enemyRoot.transform));
+                if (bossBrain is BossTwinVanguard first && twinBrain is BossTwinVanguard second)
+                {
+                    foreach (var (self, other) in new[] { (first, second), (second, first) })
+                    {
+                        var so = new SerializedObject(self);
+                        so.FindProperty("twin").objectReferenceValue = other;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
 
                 var flow = new GameObject("Arena Flow").AddComponent<ArenaFlow>();
                 flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
@@ -1189,10 +1266,14 @@ namespace TheBond.Managers.EditorTools
                     zones.Add(zone);
                 }
                 FinishHazards(player.transform, sectorNumber);
-                flow.gameObject.AddComponent<ZoneDirector>().Configure(player.transform, zones, bossHealth, bossMarker, bossPursuer, bossName);
+                var director = flow.gameObject.AddComponent<ZoneDirector>();
+                director.Configure(player.transform, zones, bossHealth, bossMarker, bossPursuer, bossName, bossBrain);
+                if (twinHealth != null) director.ConfigureTwin(twinHealth, twinMarker, twinPursuer, twinBrain);
                 flow.gameObject.AddComponent<HazardFeedback>();
                 flow.gameObject.AddComponent<BondSynergy>().Configure(player.GetComponent<PlayerStats>(), player.GetComponent<PlayerBondSync>(),
                     player.GetComponent<Health>(), partner.GetComponent<PartnerAutoAttack>(), partner.GetComponentInChildren<PartnerBondTether>(true));
+                flow.GetComponent<BondSynergy>().ConfigureSoul(player.GetComponent<PlayerLastStand>(), soulLink, player.GetComponent<PlayerEnergyAmmo>(),
+                    player.GetComponent<PlayerCombatEvents>(), partner.GetComponent<PartnerBondMarker>());
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
                 flow.gameObject.AddComponent<RunLoot>();
                 var hud = flow.gameObject.AddComponent<ArenaHud>();
@@ -1246,17 +1327,21 @@ namespace TheBond.Managers.EditorTools
                     foreach (Spawn s in p.Spawns)
                         counts[s.Kind] = counts.TryGetValue(s.Kind, out int c) ? c + 1 : 1;
                 int Get(Kind k) => counts.TryGetValue(k, out int v) ? v : 0;
-                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss in {pockets.Length} pockets";
+                return $"{Get(Kind.Physical)} physical + {Get(Kind.Ranged)} ranged + {Get(Kind.Heavy)} heavy + {Get(Kind.Boss)} boss + {Get(Kind.Digital)} digital + {Get(Kind.Fast)} fast + {Get(Kind.Disruptor)} disruptor + {Get(Kind.DigitalBoss)} digital boss + {Get(Kind.Twin)} twin in {pockets.Length} pockets";
             }
 
-            static string PrefabName(Kind kind) => kind switch
+            string bossPrefab = "SectorBossEnemy";
+            string twinPrefab = "BossDuoDigital";
+
+            string PrefabName(Kind kind) => kind switch
             {
+                Kind.Boss => bossPrefab,
+                Kind.Twin => twinPrefab,
                 Kind.Physical => "PhysicalEnemy",
                 Kind.Ranged => "RangedPhysicalEnemy",
                 Kind.Digital => "DigitalEnemy",
                 Kind.Heavy => "HeavyEnforcerEnemy",
                 Kind.Disruptor => "DigitalDisruptorEnemy",
-                Kind.Boss => "SectorBossEnemy",
                 Kind.DigitalBoss => "DigitalBossEnemy",
                 _ => "FastDigitalEnemy",
             };

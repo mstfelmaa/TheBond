@@ -225,6 +225,7 @@ namespace TheBond.Managers
         {
             ReleasePauses();
             StopRunHud();
+            StopSoulHud();
             if (stats != null) stats.StatusesChanged -= RefreshBadges;
             if (synergy != null) synergy.Changed -= OnSynergyChanged;
             if (zones != null)
@@ -262,6 +263,7 @@ namespace TheBond.Managers
             RefreshBadges();
             OnSynergyChanged();
             StartRunHud();
+            StartSoulHud();
             arrival = flow.ArrivalLines;
             arrivalTexts = new string[arrival.Count];
             for (int i = 0; i < arrival.Count; i++) arrivalTexts[i] = arrival[i].Text;
@@ -554,6 +556,7 @@ namespace TheBond.Managers
             if (resumeControlsFrame >= 0 && Time.frameCount >= resumeControlsFrame) RestoreControls();
             if (flow == null) return;
             UpdateRunHud();
+            UpdateSoulHud();
             Health player = flow.Player;
             if (player != null)
             {
@@ -638,6 +641,7 @@ namespace TheBond.Managers
             Health boss = zones.BossHealth;
             bossName.text = zones.BossDisplayName;
             bossFill.anchorMax = new Vector2(boss.MaxHealth > 0f ? Mathf.Clamp01(boss.CurrentHealth / boss.MaxHealth) : 0f, 1f);
+            UpdateBossSoul();
         }
 
         void UpdateAbilities()
@@ -864,6 +868,7 @@ namespace TheBond.Managers
             memoryPrompt.SetActive(false);
 
             BuildRunHud(root);
+            BuildSoulHud(root);
             BuildPicker(root);
             BuildEndCard(root);
             BuildPauseMenu(root);

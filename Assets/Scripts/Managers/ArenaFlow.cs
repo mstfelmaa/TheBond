@@ -107,6 +107,12 @@ namespace TheBond.Managers
             arrivalLines = BuildArrivalLines();
         }
 
+        void Start()
+        {
+            // Every sector starts with Last Stand available again (CORE: PlayerLastStand.ResetLastStand).
+            if (player != null && player.TryGetComponent(out PlayerLastStand lastStand)) lastStand.ResetLastStand();
+        }
+
         IReadOnlyList<NarrativeLine> BuildArrivalLines()
         {
             if (sectorNumber < 1 || sectorNumber > CampaignScript.SectorCount) return Array.Empty<NarrativeLine>();

@@ -247,15 +247,15 @@ namespace TheBond.Integration.Tests
 
         // ---------------------------------------------------------------- Sector identity
         [UnityTest]
-        public IEnumerator SectorFour_IsDigitalHeavyWithDigitalBoss()
+        public IEnumerator SectorFour_IsDigitalHeavyWithTitanMechBoss()
         {
             yield return Load("FourthArena");
             Health[] enemies = GameObject.Find("Enemies").GetComponentsInChildren<Health>();
             Assert.Greater(enemies.Count(e => e.Domain == DamageDomain.Digital), 2 * enemies.Count(e => e.Domain == DamageDomain.Physical));
             Health boss = enemies.Single(e => e.GetComponent("EnemyBoss") != null);
-            Assert.AreEqual("DigitalBossEnemy", boss.name);
-            Assert.AreEqual(DamageDomain.Digital, boss.Domain);
-            Assert.AreEqual("NULL-SOVEREIGN", Get(boss.GetComponent("EnemyBoss"), "BossDisplayName"));
+            Assert.AreEqual("BossMecha", boss.name);
+            Assert.IsNotNull(boss.GetComponent("BossMecha"));
+            Assert.AreEqual("TITAN-MECH", Get(boss.GetComponent("EnemyBoss"), "BossDisplayName"));
         }
 
         [UnityTest]
