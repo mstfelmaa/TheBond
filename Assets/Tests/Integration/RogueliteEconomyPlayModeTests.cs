@@ -267,6 +267,7 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("SecondArena");
             yield return Collect("LootCpuPickup");
+            Player().GetComponent<PlayerLastStand>().enabled = false;   // single-hit defeat: no Last Stand save
             Assert.IsTrue(Player().GetComponent<Health>().TryDamage(10000f, DamageDomain.Physical));
             yield return null;
             yield return null;

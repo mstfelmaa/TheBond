@@ -134,7 +134,14 @@ namespace TheBond.Integration.Tests
             Call(OnFlow("EncounterDirector"), "WakeAll");
             yield return null;
             foreach (Health enemy in Enemies())
-                Assert.IsTrue((bool)Get(enemy.GetComponent("EnemyPursuer"), "UsingNavMesh"), $"{enemy.name} at {enemy.transform.position} is not on the NavMesh");
+            {
+                // Multi-phase bosses steer some moves themselves (leaps, flanks, teleports) and pause their pursuer:
+                // they must still stand on the baked NavMesh.
+                if (enemy.GetComponent("EnemyBoss") != null && !((Behaviour)enemy.GetComponent("EnemyPursuer")).enabled)
+                    Assert.IsTrue(NavMesh.SamplePosition(enemy.transform.position, out _, 0.6f, NavMesh.AllAreas), $"{enemy.name} at {enemy.transform.position} is not on the NavMesh");
+                else
+                    Assert.IsTrue((bool)Get(enemy.GetComponent("EnemyPursuer"), "UsingNavMesh"), $"{enemy.name} at {enemy.transform.position} is not on the NavMesh");
+            }
         }
 
         [UnityTest]
@@ -378,13 +385,15 @@ namespace TheBond.Integration.Tests
         [UnityTest]
         public IEnumerator BossHud_ShowsSectorBossNameAndHealthWhileItFights([ValueSource(nameof(Arenas))] string arena)
         {
-            string expected = new[] { "WARDEN-01", "VEX-09 ENFORCER", "PYRE-04 JUGGERNAUT", "NULL-SOVEREIGN", "AEGIS CONTAINMENT GUARD" }[System.Array.IndexOf(Arenas, arena)];
+            string expected = new[] { "DUNE-WORM", "ARACHNE-02", "TWIN VANGUARD", "TITAN-MECH", "MIRROR OPERATIVE" }[System.Array.IndexOf(Arenas, arena)];
             yield return Load(arena);
             yield return null;
             Component hud = OnFlow("ArenaHud");
             Assert.IsFalse((bool)Get(hud, "BossBarVisible"), "no boss bar before the climax");
-            Health boss = Enemies().Single(e => e.GetComponent("EnemyBoss") != null);
-            Assert.AreEqual(expected, Get(boss.GetComponent("EnemyBoss"), "BossDisplayName"));
+            Health[] bosses = Enemies().Where(e => e.GetComponent("EnemyBoss") != null).ToArray();
+            Assert.AreEqual(arena == "ThirdArena" ? 2 : 1, bosses.Length, "TWIN VANGUARD is a pair, every other sector has one boss");
+            foreach (Health b in bosses) Assert.AreEqual(expected, Get(b.GetComponent("EnemyBoss"), "BossDisplayName"));
+            Health boss = bosses[0];
 
             yield return KillZone(0);
             yield return KillZone(1);
@@ -396,8 +405,10 @@ namespace TheBond.Integration.Tests
             Assert.AreEqual(1f, (float)Get(hud, "BossFill01"), 0.01f);
             Assert.IsTrue(boss.TryDamage(boss.MaxHealth / 2f, boss.Domain));
             yield return null;
-            Assert.AreEqual(0.5f, (float)Get(hud, "BossFill01"), 0.02f);
-            Assert.IsTrue(boss.TryDamage(10000f, boss.Domain));
+            // A twin pair shows its combined health on the main bar.
+            float total = bosses.Sum(b => b.MaxHealth);
+            Assert.AreEqual(1f - boss.MaxHealth / 2f / total, (float)Get(hud, "BossFill01"), 0.02f);
+            foreach (Health b in bosses) Assert.IsTrue(b.TryDamage(100000f, b.Domain));
             yield return null;
             Assert.IsFalse((bool)Get(hud, "BossBarVisible"), "the bar leaves with the boss");
         }

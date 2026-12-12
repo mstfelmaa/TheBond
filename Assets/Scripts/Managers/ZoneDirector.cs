@@ -35,6 +35,7 @@ namespace TheBond.Managers
         [SerializeField] Transform player;
         [SerializeField] List<Zone> zones = new List<Zone>();
         [SerializeField] EnemyBossRef boss = new EnemyBossRef();
+        [SerializeField] EnemyBossRef twin = new EnemyBossRef();
 
         [Serializable]
         public class EnemyBossRef
@@ -42,15 +43,41 @@ namespace TheBond.Managers
             public Health health;
             public Behaviour marker;   // the EnemyBoss component (display name source)
             public Behaviour pursuer;  // awake state
+            public Behaviour brain;    // the multi-phase BossBehaviour (optional)
             public string displayName = "";
+            [NonSerialized] public bool woken;
+
+            public bool Valid => health != null;
+            /// <summary>Alive and awake. Once woken in the climax zone, a boss stays active while it burrows, leaps or
+            /// staggers (those pause its pursuer and brain for a moment).</summary>
+            public bool Active(bool latch)
+            {
+                if (health == null || health.IsDead) return false;
+                bool live = (pursuer != null && pursuer.enabled) || (brain != null && brain.enabled);
+                if (live && latch) woken = true;
+                return live || woken;
+            }
         }
 
         public IReadOnlyList<Zone> Zones => zones;
         public int ZoneCount => zones.Count;
         public Health BossHealth => boss.health;
         public string BossDisplayName => boss.displayName;
-        /// <summary>True while the boss is alive and has woken (its pursuer is running).</summary>
-        public bool BossActive => boss.health != null && !boss.health.IsDead && boss.pursuer != null && boss.pursuer.enabled;
+        /// <summary>The second boss of a twin pair (Sector 03), or null.</summary>
+        public Health TwinHealth => twin != null ? twin.health : null;
+        /// <summary>True when this sector's boss is a pair sharing one name (TWIN VANGUARD).</summary>
+        public bool IsTwinFight => twin != null && twin.Valid;
+        /// <summary>True while a boss is alive and has woken (its pocket triggered).</summary>
+        public bool BossActive
+        {
+            get
+            {
+                bool climax = CurrentZone >= ZoneCount;
+                bool first = boss.Active(climax);
+                bool second = IsTwinFight && twin.Active(climax);
+                return first || second;
+            }
+        }
 
         /// <summary>1-based zone the player stands in (gates passed + 1).</summary>
         public int CurrentZone
@@ -68,11 +95,12 @@ namespace TheBond.Managers
         /// <summary>Raised with the 0-based zone index when its gate opens.</summary>
         public event Action<int> GateOpened;
 
-        public void Configure(Transform playerTransform, List<Zone> zoneList, Health bossHealth, Behaviour bossMarker, Behaviour bossPursuer, string bossName)
+        public void Configure(Transform playerTransform, List<Zone> zoneList, Health bossHealth, Behaviour bossMarker, Behaviour bossPursuer, string bossName, Behaviour bossBrain = null)
         {
             player = playerTransform;
             zones = zoneList;
-            boss = new EnemyBossRef { health = bossHealth, marker = bossMarker, pursuer = bossPursuer, displayName = bossName };
+            boss = new EnemyBossRef { health = bossHealth, marker = bossMarker, pursuer = bossPursuer, brain = bossBrain, displayName = bossName };
+            twin = new EnemyBossRef();
         }
 
         void Start()
@@ -90,6 +118,12 @@ namespace TheBond.Managers
                 if (!ready) continue;
                 OpenGate(i);
             }
+        }
+
+        /// <summary>Adds the second boss of a twin pair; it shares the first boss's display name.</summary>
+        public void ConfigureTwin(Health twinHealth, Behaviour twinMarker, Behaviour twinPursuer, Behaviour twinBrain)
+        {
+            twin = new EnemyBossRef { health = twinHealth, marker = twinMarker, pursuer = twinPursuer, brain = twinBrain, displayName = boss.displayName };
         }
 
         public bool IsGateOpen(int index) => index >= 0 && index < zones.Count && zones[index].open;

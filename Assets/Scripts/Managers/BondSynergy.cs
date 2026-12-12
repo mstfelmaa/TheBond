@@ -13,7 +13,12 @@ namespace TheBond.Managers
     /// - High Bond = SYNC BOOST + partner x1.25 damage / fire rate; Low Bond = STATIC DRIFT + partner x0.85 fire rate;
     /// - Q (PlayerBondSync.SyncTriggered) fires the partner's Resonance Surge (wider with Resonance Capacitor);
     /// - Twin Beam follows the TwinBeam upgrade;
-    /// - partner kills add Bond Sync charge, and heal the Operative with Tether Siphon.
+    /// - partner kills add Bond Sync charge, and heal the Operative with Tether Siphon;
+    /// - Last Stand (PlayerLastStand.LastStandTriggered) takes the partner offline (PartnerAutoAttack.SetOffline);
+    /// - the Melee Blade deals x2.5 to staggered bosses (PlayerCombatEvents.SetMeleeBonusMultiplier + BossStagger);
+    /// - Bond Combo: an Operative hit on a partner-marked enemy (PartnerBondMarker.ConsumeMark), or on a Digital
+    ///   enemy while Soul Overcharged, fires PlayerCombatEvents.TriggerBondCombo;
+    /// - the scene's DigitalPartner is bound to PlayerSoulLink.Partner (and so to PlayerEnergyAmmo).
     /// </summary>
     public class BondSynergy : MonoBehaviour
     {
@@ -31,6 +36,11 @@ namespace TheBond.Managers
         [SerializeField] Health playerHealth;
         [SerializeField] PartnerAutoAttack partner;
         [SerializeField] PartnerBondTether tether;
+        [SerializeField] PlayerLastStand lastStand;
+        [SerializeField] PlayerSoulLink soulLink;
+        [SerializeField] PlayerEnergyAmmo energyAmmo;
+        [SerializeField] PlayerCombatEvents combatEvents;
+        [SerializeField] PartnerBondMarker bondMarker;
 
         public enum PartnerLink { Neutral, Synced, Static }
 
@@ -43,6 +53,19 @@ namespace TheBond.Managers
         /// <summary>HUD tier label for the current Bond.</summary>
         public string TierLabel => Link == PartnerLink.Synced ? "HIGH SYNC" : Link == PartnerLink.Static ? "COLD PROTOCOL" : "BALANCED";
         public int Surges { get; private set; }
+        public PlayerLastStand LastStand => lastStand;
+        public PlayerSoulLink SoulLink => soulLink;
+        public PlayerEnergyAmmo EnergyAmmo => energyAmmo;
+        public PartnerBondMarker BondMarker => bondMarker;
+        /// <summary>Bond Combos this sector fired.</summary>
+        public int BondCombos { get; private set; }
+        /// <summary>Times Last Stand took the partner offline this sector.</summary>
+        public int PartnerOfflineCount { get; private set; }
+
+        /// <summary>Raised when Last Stand takes the partner offline, with the offline seconds (HUD cue).</summary>
+        public event Action<float> PartnerKnockedOffline;
+        /// <summary>Raised when a Bond Combo fires (HUD cue).</summary>
+        public event Action<Health, Vector3> BondComboFired;
 
         /// <summary>Raised after the effects were re-applied.</summary>
         public event Action Changed;
@@ -56,8 +79,42 @@ namespace TheBond.Managers
             tether = bondTether;
         }
 
+        /// <summary>CORE soul systems and the partner's Bond Mark (scene references, set by the builder).</summary>
+        public void ConfigureSoul(PlayerLastStand stand, PlayerSoulLink link, PlayerEnergyAmmo ammo, PlayerCombatEvents events, PartnerBondMarker marker)
+        {
+            lastStand = stand;
+            soulLink = link;
+            energyAmmo = ammo;
+            combatEvents = events;
+            bondMarker = marker;
+        }
+
+        void Awake()
+        {
+            // Fall back to the scene's own pieces (test fixtures built without ConfigureSoul).
+            GameObject operative = playerHealth != null ? playerHealth.gameObject : null;
+            if (operative != null)
+            {
+                if (lastStand == null) lastStand = operative.GetComponent<PlayerLastStand>();
+                if (soulLink == null) soulLink = operative.GetComponent<PlayerSoulLink>();
+                if (energyAmmo == null) energyAmmo = operative.GetComponent<PlayerEnergyAmmo>();
+                if (combatEvents == null) combatEvents = operative.GetComponent<PlayerCombatEvents>();
+            }
+            if (bondMarker == null && partner != null) bondMarker = partner.GetComponent<PartnerBondMarker>();
+            BindPartner();
+        }
+
+        /// <summary>Points PlayerSoulLink (and through it PlayerEnergyAmmo's near-partner regen) at the scene's partner.</summary>
+        public void BindPartner()
+        {
+            if (soulLink != null && partner != null) soulLink.Partner = partner.transform;
+        }
+
         void OnEnable()
         {
+            PlayerLastStand.LastStandTriggered += OnLastStand;
+            PlayerCombatEvents.SetMeleeBonusMultiplier(StaggerMeleeBonus);
+            if (combatEvents != null) combatEvents.HitLanded += OnHitLanded;
             NarrativeRun.Bond.Changed += OnBondChanged;
             PlayerUpgradeRun.Changed += Apply;
             if (bondSync != null) bondSync.SyncTriggered += OnSync;
@@ -66,13 +123,43 @@ namespace TheBond.Managers
 
         void OnDisable()
         {
+            PlayerLastStand.LastStandTriggered -= OnLastStand;
+            PlayerCombatEvents.SetMeleeBonusMultiplier(null);
+            if (combatEvents != null) combatEvents.HitLanded -= OnHitLanded;
             NarrativeRun.Bond.Changed -= OnBondChanged;
             PlayerUpgradeRun.Changed -= Apply;
             if (bondSync != null) bondSync.SyncTriggered -= OnSync;
             if (partner != null) partner.PartnerKillReward -= OnPartnerKill;
         }
 
-        void Start() => Apply();
+        void Start()
+        {
+            // A new sector: Last Stand is available again.
+            if (lastStand != null) lastStand.ResetLastStand();
+            Apply();
+        }
+
+        /// <summary>Staggered bosses take x2.5 Melee Blade damage.</summary>
+        public static float StaggerMeleeBonus(Health target) =>
+            target != null && target.TryGetComponent(out TheBond.Enemies.BossStagger stagger) ? stagger.MeleeDamageMultiplier : 1f;
+
+        void OnLastStand(float seconds)
+        {
+            PartnerOfflineCount++;
+            if (partner != null) partner.SetOffline(seconds);
+            PartnerKnockedOffline?.Invoke(seconds);
+        }
+
+        void OnHitLanded(Health target, float damage, Vector3 point, PlayerDamageSource source)
+        {
+            if (source == PlayerDamageSource.BondCombo || target == null || target.IsDead) return;
+            bool marked = bondMarker != null && bondMarker.ConsumeMark(target);
+            bool overcharged = soulLink != null && soulLink.IsSoulOvercharged && target.Domain == DamageDomain.Digital;
+            if (!marked && !overcharged) return;
+            BondCombos++;
+            PlayerCombatEvents.TriggerBondCombo(target, point);
+            BondComboFired?.Invoke(target, point);
+        }
 
         void OnBondChanged(int _) => Apply();
 
