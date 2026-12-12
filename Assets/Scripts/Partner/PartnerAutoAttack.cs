@@ -37,6 +37,27 @@ namespace TheBond.Partner
         [Tooltip("...for this long.")]
         [SerializeField, Min(0f)] float surgeSlowDuration = 1.5f;
 
+        [Header("Pulse Nova (autonomous skill)")]
+        [Tooltip("When enough living digital enemies crowd the partner, it emits a cyan shockwave.")]
+        [SerializeField] bool pulseNovaEnabled = true;
+        [SerializeField, Min(0.1f)] float pulseNovaCooldown = 7f;
+        [SerializeField, Min(0.1f)] float pulseNovaRadius = 4.8f;
+        [SerializeField, Min(0f)] float pulseNovaDamage = 30f;
+        [SerializeField, Min(1)] int pulseNovaMinTargets = 2;
+        [Tooltip("Pulse Nova arms this long after the partner spawns, so it never fires on the very first frame of a fight.")]
+        [SerializeField, Min(0f)] float pulseNovaInitialDelay = 1.5f;
+        [SerializeField] Color pulseNovaColor = new Color(0.35f, 1f, 1f, 1f);
+
+        [Header("Chain Arc (autonomous skill)")]
+        [Tooltip("Every Nth accepted primary shot also arcs to a second digital enemy near the first.")]
+        [SerializeField] bool chainArcEnabled = true;
+        [SerializeField, Min(1)] int chainArcEveryNthShot = 4;
+        [SerializeField, Min(0.1f)] float chainArcRange = 5.5f;
+        [SerializeField, Min(0f)] float chainArcDamage = 22f;
+        [SerializeField, Min(0.01f)] float chainArcDuration = 0.22f;
+        [SerializeField] Color chainArcColor = new Color(0.55f, 1f, 1f, 1f);
+        [SerializeField, Min(0f)] float chainArcWidth = 0.12f;
+
         const DamageDomain AttackDomain = DamageDomain.Digital;
         readonly Collider[] _buffer = new Collider[32];
         float _nextAttackTime;
@@ -161,6 +182,7 @@ namespace TheBond.Partner
                 SecondTarget = null;
                 if (beam != null) beam.enabled = false;
                 if (_twinBeam != null) _twinBeam.enabled = false;
+                if (_chainArc != null) _chainArc.enabled = false;
             }
             foreach (var core in GetComponentsInChildren<PartnerSurrealCoreMotion>(true)) core.SetDimmed(offline);
             foreach (var tether in GetComponentsInChildren<PartnerBondTether>(true)) tether.SetDimmed(offline);
@@ -211,6 +233,162 @@ namespace TheBond.Partner
             return hits;
         }
 
+        // ---------------- Pulse Nova ----------------
+
+        float _nextPulseNovaTime;
+        readonly Collider[] _novaBuffer = new Collider[64];
+        readonly System.Collections.Generic.List<Health> _novaTargets = new System.Collections.Generic.List<Health>();
+
+        public bool PulseNovaEnabled { get => pulseNovaEnabled; set => pulseNovaEnabled = value; }
+        public float PulseNovaRadius => pulseNovaRadius;
+        public float PulseNovaCooldown => pulseNovaCooldown;
+        public int PulseNovaCount { get; private set; }
+        public int LastPulseNovaHits { get; private set; }
+        /// <summary>Seconds until Pulse Nova is ready again (0 = ready).</summary>
+        public float PulseNovaCooldownRemaining => Mathf.Max(0f, _nextPulseNovaTime - Time.time);
+        /// <summary>Raised when a Pulse Nova goes off, with the number of digital enemies it hit.</summary>
+        public event System.Action<int> PulseNovaTriggered;
+
+        void CollectNovaTargets()
+        {
+            _novaTargets.Clear();
+            int n = Physics.OverlapSphereNonAlloc(transform.position, pulseNovaRadius, _novaBuffer, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < n; i++)
+            {
+                Collider c = _novaBuffer[i];
+                _novaBuffer[i] = null;
+                Health h = c != null ? c.GetComponentInParent<Health>() : null;
+                if (h == null || !h.isActiveAndEnabled || !IsValidTarget(h) || h.gameObject == gameObject || _novaTargets.Contains(h)) continue;
+                if (FlatMotion.FlatDistance(transform.position, h.transform.position) > pulseNovaRadius) continue;
+                _novaTargets.Add(h);
+            }
+        }
+
+        void TryAutoPulseNova()
+        {
+            if (!pulseNovaEnabled || Time.time < _nextPulseNovaTime) return;
+            CollectNovaTargets();
+            if (_novaTargets.Count < pulseNovaMinTargets) return;
+            FirePulseNova();
+        }
+
+        /// <summary>
+        /// Fires Pulse Nova now (ignores the cooldown and the crowd check, but restarts the cooldown): a bright
+        /// cyan ring that deals Pulse Nova damage (Digital) to every living digital enemy in range. Returns the hits.
+        /// </summary>
+        public int TriggerPulseNova()
+        {
+            CollectNovaTargets();
+            return FirePulseNova();
+        }
+
+        int FirePulseNova()
+        {
+            _nextPulseNovaTime = Time.time + pulseNovaCooldown;
+            PulseNovaCount++;
+            int hits = 0;
+            float amount = pulseNovaDamage * _damageMultiplier;
+            for (int i = 0; i < _novaTargets.Count; i++)
+            {
+                Health h = _novaTargets[i];
+                if (h == null || h.IsDead) continue;
+                if (h.TryDamage(amount, AttackDomain))
+                {
+                    hits++;
+                    if (h.IsDead) RewardKill(h);
+                }
+            }
+            _novaTargets.Clear();
+            LastPulseNovaHits = hits;
+            Material mat = surgeRingMaterial != null ? surgeRingMaterial : beam != null ? beam.sharedMaterial : null;
+            ExpandingRing.Spawn(transform.position, pulseNovaRadius, 0.4f, pulseNovaColor, 0.42f, mat);
+            ExpandingRing.Spawn(transform.position, pulseNovaRadius * 0.6f, 0.3f, Color.white, 0.18f, mat); // bright inner flash
+            if (combatAudio != null) combatAudio.Play(CombatSfx.ResonanceSurge);
+            PulseNovaTriggered?.Invoke(hits);
+            return hits;
+        }
+
+        // ---------------- Chain Arc ----------------
+
+        LineRenderer _chainArc;
+        float _chainArcOffTime;
+        Transform _chainFrom, _chainTo;
+        Vector3 _chainFromPoint, _chainToPoint;
+        const int ChainArcPoints = 9;
+
+        public bool ChainArcEnabled { get => chainArcEnabled; set => chainArcEnabled = value; }
+        /// <summary>Accepted primary-beam hits (Chain Arc fires on every Nth one).</summary>
+        public int PrimaryShotCount { get; private set; }
+        public int ChainArcCount { get; private set; }
+        public Health LastChainArcTarget { get; private set; }
+        public bool IsChainArcVisible => _chainArc != null && _chainArc.enabled;
+        /// <summary>Raised when a Chain Arc lands: (primary target, arc target).</summary>
+        public event System.Action<Health, Health> ChainArcTriggered;
+
+        void TryChainArc(Health first)
+        {
+            if (!chainArcEnabled || chainArcEveryNthShot <= 0 || PrimaryShotCount % chainArcEveryNthShot != 0) return;
+            Vector3 from = first.transform.position;
+            Health second = CombatTargeting.FindNearest<Health>(from, chainArcRange, _buffer, h => IsValidTarget(h) && h != first);
+            if (second == null || !second.TryDamage(chainArcDamage * _damageMultiplier, AttackDomain)) return;
+            ChainArcCount++;
+            LastChainArcTarget = second;
+            ShowChainArc(first.transform, second.transform);
+            if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
+            ChainArcTriggered?.Invoke(first, second);
+            if (second.IsDead) RewardKill(second);
+        }
+
+        void EnsureChainArcLine()
+        {
+            if (_chainArc != null) return;
+            var go = new GameObject("ChainArc");
+            go.transform.SetParent(transform, false);
+            _chainArc = go.AddComponent<LineRenderer>();
+            _chainArc.sharedMaterial = beam != null ? beam.sharedMaterial : null;
+            _chainArc.useWorldSpace = true;
+            _chainArc.positionCount = ChainArcPoints;
+            _chainArc.numCapVertices = 2;
+            _chainArc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _chainArc.receiveShadows = false;
+            _chainArc.enabled = false;
+        }
+
+        void ShowChainArc(Transform from, Transform to)
+        {
+            EnsureChainArcLine();
+            _chainFrom = from;
+            _chainTo = to;
+            _chainFromPoint = from.position + beamTargetOffset;
+            _chainToPoint = to.position + beamTargetOffset;
+            _chainArcOffTime = Time.time + chainArcDuration;
+            _chainArc.startColor = chainArcColor;
+            _chainArc.endColor = Color.Lerp(chainArcColor, Color.white, 0.5f);
+            _chainArc.enabled = true;
+            UpdateChainArc();
+        }
+
+        void UpdateChainArc()
+        {
+            if (_chainArc == null || !_chainArc.enabled) return;
+            float remaining = _chainArcOffTime - Time.time;
+            if (remaining <= 0f) { _chainArc.enabled = false; _chainFrom = _chainTo = null; return; }
+            if (_chainFrom != null) _chainFromPoint = _chainFrom.position + beamTargetOffset;
+            if (_chainTo != null) _chainToPoint = _chainTo.position + beamTargetOffset;
+            Vector3 span = _chainToPoint - _chainFromPoint;
+            Vector3 side = Vector3.Cross(Vector3.up, span).normalized;
+            float jag = Mathf.Min(0.45f, span.magnitude * 0.12f);
+            for (int i = 0; i < ChainArcPoints; i++)
+            {
+                float t = i / (float)(ChainArcPoints - 1);
+                Vector3 p = _chainFromPoint + span * t;
+                if (i > 0 && i < ChainArcPoints - 1) // crisp electric zig-zag, re-rolled every frame
+                    p += side * Random.Range(-jag, jag) + Vector3.up * Random.Range(-jag, jag) * 0.5f;
+                _chainArc.SetPosition(i, p);
+            }
+            _chainArc.widthMultiplier = chainArcWidth * BeamWidthScale * Mathf.Lerp(0.4f, 1.4f, Mathf.Clamp01(remaining / chainArcDuration));
+        }
+
         void RewardKill(Health h)
         {
             Kills++;
@@ -221,6 +399,7 @@ namespace TheBond.Partner
         {
             if (ownHealth == null) ownHealth = GetComponent<Health>(); // never target ourselves
             if (follower == null) follower = GetComponent<PartnerFollower>();
+            _nextPulseNovaTime = Time.time + pulseNovaInitialDelay;
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
             if (beam != null)
             {
@@ -262,6 +441,9 @@ namespace TheBond.Partner
             }
             UpdateBeam();
             UpdateTwinBeam();
+            UpdateChainArc();
+
+            if (!IsDisrupted) TryAutoPulseNova();
 
             if (CurrentTarget == null || !IsValidTarget(CurrentTarget) ||
                 FlatMotion.FlatDistance(transform.position, CurrentTarget.transform.position) > EffectiveRange)
@@ -283,8 +465,11 @@ namespace TheBond.Partner
                 ShowBeam(hitTarget);
                 if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
                 SuccessfulAttacks++;
+                PrimaryShotCount++;
+                if (follower != null) follower.NotifyFired(hitTarget);
                 Attacked?.Invoke(first);
                 if (first.IsDead) RewardKill(first);
+                TryChainArc(first);
             }
 
             SecondTarget = null;

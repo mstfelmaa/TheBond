@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Combat
 {
     // Append new values at the end only: prefabs store these as integers.
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak }
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak, MissileLaunch }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
@@ -87,6 +87,7 @@ namespace TheBond.Combat
                 case CombatSfx.LootChimeRam: return Build("SFX_LootChimeRam", 0.42f, 89, LootChimeRam);
                 case CombatSfx.LootChimeCpu: return Build("SFX_LootChimeCpu", 0.65f, 97, LootChimeCpu);
                 case CombatSfx.CacheBreak: return Build("SFX_CacheBreak", 0.9f, 101, CacheBreak);
+                case CombatSfx.MissileLaunch: return Build("SFX_MissileLaunch", 0.85f, 103, MissileLaunch);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -280,6 +281,17 @@ namespace TheBond.Combat
             float rise = Mathf.Clamp01((t - 0.12f) / 0.5f);
             float shimmer = t > 0.12f ? Sin(Mathf.Lerp(1200f, 2400f, rise), t) * Mathf.Sin(Mathf.PI * rise) * 0.6f : 0f;
             return Sat(1.4f * (0.7f * snap + 0.9f * thump + 0.3f * rattle + 0.2f * ring + 0.25f * shimmer));
+        }
+
+        // Missile pod launch: ignition pop, a low thump, then a rocket hiss that swells and rises as it leaves.
+        static float MissileLaunch(float t, float d, System.Random r, State s)
+        {
+            float pop = Noise(r) * Mathf.Exp(-t * 90f);
+            float thump = Thump(t, 150f, 50f, 10f);
+            float rise = Mathf.Clamp01(t / d);
+            float hiss = Dark(r, s, Mathf.Lerp(0.25f, 0.7f, rise)) * 2.2f * Mathf.Clamp01(t / 0.05f) * Mathf.Exp(-t * 2.8f);
+            float whine = Mathf.Sin(Step(s, Mathf.Lerp(380f, 1500f, rise * rise)) * 2f * Mathf.PI) * 0.25f * Mathf.Exp(-t * 3.5f);
+            return Sat(1.5f * (0.7f * pop + 0.8f * thump + 0.6f * hiss + whine));
         }
     }
 }

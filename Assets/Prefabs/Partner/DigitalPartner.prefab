@@ -465,6 +465,17 @@ MonoBehaviour:
   keepAnchorInFrontOfWalls: 1
   wallClearance: 0.5
   wallCheckHeight: 1
+  orbitEnabled: 1
+  orbitRadius: 2.2
+  orbitAngularSpeed: 1.4
+  orbitSmoothTime: 0.22
+  maxLeanAngle: 14
+  leanFullSpeed: 4
+  leanSmoothTime: 0.15
+  targetShiftDistance: 0.7
+  targetShiftHold: 0.3
+  targetShiftBlendTime: 0.12
+  bodyRadius: 0.35
 --- !u!120 &577309486714002290
 LineRenderer:
   serializedVersion: 3
@@ -612,6 +623,19 @@ MonoBehaviour:
   surgeRingColor: {r: 0.45, g: 1, b: 1, a: 1}
   surgeSlowMultiplier: 0.45
   surgeSlowDuration: 1.5
+  pulseNovaEnabled: 1
+  pulseNovaCooldown: 7
+  pulseNovaRadius: 4.8
+  pulseNovaDamage: 30
+  pulseNovaMinTargets: 2
+  pulseNovaColor: {r: 0.35, g: 1, b: 1, a: 1}
+  chainArcEnabled: 1
+  chainArcEveryNthShot: 4
+  chainArcRange: 5.5
+  chainArcDamage: 22
+  chainArcDuration: 0.22
+  chainArcColor: {r: 0.55, g: 1, b: 1, a: 1}
+  chainArcWidth: 0.12
   buffLight: {fileID: 0}
   boostedLightColor: {r: 0.55, g: 1, b: 1, a: 1}
   boostedLightScale: 1.7
