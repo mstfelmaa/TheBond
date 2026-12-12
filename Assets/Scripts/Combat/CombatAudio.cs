@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Combat
 {
     // Append new values at the end only: prefabs store these as integers.
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge }
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
@@ -83,6 +83,7 @@ namespace TheBond.Combat
                 case CombatSfx.DisruptorBlink: return Build("SFX_DisruptorBlink", 0.28f, 71, DisruptorBlink);
                 case CombatSfx.DisruptorPulse: return Build("SFX_DisruptorPulse", 0.6f, 73, DisruptorPulse);
                 case CombatSfx.ResonanceSurge: return Build("SFX_ResonanceSurge", 1.1f, 79, ResonanceSurge);
+                case CombatSfx.Explosion: return Build("SFX_Explosion", 1.4f, 83, Explosion);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -191,6 +192,16 @@ namespace TheBond.Combat
             float boom = Thump(t, 120f, 38f, 7f);
             float rumble = Dark(r, s, 0.06f) * 3f * Mathf.Exp(-t * 4f);
             return Sat(1.8f * (0.8f * blast + 1.0f * boom + 0.5f * rumble));
+        }
+
+        // Canister explosion: sharp crack, deep pitch-dropping sub boom, long dark rumble and debris crackle.
+        static float Explosion(float t, float d, System.Random r, State s)
+        {
+            float crack = Noise(r) * Mathf.Exp(-t * 70f);
+            float boom = Thump(t, 140f, 30f, 3.2f);
+            float rumble = Dark(r, s, 0.035f) * 4f * Mathf.Exp(-t * 2.2f);
+            float debris = (r.NextDouble() < 0.004 * Mathf.Exp(-t * 2f) ? 1f : 0f) * (float)(r.NextDouble() - 0.5) * 2f;
+            return Sat(2.2f * (0.9f * crack + 1.2f * boom + 0.6f * rumble + 0.5f * debris));
         }
 
         // Ranged rifle crack: very fast snap, bright body and a short tail.

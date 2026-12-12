@@ -36,6 +36,9 @@ namespace TheBond.Enemies
         readonly Collider[] _overlap = new Collider[16];
         readonly Collider[] _pulseHits = new Collider[32];
 
+        /// <summary>Raised right after each disruption pulse (bosses chain their next attack off it).</summary>
+        public event System.Action Pulsed;
+
         public int Blinks { get; private set; }
         public int Pulses { get; private set; }
         public Vector3 LastBlinkFrom { get; private set; }
@@ -125,6 +128,7 @@ namespace TheBond.Enemies
                 var partner = _pulseHits[i].GetComponentInParent<PartnerAutoAttack>();
                 if (partner != null) partner.Disrupt(disruptSeconds);
             }
+            Pulsed?.Invoke();
         }
     }
 }
