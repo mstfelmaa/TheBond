@@ -11,16 +11,16 @@ namespace TheBond.Managers
 
         static readonly Dictionary<string, (string effect, Category category)> Cards = new Dictionary<string, (string, Category)>
         {
-            { PlayerUpgradeRun.RicochetRounds, ("Bolts bounce once off walls and cover", Category.Offense) },
-            { PlayerUpgradeRun.PiercingRail, ("Bolts pierce one extra target", Category.Offense) },
+            { PlayerUpgradeRun.RicochetRounds, ("Bolts bounce once off cover", Category.Offense) },
+            { PlayerUpgradeRun.PiercingRail, ("Bolts pierce 1 extra target", Category.Offense) },
             { PlayerUpgradeRun.OverclockedCadence, ("+30% fire rate", Category.Offense) },
-            { PlayerUpgradeRun.VolatileImpact, ("Physical kills set off a kinetic blast", Category.Offense) },
-            { PlayerUpgradeRun.PhaseDash, ("-35% dash cooldown, dash leaves a damaging wake", Category.Mobility) },
+            { PlayerUpgradeRun.VolatileImpact, ("Kills trigger a kinetic blast", Category.Offense) },
+            { PlayerUpgradeRun.PhaseDash, ("-35% dash cooldown + wake", Category.Mobility) },
             { PlayerUpgradeRun.KineticPlating, ("+35 max health", Category.Mobility) },
-            { PlayerUpgradeRun.AdrenalineLoop, ("Kills grant a 2 s speed surge", Category.Mobility) },
-            { PlayerUpgradeRun.TwinBeam, ("Partner beam also strikes a second digital target", Category.Partner) },
-            { PlayerUpgradeRun.ResonanceCapacitor, ("Wider Q surge, faster Bond Sync charge", Category.Partner) },
-            { PlayerUpgradeRun.TetherSiphon, ("Partner kills heal you for 8", Category.Partner) },
+            { PlayerUpgradeRun.AdrenalineLoop, ("Kills grant 2 s speed surge", Category.Mobility) },
+            { PlayerUpgradeRun.TwinBeam, ("Beam also hits a 2nd target", Category.Partner) },
+            { PlayerUpgradeRun.ResonanceCapacitor, ("Wider Q, faster Bond Sync", Category.Partner) },
+            { PlayerUpgradeRun.TetherSiphon, ("Partner kills heal you 8", Category.Partner) },
         };
 
         public static string Effect(string id) => Cards.TryGetValue(id, out var c) ? c.effect : "";
