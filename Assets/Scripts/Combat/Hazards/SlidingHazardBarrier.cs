@@ -17,6 +17,8 @@ namespace TheBond.Combat.Hazards
         [SerializeField, Min(0.1f)] float period = 3.2f;
         [Tooltip("Half size of the crushing block on XZ (local), for the contact test.")]
         [SerializeField] Vector2 blockHalfSize = new Vector2(0.6f, 0.9f);
+        [Tooltip("Centre of the crushing footprint in block-local XZ (the gate mesh may not be centred on its pivot).")]
+        [SerializeField] Vector2 blockCenter = Vector2.zero;
         [SerializeField, Min(0f)] float damage = 15f;
         [SerializeField, Min(0f)] float knockback = 2.2f;
         [SerializeField, Min(0.05f)] float hitCooldown = 0.8f;
@@ -31,6 +33,7 @@ namespace TheBond.Combat.Hazards
         public Vector3 PointB => pointB;
         public float Damage => damage;
         public int Hits { get; private set; }
+        public Transform Block => block;
         public Vector3 BlockPosition => block != null ? block.position : transform.position;
         public Vector3 Velocity { get; private set; }
 
@@ -64,7 +67,7 @@ namespace TheBond.Combat.Hazards
             // Contact test in block space (scale-aware), with the player's radius.
             float hx = blockHalfSize.x + PlayerRadius / Mathf.Max(0.01f, scale.x);
             float hz = blockHalfSize.y + PlayerRadius / Mathf.Max(0.01f, scale.z);
-            if (Mathf.Abs(local.x) > hx || Mathf.Abs(local.z) > hz) return;
+            if (Mathf.Abs(local.x - blockCenter.x) > hx || Mathf.Abs(local.z - blockCenter.y) > hz) return;
 
             _nextHit = Time.time + hitCooldown;
             if (player.TryDamage(damage, DamageDomain.Physical))
