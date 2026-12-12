@@ -21,6 +21,7 @@ namespace TheBond.Player
         [SerializeField] private PlayerAltFire altFire;
         [SerializeField] private PlayerBondSync bondSync;
         [SerializeField] private PlayerCombatEvents combat;
+        [SerializeField] private PlayerEnergyAmmo energy;
 
         [Header("Clips (empty = synthesized)")]
         [SerializeField] private AudioClip shotClip;
@@ -32,6 +33,8 @@ namespace TheBond.Player
         [SerializeField] private AudioClip shotgunClip;
         [SerializeField] private AudioClip slashClip;
         [SerializeField] private AudioClip comboClip;
+        [SerializeField] private AudioClip crunchClip;
+        [SerializeField] private AudioClip dryFireClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -43,6 +46,10 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float shotgunVolume = 0.8f;
         [SerializeField, Range(0f, 1f)] private float slashVolume = 0.6f;
         [SerializeField, Range(0f, 1f)] private float comboVolume = 0.75f;
+        [SerializeField, Range(0f, 1f)] private float crunchVolume = 0.85f;
+        [SerializeField, Range(0f, 1f)] private float dryFireVolume = 0.5f;
+        [Tooltip("Minimum real seconds between dry-fire clicks while the trigger is held on an empty pool.")]
+        [SerializeField, Min(0f)] private float dryFireRepeat = 0.16f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
 
         private AudioClip[] shotVariants;
@@ -57,6 +64,12 @@ namespace TheBond.Player
         public AudioClip SlashClip => slashClip;
         public AudioClip ComboClip => comboClip;
         public int ComboPlays { get; private set; }
+        public AudioClip CrunchClip => crunchClip;
+        public AudioClip DryFireClip => dryFireClip;
+        /// <summary>Stagger strike impact crunches.</summary>
+        public int CrunchPlays { get; private set; }
+        public int DryFirePlays { get; private set; }
+        private float nextDryFireTime = float.NegativeInfinity;
         public int ShotgunPlays { get; private set; }
         public int SlashPlays { get; private set; }
         public int ShotPlays { get; private set; }
@@ -75,6 +88,7 @@ namespace TheBond.Player
             if (altFire == null) altFire = GetComponentInParent<PlayerAltFire>();
             if (bondSync == null) bondSync = GetComponentInParent<PlayerBondSync>();
             if (combat == null) combat = GetComponentInParent<PlayerCombatEvents>();
+            if (energy == null) energy = GetComponentInParent<PlayerEnergyAmmo>();
             source.playOnAwake = false;
 
             if (shotClip == null)
@@ -92,11 +106,14 @@ namespace TheBond.Player
             if (shotgunClip == null) shotgunClip = SynthShotgun();
             if (slashClip == null) slashClip = SynthSlash();
             if (comboClip == null) comboClip = SynthComboChime();
+            if (crunchClip == null) crunchClip = SynthStaggerCrunch();
+            if (dryFireClip == null) dryFireClip = SynthDryFire();
         }
 
         private void OnEnable()
         {
-            if (shooter != null) { shooter.Fired += HandleShot; shooter.Slashed += HandleSlash; }
+            if (shooter != null) { shooter.Fired += HandleShot; shooter.Slashed += HandleSlash; shooter.StaggerStruck += HandleStagger; }
+            if (energy != null) energy.DryFired += HandleDryFire;
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
             if (altFire != null) altFire.Fired += HandleRail;
@@ -107,7 +124,8 @@ namespace TheBond.Player
 
         private void OnDisable()
         {
-            if (shooter != null) { shooter.Fired -= HandleShot; shooter.Slashed -= HandleSlash; }
+            if (shooter != null) { shooter.Fired -= HandleShot; shooter.Slashed -= HandleSlash; shooter.StaggerStruck -= HandleStagger; }
+            if (energy != null) energy.DryFired -= HandleDryFire;
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
             if (altFire != null) altFire.Fired -= HandleRail;
@@ -132,6 +150,14 @@ namespace TheBond.Player
         private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume, pitchJitter); }
         private void HandleRail(RailShot _) { RailPlays++; Play(railClip, railVolume, pitchJitter * 0.4f); }
         private void HandleSync(BondSyncTier _) { SyncPlays++; Play(syncClip, syncVolume, 0f); }
+        private void HandleStagger(MeleeSlash _) { CrunchPlays++; Play(crunchClip, crunchVolume, pitchJitter * 0.5f); }
+        private void HandleDryFire(TheBond.Shared.WeaponId _)
+        {
+            if (Time.unscaledTime < nextDryFireTime) return;
+            nextDryFireTime = Time.unscaledTime + dryFireRepeat;
+            DryFirePlays++;
+            Play(dryFireClip, dryFireVolume, pitchJitter);
+        }
         private void HandleCombo(TheBond.Shared.Health _, Vector3 __) { ComboPlays++; Play(comboClip, comboVolume, 0f); }
         private void HandleRicochet(Vector3 _) { RicochetPlays++; Play(ricochetClip, ricochetVolume, pitchJitter * 2f); }
 
@@ -382,6 +408,56 @@ namespace TheBond.Player
             });
             Room(d, 0.3f, 0.55f, 0.3f, 29f, 43f, 57f);
             return Finish("SFX_PlayerSync_Synth", d, 0.9f, 1.05f);
+        }
+
+        /// <summary>
+        /// Stagger crunch: a deep body thump, a gritty bone/armour crack (band-passed noise bursts) and a low metallic
+        /// ring, layered under the blade slice for hits on staggered bosses.
+        /// </summary>
+        public static AudioClip SynthStaggerCrunch()
+        {
+            float thump = 0f, ring = 0f, lp = 0f, hp = 0f;
+            float aLp = Lp(1800f), aHp = Lp(300f);
+            float[] d = Render("SFX_PlayerStaggerCrunch", 0.42f, (t, u, r) =>
+            {
+                thump += Mathf.Lerp(95f, 42f, Mathf.Clamp01(t / 0.12f)) / SampleRate;
+                float body = Sin(thump) * Mathf.Exp(-t * 16f) * 0.9f;
+                float n = Noise(r);
+                lp += (n - lp) * aLp;
+                hp += (lp - hp) * aHp;
+                float grit = lp - hp;
+                float bursts = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    float tk = t - k * 0.013f;
+                    if (tk >= 0f) bursts += Mathf.Exp(-tk * 120f);
+                }
+                ring += 310f / SampleRate;
+                float metal = (Sin(ring) + Sin(ring * 2.41f) * 0.5f) * Mathf.Exp(-t * 9f) * 0.22f;
+                return body + grit * bursts * 1.4f + metal;
+            });
+            Room(d, 0.18f, 0.45f, 0.35f, 19f, 31f);
+            return Finish("SFX_PlayerStaggerCrunch_Synth", d, 0.95f, 1.6f);
+        }
+
+        /// <summary>Dry fire: a crisp, dry mechanical double click (hammer on empty) with no blast or tail.</summary>
+        public static AudioClip SynthDryFire()
+        {
+            float hp = 0f, prev = 0f, tick = 0f;
+            float aHp = Lp(2500f);
+            float[] d = Render("SFX_PlayerDryFire", 0.09f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                hp += (n - hp) * aHp;
+                float bright = n - hp;
+                float click = Mathf.Exp(-t * 900f) + Mathf.Exp(-Mathf.Max(0f, t - 0.022f) * 700f) * (t >= 0.022f ? 0.6f : 0f);
+                tick += 3400f / SampleRate;
+                float body = Sin(tick) * Mathf.Exp(-t * 260f) * 0.35f;
+                float v = bright * click * 0.9f + body;
+                float diff = v - prev; prev = v;
+                return v * 0.7f + diff * 0.3f;
+            });
+            return Finish("SFX_PlayerDryFire_Synth", d, 0.6f, 1.1f);
         }
 
         /// <summary>

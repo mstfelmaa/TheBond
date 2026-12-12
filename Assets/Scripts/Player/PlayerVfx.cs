@@ -69,13 +69,14 @@ namespace TheBond.Player
         }
 
         /// <summary>Spark streaks bursting from a point, biased along the surface normal.</summary>
-        public static void Sparks(Material baseMaterial, Color hdrColor, Vector3 point, Vector3 normal, int count, float length, float life)
+        public static GameObject Sparks(Material baseMaterial, Color hdrColor, Vector3 point, Vector3 normal, int count, float length, float life,
+            string name = "VFX_PlayerSparks")
         {
             normal.y = 0f;
             if (normal.sqrMagnitude < 0.0001f) normal = Vector3.up;
             normal.Normalize();
             Material mat = MakeMaterial(baseMaterial, hdrColor);
-            var root = new GameObject("VFX_PlayerSparks");
+            var root = new GameObject(name);
             root.transform.position = point;
             for (int i = 0; i < count; i++)
             {
@@ -90,6 +91,7 @@ namespace TheBond.Player
             }
             var owner = root.AddComponent<PlayerFadeLine>();
             owner.InitOwner(mat, life);
+            return root;
         }
     }
 }

@@ -12,10 +12,16 @@ namespace TheBond.Player
         public readonly Vector3 Origin;
         public readonly Vector3 Direction;
         public readonly int TargetsHit;
+        /// <summary>Largest PlayerCombatEvents melee bonus among the accepted hits (1 = none).</summary>
+        public readonly float MaxBonusMultiplier;
+        /// <summary>True when a hit landed with a stagger bonus above <see cref="PlayerShooter.StaggerFlareThreshold"/>.</summary>
+        public bool IsStaggerStrike => MaxBonusMultiplier > PlayerShooter.StaggerFlareThreshold;
 
-        public MeleeSlash(Vector3 origin, Vector3 direction, int targetsHit)
+        public MeleeSlash(Vector3 origin, Vector3 direction, int targetsHit) : this(origin, direction, targetsHit, 1f) { }
+
+        public MeleeSlash(Vector3 origin, Vector3 direction, int targetsHit, float maxBonusMultiplier)
         {
-            Origin = origin; Direction = direction; TargetsHit = targetsHit;
+            Origin = origin; Direction = direction; TargetsHit = targetsHit; MaxBonusMultiplier = maxBonusMultiplier;
         }
     }
 
@@ -72,6 +78,13 @@ namespace TheBond.Player
         [SerializeField] private Material slashMaterial;
         [SerializeField] private Color slashColor = new Color(0.9f, 4.8f, 6f, 1f);
         [SerializeField] private Color slashCoreColor = new Color(4.2f, 4.4f, 4.6f, 1f);
+        [Tooltip("Golden-white flare for blade hits on staggered targets (melee bonus > 1.5x).")]
+        [SerializeField] private Color staggerFlareColor = new Color(7f, 5.6f, 2.2f, 1f);
+        [SerializeField] private Color staggerFlareCoreColor = new Color(7.5f, 7.2f, 6.4f, 1f);
+
+        [Header("Shotgun muzzle sparks")]
+        [SerializeField] private Color shotgunSparkColor = new Color(6.5f, 3.8f, 1.1f, 1f);
+        [SerializeField, Range(0, 24)] private int shotgunSparkCount = 9;
 
         [SerializeField] private InputAction fireAction = new InputAction("Fire", InputActionType.Button, "<Mouse>/leftButton");
 
@@ -109,6 +122,10 @@ namespace TheBond.Player
         /// <summary>Every projectile from the last gun shot (5 pellets for the Shotgun, 1 bolt for the Handgun).</summary>
         public IReadOnlyList<PlayerProjectile> LastVolley => lastVolley;
         public int SlashCount { get; private set; }
+        /// <summary>Melee bonus above which a blade hit counts as a stagger strike (golden-white flare + crunch).</summary>
+        public const float StaggerFlareThreshold = 1.5f;
+        public int StaggerFlareCount { get; private set; }
+        public int ShotgunSparkCount { get; private set; }
         /// <summary>True while Soul Overcharge makes attacks hit Physical and Digital enemies.</summary>
         public bool IsSoulCharged => soulLink != null && soulLink.IsSoulOvercharged;
         public PlayerEnergyAmmo Energy => energy;
@@ -119,6 +136,8 @@ namespace TheBond.Player
         public event Action<PlayerProjectile> Fired;
         /// <summary>Raised after each Melee Blade slash.</summary>
         public event Action<MeleeSlash> Slashed;
+        /// <summary>Raised (before Slashed) when a slash lands on a staggered target (melee bonus &gt; 1.5x).</summary>
+        public event Action<MeleeSlash> StaggerStruck;
         /// <summary>Raised when the primary weapon changes.</summary>
         public event Action<WeaponId> WeaponSet;
 
@@ -185,6 +204,12 @@ namespace TheBond.Player
             }
             else centre = Spawn(origin, dir, EffectiveDamage);
 
+            if (weapon == WeaponId.Shotgun && shotgunSparkCount > 0)
+            {
+                PlayerVfx.Sparks(slashMaterial, shotgunSparkColor, origin, dir, shotgunSparkCount, 0.5f, 0.09f, "VFX_ShotgunMuzzleSparks");
+                ShotgunSparkCount++;
+            }
+
             Fired?.Invoke(centre);
             return centre;
         }
@@ -203,7 +228,7 @@ namespace TheBond.Player
             forward.Normalize();
             Vector3 origin = transform.position + Vector3.up * bladeHeight;
 
-            int hitCount = SlashTargets(origin, forward);
+            int hitCount = SlashTargets(origin, forward, out float maxBonus);
             if (motor != null) motor.Lunge(forward, lungeDistance, lungeDuration);
 
             bool soul = IsSoulCharged;
@@ -212,8 +237,21 @@ namespace TheBond.Player
             PlayerVfx.Arc(soul ? "VFX_BladeSlashSoul" : "VFX_BladeSlash", slashMaterial, outer, origin, forward, bladeReach * 0.92f, bladeArcDegrees, soul ? 0.28f : 0.22f, 0.16f);
             PlayerVfx.Arc(soul ? "VFX_BladeSlashSoulCore" : "VFX_BladeSlashCore", slashMaterial, core, origin, forward, bladeReach * 0.78f, bladeArcDegrees * 0.86f, 0.07f, 0.12f);
 
+            var slash = new MeleeSlash(origin, forward, hitCount, maxBonus);
+            if (slash.IsStaggerStrike)
+            {
+                StaggerFlareCount++;
+                PlayerVfx.Arc("VFX_StaggerSlashFlare", slashMaterial, staggerFlareColor, origin, forward, bladeReach, bladeArcDegrees * 1.08f, 0.42f, 0.22f);
+                PlayerVfx.Arc("VFX_StaggerSlashFlareCore", slashMaterial, staggerFlareCoreColor, origin, forward, bladeReach * 0.85f, bladeArcDegrees * 0.9f, 0.16f, 0.18f);
+                foreach (Vector3 p in staggerPoints)
+                {
+                    PlayerVfx.Ring("VFX_StaggerImpact", slashMaterial, staggerFlareColor, new Vector3(p.x, transform.position.y, p.z), 1.1f, 0.12f, 0.2f);
+                    PlayerVfx.Sparks(slashMaterial, staggerFlareCoreColor, p, p - origin, 12, 0.7f, 0.2f, "VFX_StaggerSparks");
+                }
+                StaggerStruck?.Invoke(slash);
+            }
             SlashCount++;
-            Slashed?.Invoke(new MeleeSlash(origin, forward, hitCount));
+            Slashed?.Invoke(slash);
             return true;
         }
 
@@ -246,8 +284,12 @@ namespace TheBond.Player
 
         // Collects every living same-domain Health whose collider reaches into the arc, then deals damage
         // (a kill can set off Volatile Impact, which must not change the list mid-loop).
-        private int SlashTargets(Vector3 origin, Vector3 forward)
+        private readonly List<Vector3> staggerPoints = new List<Vector3>();
+
+        private int SlashTargets(Vector3 origin, Vector3 forward, out float maxBonus)
         {
+            maxBonus = 1f;
+            staggerPoints.Clear();
             struck.Clear();
             slashTargets.Clear();
             Transform ownerRoot = transform.root;
@@ -273,7 +315,8 @@ namespace TheBond.Player
             int hits = 0;
             foreach (var t in slashTargets)
             {
-                float dmg = EffectiveBladeDamage * PlayerCombatEvents.MeleeBonusFor(t.Key);
+                float bonus = PlayerCombatEvents.MeleeBonusFor(t.Key);
+                float dmg = EffectiveBladeDamage * bonus;
                 bool accepted;
                 if (anyDomain)
                     accepted = combat != null
@@ -283,7 +326,10 @@ namespace TheBond.Player
                     accepted = combat != null
                         ? combat.Deal(t.Key, dmg, domain, t.Value, PlayerDamageSource.Melee)
                         : t.Key.TryDamage(dmg, domain);
-                if (accepted) hits++;
+                if (!accepted) continue;
+                hits++;
+                if (bonus > maxBonus) maxBonus = bonus;
+                if (bonus > StaggerFlareThreshold) staggerPoints.Add(t.Value);
             }
             return hits;
         }

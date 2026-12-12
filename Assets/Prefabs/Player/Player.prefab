@@ -164,6 +164,8 @@ GameObject:
   - component: {fileID: 411154206931282239}
   - component: {fileID: 7386377996445156063}
   - component: {fileID: 1026857786882483025}
+  - component: {fileID: 4817651960107955320}
+  - component: {fileID: 9121223862458306237}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -393,6 +395,10 @@ MonoBehaviour:
   slashMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
   slashColor: {r: 0.9, g: 4.8, b: 6, a: 1}
   slashCoreColor: {r: 4.2, g: 4.4, b: 4.6, a: 1}
+  staggerFlareColor: {r: 7, g: 5.6, b: 2.2, a: 1}
+  staggerFlareCoreColor: {r: 7.5, g: 7.2, b: 6.4, a: 1}
+  shotgunSparkColor: {r: 6.5, g: 3.8, b: 1.1, a: 1}
+  shotgunSparkCount: 9
   fireAction:
     m_Name: Fire
     m_Type: 1
@@ -596,6 +602,7 @@ MonoBehaviour:
   altFire: {fileID: 3235053303235539907}
   bondSync: {fileID: 7254259639738975243}
   combat: {fileID: 7951739110081507658}
+  energy: {fileID: 7386377996445156063}
   shotClip: {fileID: 0}
   dashClip: {fileID: 0}
   hitClip: {fileID: 0}
@@ -605,6 +612,8 @@ MonoBehaviour:
   shotgunClip: {fileID: 0}
   slashClip: {fileID: 0}
   comboClip: {fileID: 0}
+  crunchClip: {fileID: 0}
+  dryFireClip: {fileID: 0}
   shotVolume: 0.45
   dashVolume: 0.5
   hitVolume: 0.7
@@ -614,6 +623,9 @@ MonoBehaviour:
   shotgunVolume: 0.8
   slashVolume: 0.6
   comboVolume: 0.75
+  crunchVolume: 0.85
+  dryFireVolume: 0.5
+  dryFireRepeat: 0.16
   pitchJitter: 0.06
 --- !u!114 &5645347150460955687
 MonoBehaviour:
@@ -1006,6 +1018,50 @@ MonoBehaviour:
   pulseMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
   pulseColor: {r: 1.2, g: 6, b: 7, a: 1}
   pulseCoreColor: {r: 5, g: 6, b: 6.5, a: 1}
+--- !u!114 &4817651960107955320
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26b7784dd21a9d04f9dda6ddabd3b16c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerHitStop
+  shooter: {fileID: 7236240541892571142}
+  combat: {fileID: 7951739110081507658}
+  duration: 0.035
+  stopScale: 0.05
+  minTimeScale: 0.5
+  pointBlankRange: 3
+--- !u!114 &9121223862458306237
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4331fe0d8a39c084a8b89174a5b30a5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerEnergyCue
+  energy: {fileID: 7386377996445156063}
+  soulLink: {fileID: 411154206931282239}
+  shooter: {fileID: 7236240541892571142}
+  health: {fileID: 6443333103607557257}
+  cueMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  haloRadius: 0.85
+  haloWidth: 0.05
+  haloHeight: 0.06
+  regenColor: {r: 0.3, g: 2.2, b: 2.8, a: 0.85}
+  overchargeColor: {r: 2.6, g: 4.6, b: 4.2, a: 1}
+  pulseSpeed: 3.2
+  fadeSpeed: 6
+  drySparkColor: {r: 2.2, g: 3.4, b: 4, a: 1}
+  dryRepeat: 0.16
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0
