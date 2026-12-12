@@ -100,6 +100,52 @@ namespace TheBond.Combat.Tests
         }
 
         [UnityTest]
+        public IEnumerator ValidHits_SpawnMicroBurst_AndPunchModel_WrongDomainDoesNot()
+        {
+            Freeze();
+            Disable(Find("DigitalPartner"), "PartnerAutoAttack");
+            GameObject physical = Find("PhysicalEnemy_1");
+            GameObject digital = Find("DigitalEnemy_1");
+            Component physFb = Comp(physical, "EnemyCombatFeedback");
+            Component digiFb = Comp(digital, "EnemyCombatFeedback");
+            Component physMotion = Comp(physical.transform.Find("Model").gameObject, "ProceduralModelMotion");
+            Component digiMotion = Comp(digital.transform.Find("Model").gameObject, "ProceduralModelMotion");
+            Vector3 physScale = physical.transform.Find("Model").localScale;
+            yield return null;
+
+            // Wrong-domain damage is rejected by Health and must not react.
+            Assert.IsFalse(physical.GetComponent<Health>().TryDamage(5f, DamageDomain.Digital));
+            Assert.IsFalse(digital.GetComponent<Health>().TryDamage(5f, DamageDomain.Physical));
+            yield return null;
+            Assert.AreEqual(0, (int)Prop(physFb, "HitReactions"));
+            Assert.AreEqual(0, (int)Prop(digiFb, "HitReactions"));
+            Assert.IsNull(GameObject.Find("VFX_PhysicalHitSparks(Clone)"));
+            Assert.IsNull(GameObject.Find("VFX_DigitalHitShards(Clone)"));
+
+            Assert.IsTrue(physical.GetComponent<Health>().TryDamage(5f, DamageDomain.Physical));
+            Assert.IsTrue(digital.GetComponent<Health>().TryDamage(5f, DamageDomain.Digital));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, (int)Prop(physFb, "HitReactions"));
+            Assert.AreEqual(1, (int)Prop(digiFb, "HitReactions"));
+            GameObject sparks = GameObject.Find("VFX_PhysicalHitSparks(Clone)");
+            GameObject shards = GameObject.Find("VFX_DigitalHitShards(Clone)");
+            Assert.IsNotNull(sparks, "no amber micro-spark burst on a physical hit");
+            Assert.IsNotNull(shards, "no purple micro-shard burst on a digital hit");
+            Assert.Greater(sparks.GetComponent<ParticleSystem>().particleCount, 0);
+            Assert.LessOrEqual(sparks.GetComponent<ParticleSystem>().main.maxParticles, 16, "hit burst should stay lightweight");
+            Assert.Greater((float)Prop(physMotion, "PunchAmount"), 0.02f, "physical model should recoil");
+            Assert.Greater((float)Prop(digiMotion, "PunchAmount"), 0.02f, "digital model should recoil");
+
+            yield return new WaitForSeconds(0.25f);
+            Assert.AreEqual(0f, (float)Prop(physMotion, "PunchAmount"), 0.0001f, "recoil should spring back");
+            Assert.AreEqual(physScale, physical.transform.Find("Model").localScale, "squash should settle back");
+            yield return new WaitForSeconds(0.6f);
+            Assert.IsNull(GameObject.Find("VFX_PhysicalHitSparks(Clone)"), "hit sparks should clean themselves up");
+            Assert.IsNull(GameObject.Find("VFX_DigitalHitShards(Clone)"), "hit shards should clean themselves up");
+        }
+
+        [UnityTest]
         public IEnumerator HealthBar_HiddenAtFull_ShownWhenDamaged_HiddenOnDeath()
         {
             Freeze();

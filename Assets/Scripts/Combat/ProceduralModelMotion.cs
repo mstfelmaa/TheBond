@@ -25,7 +25,15 @@ namespace TheBond.Combat
         [Tooltip("Bob: actor speed (m/s) at which the bob reaches full strength.")]
         [SerializeField, Min(0.01f)] float fullSpeed = 3f;
 
+        [Header("Hit punch")]
+        [Tooltip("Squash applied at the start of a punch (x/z grow, y shrinks by this fraction).")]
+        [SerializeField, Range(0f, 0.3f)] float punchSquash = 0.1f;
+
         Vector3 _basePosition;
+        Vector3 _baseScale;
+        Vector3 _punchOffset;     // local-space offset at the start of the current punch
+        float _punchStart = -1f;
+        float _punchDuration = 0.12f;
         Quaternion _baseRotation;
         Vector3 _lastRootPosition;
         float _phase;
@@ -37,6 +45,7 @@ namespace TheBond.Combat
         {
             _basePosition = transform.localPosition;
             _baseRotation = transform.localRotation;
+            _baseScale = transform.localScale;
             _phase = (transform.GetInstanceID() & 0xff) / 255f * Mathf.PI * 2f; // desync copies
         }
 
@@ -49,6 +58,44 @@ namespace TheBond.Combat
         {
             transform.localPosition = _basePosition;
             transform.localRotation = _baseRotation;
+            transform.localScale = _baseScale;
+        }
+
+        /// <summary>
+        /// Brief visual recoil: the model is knocked <paramref name="distance"/> metres along the world
+        /// direction, squashes a little, and springs back over <paramref name="duration"/> seconds.
+        /// Only the visual child moves; the actor root and its collider stay put.
+        /// </summary>
+        public void Punch(Vector3 worldDirection, float distance, float duration)
+        {
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude < 0.0001f) worldDirection = -Root.forward;
+            Vector3 local = transform.parent != null
+                ? transform.parent.InverseTransformDirection(worldDirection.normalized)
+                : worldDirection.normalized;
+            _punchOffset = local * distance;
+            _punchDuration = Mathf.Max(0.01f, duration);
+            _punchStart = Time.time;
+        }
+
+        /// <summary>How far the punch currently displaces the model (0 when at rest).</summary>
+        public float PunchAmount => PunchWeight() * _punchOffset.magnitude;
+
+        float PunchWeight()
+        {
+            if (_punchStart < 0f) return 0f;
+            float t = (Time.time - _punchStart) / _punchDuration;
+            if (t >= 1f) return 0f;
+            float u = 1f - t;
+            return u * u; // ease-out spring back
+        }
+
+        void ApplyPunch()
+        {
+            float w = PunchWeight();
+            transform.localPosition += _punchOffset * w;
+            float squash = punchSquash * w;
+            transform.localScale = Vector3.Scale(_baseScale, new Vector3(1f + squash, 1f - squash, 1f + squash));
         }
 
         Transform Root => transform.parent != null ? transform.parent : transform;
@@ -64,6 +111,7 @@ namespace TheBond.Combat
                 CurrentOffset = baseLift + amplitude * Mathf.Sin(_phase);
                 transform.localPosition = _basePosition + Vector3.up * CurrentOffset;
                 transform.localRotation = _baseRotation * Quaternion.Euler(0f, swayDegrees * Mathf.Sin(_phase * 0.5f), 0f);
+                ApplyPunch();
                 return;
             }
 
@@ -81,6 +129,7 @@ namespace TheBond.Combat
             CurrentOffset = -amplitude * _strength * (1f - Mathf.Abs(Mathf.Sin(_phase)));
             transform.localPosition = _basePosition + Vector3.up * CurrentOffset;
             transform.localRotation = _baseRotation * Quaternion.Euler(0f, 0f, swayDegrees * _strength * Mathf.Sin(_phase));
+            ApplyPunch();
         }
     }
 }

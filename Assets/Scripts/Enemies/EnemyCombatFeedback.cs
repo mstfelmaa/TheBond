@@ -21,6 +21,14 @@ namespace TheBond.Enemies
         [SerializeField] ParticleSystem deathBurst;
         [SerializeField] Vector3 burstOffset = new Vector3(0f, 1f, 0f);
 
+        [Header("On hit")]
+        [Tooltip("Small particle burst spawned on each accepted, non-lethal hit. Must clean itself up.")]
+        [SerializeField] ParticleSystem hitBurst;
+        [Tooltip("Visual child that recoils on hit (the Model's ProceduralModelMotion).")]
+        [SerializeField] ProceduralModelMotion recoilTarget;
+        [SerializeField, Min(0f)] float recoilDistance = 0.18f;
+        [SerializeField, Min(0.01f)] float recoilDuration = 0.12f;
+
         Health _health;
         float _lastHealth;
 
@@ -30,6 +38,39 @@ namespace TheBond.Enemies
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
             _lastHealth = _health.CurrentHealth;
             _health.Died += OnDied;
+            _pursuer = GetComponent<EnemyPursuer>();
+            if (recoilTarget == null) recoilTarget = GetComponentInChildren<ProceduralModelMotion>();
+        }
+
+        EnemyPursuer _pursuer;
+
+        /// <summary>Number of hit reactions played (for tests and debugging).</summary>
+        public int HitReactions { get; private set; }
+
+        /// <summary>Away from whoever this enemy is fighting: shots come from the player, zaps from the partner.</summary>
+        Vector3 RecoilDirection()
+        {
+            Transform target = _pursuer != null ? _pursuer.Target : null;
+            Vector3 away = target != null ? transform.position - target.position : -transform.forward;
+            away.y = 0f;
+            return away.sqrMagnitude > 0.0001f ? away.normalized : -transform.forward;
+        }
+
+        void PlayHitReaction()
+        {
+            HitReactions++;
+            if (combatAudio != null) combatAudio.Play(hitSound);
+            Vector3 away = RecoilDirection();
+            if (recoilTarget != null) recoilTarget.Punch(away, recoilDistance, recoilDuration);
+            if (hitBurst != null)
+            {
+                // Spray back towards the attacker, from the side that was hit.
+                Vector3 position = transform.position + burstOffset - away * 0.35f;
+                ParticleSystem burst = Instantiate(hitBurst, position, Quaternion.LookRotation(-away, Vector3.up));
+                var main = burst.main;
+                main.stopAction = ParticleSystemStopAction.Destroy;
+                burst.Play(true);
+            }
         }
 
         void OnDestroy()
@@ -40,8 +81,8 @@ namespace TheBond.Enemies
         void LateUpdate()
         {
             float current = _health.CurrentHealth;
-            if (current < _lastHealth && !_health.IsDead && combatAudio != null)
-                combatAudio.Play(hitSound);
+            if (current < _lastHealth && !_health.IsDead)
+                PlayHitReaction();
             _lastHealth = current;
         }
 
