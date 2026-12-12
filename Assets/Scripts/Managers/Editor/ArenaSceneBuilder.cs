@@ -389,6 +389,7 @@ namespace TheBond.Managers.EditorTools
                 var flow = new GameObject("Arena Flow").AddComponent<ArenaFlow>();
                 flow.Configure(player.GetComponent<Health>(), enemyHealth.ToArray());
                 flow.ConfigureSector(sectorTitle, nextScene, finalSector);
+                flow.ConfigureNarrative(sceneName == "FirstArena" ? 1 : sceneName == "SecondArena" ? 2 : 3, "FirstArena");
                 flow.gameObject.AddComponent<ArenaAudio>().Configure(flow);
                 flow.gameObject.AddComponent<ArenaHud>().Configure(flow);
                 EditorSceneManager.SaveScene(scene, GameSceneFolder + sceneName + ".unity");
