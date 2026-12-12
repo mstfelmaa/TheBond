@@ -14,6 +14,7 @@ namespace TheBond.Enemies
     {
         [SerializeField] Animator animator;
         [SerializeField] EnemyContactAttack contactAttack;
+        [SerializeField] EnemyRangedAttack rangedAttack;
         [SerializeField] string speedParameter = "Speed";
         [SerializeField] string attackTrigger = "Attack";
         [SerializeField] string hitTrigger = "Hit";
@@ -26,6 +27,7 @@ namespace TheBond.Enemies
         float _speed;
         float _lastHealth;
         int _lastHits;
+        int _lastShots;
 
         public float Speed => _speed;
 
@@ -34,6 +36,7 @@ namespace TheBond.Enemies
             _health = GetComponent<Health>();
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (contactAttack == null) contactAttack = GetComponent<EnemyContactAttack>();
+            if (rangedAttack == null) rangedAttack = GetComponent<EnemyRangedAttack>();
             _speedId = Animator.StringToHash(speedParameter);
             _attackId = Animator.StringToHash(attackTrigger);
             _hitId = Animator.StringToHash(hitTrigger);
@@ -80,6 +83,12 @@ namespace TheBond.Enemies
             if (contactAttack != null && contactAttack.SuccessfulHits != _lastHits)
             {
                 _lastHits = contactAttack.SuccessfulHits;
+                animator.SetTrigger(_attackId);
+            }
+
+            if (rangedAttack != null && rangedAttack.ShotsFired != _lastShots)
+            {
+                _lastShots = rangedAttack.ShotsFired;
                 animator.SetTrigger(_attackId);
             }
         }
