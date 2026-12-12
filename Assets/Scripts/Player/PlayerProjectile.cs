@@ -29,6 +29,8 @@ namespace TheBond.Player
         private Transform owner;
         private Vector3 direction = Vector3.forward;
         private float age;
+        private float maxRange = float.PositiveInfinity;
+        private float travelled;
         private int piercesLeft;
         private int bouncesLeft;
         private PlayerCombatEvents combat;
@@ -41,6 +43,10 @@ namespace TheBond.Player
         public int BouncesLeft => bouncesLeft;
         public int Bounces { get; private set; }
         public int TargetsHit { get; private set; }
+        /// <summary>Maximum distance (m) this shot travels before it fades (Infinity = lifetime only).</summary>
+        public float MaxRange => maxRange;
+        /// <summary>Distance (m) travelled so far, ricochets included.</summary>
+        public float Travelled => travelled;
         /// <summary>Soul Overcharge: hits actors of either domain (Health.TryDamageAnyDomain).</summary>
         public bool IsSoulCharged { get; private set; }
 
@@ -68,6 +74,9 @@ namespace TheBond.Player
             }
         }
 
+        /// <summary>Caps the shot's travel distance (call after Launch), e.g. short-range Shotgun pellets.</summary>
+        public void SetMaxRange(float meters) => maxRange = meters > 0f ? meters : float.PositiveInfinity;
+
         public void Launch(Transform shooter, Vector3 worldDirection, DamageDomain shotDomain, float shotDamage)
         {
             Launch(shooter, worldDirection, shotDomain, shotDamage, 0, 0);
@@ -88,15 +97,17 @@ namespace TheBond.Player
             damage = shotDamage;
             transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
             age = 0f;
+            travelled = 0f;
+            maxRange = float.PositiveInfinity;
         }
 
         private void Update()
         {
             float dt = Time.deltaTime;
             age += dt;
-            if (age >= lifetime) { Destroy(gameObject); return; }
+            if (age >= lifetime || travelled >= maxRange - 0.0001f) { Destroy(gameObject); return; }
 
-            float step = speed * dt;
+            float step = Mathf.Min(speed * dt, maxRange - travelled);
             Vector3 origin = transform.position;
             int count = Physics.SphereCastNonAlloc(origin, radius, direction, hits, step, ~0, QueryTriggerInteraction.Ignore);
             SortByDistance(count);
@@ -128,6 +139,7 @@ namespace TheBond.Player
                 }
                 else if (bouncesLeft > 0 && hits[i].distance > 0f)
                 {
+                    travelled += hits[i].distance;
                     Ricochet(origin, hits[i]);
                     return;
                 }
@@ -138,6 +150,7 @@ namespace TheBond.Player
             }
 
             transform.position = origin + direction * step;
+            travelled += step;
         }
 
         private void Ricochet(Vector3 origin, RaycastHit hit)

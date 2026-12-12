@@ -9,7 +9,8 @@ namespace TheBond.Player
     /// Primary weapon loadout. On enable it equips <see cref="RunEconomy.EquippedWeapon"/>; keys 1 / 2 / 3 switch to the
     /// Handgun / Shotgun / Melee Blade if <see cref="RunEconomy"/> has it unlocked (locked weapons are ignored).
     /// Switching sets PlayerShooter's weapon, shows that weapon's model in the hand socket (one model active at a
-    /// time), moves the muzzle to the model's barrel and hides the aim laser for the blade.
+    /// time), moves the muzzle to the model's barrel and hides the aim laser for the blade. The weapon also picks the
+    /// right-click skill (PlayerAltFire): Handgun Rail Piercer, Shotgun Concussion Blast, Blade Whirlwind Plasma Slash.
     /// </summary>
     [DefaultExecutionOrder(-10)] // before PlayerShooter/HUD read the weapon
     public class PlayerWeaponLoadout : MonoBehaviour
@@ -40,6 +41,11 @@ namespace TheBond.Player
         /// <summary>The hand model shown for the current weapon (may be null if unassigned).</summary>
         public GameObject ActiveModel => ModelFor(CurrentWeapon);
         public int SwitchCount { get; private set; }
+        /// <summary>Right-click skill of the current weapon (Rail Piercer / Concussion Blast / Whirlwind Plasma Slash).</summary>
+        public AltSkill CurrentAltSkill => PlayerAltFire.SkillFor(CurrentWeapon);
+        /// <summary>HUD label for a weapon's right-click skill.</summary>
+        public static string AltSkillName(WeaponId weapon) =>
+            weapon == WeaponId.Shotgun ? "Concussion Blast" : weapon == WeaponId.MeleeBlade ? "Whirlwind Plasma Slash" : "Overcharged Rail Piercer";
 
         /// <summary>Raised after the loadout switched weapon (and model).</summary>
         public event Action<WeaponId> Switched;

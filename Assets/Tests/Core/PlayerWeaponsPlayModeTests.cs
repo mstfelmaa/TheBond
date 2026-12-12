@@ -200,7 +200,7 @@ namespace TheBond.Tests.Core
             var shooter = player.GetComponent<PlayerShooter>();
             var audio = player.GetComponentInChildren<PlayerAudio>();
             var recoil = player.GetComponentInChildren<PlayerGunRecoil>();
-            var target = Target(new Vector3(1400f, 1f, 3.6f), new Vector3(2.2f, 2.6f, 1f));
+            var target = Target(new Vector3(1400f, 1f, 3.6f), new Vector3(3.2f, 2.6f, 1f));
             int fired = 0;
             shooter.Fired += _ => fired++;
             player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(1400f, 1.3f, 30f));
@@ -208,7 +208,7 @@ namespace TheBond.Tests.Core
             yield return null;
 
             Assert.AreEqual(WeaponId.Shotgun, shooter.CurrentWeapon, "loadout equips RunEconomy.EquippedWeapon");
-            Assert.AreEqual(14f, shooter.EffectivePelletDamage, 1e-4f);
+            Assert.AreEqual(10f, shooter.EffectivePelletDamage, 1e-4f);
             Assert.AreEqual(0.62f / 1.3f, shooter.EffectiveFireInterval, 1e-4f, "OverclockedCadence shortens the shotgun cooldown");
 
             PlayerProjectile centre = shooter.TryFire();
@@ -217,12 +217,12 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(5, shooter.LastVolley.Count, "5 pellets");
             Assert.IsTrue(shooter.LastVolley.Contains(centre));
             var angles = shooter.LastVolley.Select(p => Vector3.SignedAngle(centre.Direction, p.Direction, Vector3.up)).OrderBy(a => a).ToArray();
-            float[] expected = { -12f, -6f, 0f, 6f, 12f };
-            for (int i = 0; i < 5; i++) Assert.AreEqual(expected[i], angles[i], 0.05f, "24 degree flat cone");
+            float[] expected = { -20f, -10f, 0f, 10f, 20f };
+            for (int i = 0; i < 5; i++) Assert.AreEqual(expected[i], angles[i], 0.05f, "40 degree flat cone");
             foreach (var p in shooter.LastVolley)
             {
                 Assert.AreEqual(DamageDomain.Physical, p.Domain);
-                Assert.AreEqual(14f, p.Damage, 1e-4f);
+                Assert.AreEqual(10f, p.Damage, 1e-4f);
                 Assert.AreEqual(1, p.PiercesLeft, "PiercingRail applies to pellets");
                 Assert.AreEqual(1, p.BouncesLeft, "RicochetRounds applies to pellets");
                 Assert.AreEqual(0f, p.Direction.y, 1e-4f);
@@ -233,7 +233,7 @@ namespace TheBond.Tests.Core
             Assert.IsNull(shooter.TryFire(), "0.62 s cooldown");
 
             yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(100f - 5f * 14f, target.CurrentHealth, 1e-3f, "all 5 pellets land point-blank: 70 damage");
+            Assert.AreEqual(100f - 5f * 10f, target.CurrentHealth, 1e-3f, "all 5 pellets land point-blank: 50 damage");
 
             yield return new WaitForSeconds(0.25f);
             Assert.IsNotNull(shooter.TryFire(), "ready again after the (overclocked) cooldown");
@@ -277,8 +277,8 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(1, slashed);
             Assert.AreEqual(0, fired, "the blade fires no bolts");
             Assert.AreEqual(2, hitsReported);
-            Assert.AreEqual(100f - 48f, ahead.CurrentHealth, 1e-3f);
-            Assert.AreEqual(100f - 48f, angled.CurrentHealth, 1e-3f, "the 110 degree arc covers targets off the aim line");
+            Assert.AreEqual(100f - 36f, ahead.CurrentHealth, 1e-3f);
+            Assert.AreEqual(100f - 36f, angled.CurrentHealth, 1e-3f, "the 110 degree arc covers targets off the aim line");
             Assert.AreEqual(100f, behind.CurrentHealth);
             Assert.AreEqual(100f, tooFar.CurrentHealth, "2.9 m reach");
             Assert.AreEqual(100f, side.CurrentHealth);
@@ -295,7 +295,7 @@ namespace TheBond.Tests.Core
 
             yield return new WaitForSeconds(0.25f);
             Assert.IsTrue(shooter.TryAttack());
-            Assert.AreEqual(100f - 96f, ahead.CurrentHealth, 1e-3f);
+            Assert.AreEqual(100f - 72f, ahead.CurrentHealth, 1e-3f);
         }
 
         [UnityTest]
@@ -311,7 +311,7 @@ namespace TheBond.Tests.Core
             var effects = player.GetComponent<PlayerUpgradeEffects>();
             var stats = player.GetComponent<PlayerStats>();
             var combat = player.GetComponent<PlayerCombatEvents>();
-            var weak = Target(new Vector3(x, 1f, 1.8f), new Vector3(0.6f, 2.6f, 0.6f), 40f);
+            var weak = Target(new Vector3(x, 1f, 1.8f), new Vector3(0.6f, 2.6f, 0.6f), 30f);
             var bystander = Target(new Vector3(x + 1.6f, 1f, 3.2f), new Vector3(0.6f, 2.6f, 0.6f)); // outside the blade, inside the blast
             var kills = new List<PlayerDamageSource>();
             combat.Killed += (_, __, s) => kills.Add(s);

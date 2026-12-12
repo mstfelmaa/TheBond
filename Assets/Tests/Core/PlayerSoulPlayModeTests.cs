@@ -231,17 +231,17 @@ namespace TheBond.Tests.Core
             Assert.IsNotNull(bolt);
             Assert.IsTrue(bolt.IsSoulCharged, "bolts are Soul-charged");
             yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(100f - 25f, digital.CurrentHealth, 1e-3f, "Soul-charged bolt hits Digital");
+            Assert.AreEqual(100f - 18f, digital.CurrentHealth, 1e-3f, "Soul-charged bolt hits Digital");
             Object.Destroy(digital.gameObject);
 
             // Soul-charged pellets.
-            var physical = Target(new Vector3(p.x, 1f, p.z + 4f), new Vector3(2.2f, 2.6f, 0.6f), 200f, DamageDomain.Physical);
+            var physical = Target(new Vector3(p.x, 1f, p.z + 4f), new Vector3(3.2f, 2.6f, 0.6f), 200f, DamageDomain.Physical);
             yield return null;
             shooter.SetWeapon(WeaponId.Shotgun);
             Assert.IsNotNull(shooter.TryFire());
             Assert.IsTrue(shooter.LastVolley.All(v => v.IsSoulCharged), "pellets are Soul-charged");
             yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(200f - 70f, physical.CurrentHealth, 1e-3f, "and still hit Physical");
+            Assert.AreEqual(200f - 50f, physical.CurrentHealth, 1e-3f, "and still hit Physical");
             Object.Destroy(physical.gameObject);
 
             // Soul-charged blade cuts both layers.
@@ -252,8 +252,8 @@ namespace TheBond.Tests.Core
             yield return new WaitForSeconds(0.65f);
             Assert.IsTrue(link.IsSoulOvercharged);
             Assert.IsTrue(shooter.TryAttack());
-            Assert.AreEqual(100f - 48f, bladeDigital.CurrentHealth, 1e-3f, "Soul blade hits Digital");
-            Assert.AreEqual(100f - 48f, bladePhysical.CurrentHealth, 1e-3f, "and Physical");
+            Assert.AreEqual(100f - 36f, bladeDigital.CurrentHealth, 1e-3f, "Soul blade hits Digital");
+            Assert.AreEqual(100f - 36f, bladePhysical.CurrentHealth, 1e-3f, "and Physical");
             Assert.IsNotNull(Object.FindObjectsByType<PlayerFadeLine>(FindObjectsSortMode.None).FirstOrDefault(f => f.name == "VFX_BladeSlashSoul"), "cyan-gold slash");
         }
 
@@ -305,23 +305,23 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(16f, ammo.CurrentAmmo, 1e-4f, "starts full");
             Assert.AreEqual(1f, ammo.AmmoNormalized, 1e-4f);
             Assert.IsFalse(ammo.IsNearPartner, "10 m away");
-            Assert.AreEqual(1f, ammo.CostFor(WeaponId.Handgun));
-            Assert.AreEqual(3f, ammo.CostFor(WeaponId.Shotgun));
+            Assert.AreEqual(2f, ammo.CostFor(WeaponId.Handgun));
+            Assert.AreEqual(5f, ammo.CostFor(WeaponId.Shotgun));
             Assert.AreEqual(0f, ammo.CostFor(WeaponId.MeleeBlade));
 
             Assert.IsNotNull(shooter.TryFire());
-            Assert.AreEqual(15f, ammo.CurrentAmmo, 1e-3f, "pistol costs 1");
+            Assert.AreEqual(14f, ammo.CurrentAmmo, 1e-3f, "pistol costs 2");
 
             ammo.SetAmmo(2f);
             shooter.SetWeapon(WeaponId.Shotgun);
             yield return new WaitForSeconds(0.25f);
             ammo.SetAmmo(2f);
-            Assert.IsNull(shooter.TryFire(), "shotgun needs 3");
+            Assert.IsNull(shooter.TryFire(), "shotgun needs 5");
             Assert.AreEqual(1, ammo.DryFireCount);
             Assert.AreEqual(2f, ammo.CurrentAmmo, 1e-3f, "a refused shot spends nothing");
-            ammo.SetAmmo(3f);
+            ammo.SetAmmo(5f);
             Assert.IsNotNull(shooter.TryFire());
-            Assert.AreEqual(0f, ammo.CurrentAmmo, 1e-3f, "shotgun costs 3");
+            Assert.AreEqual(0f, ammo.CurrentAmmo, 1e-3f, "shotgun costs 5");
 
             shooter.SetWeapon(WeaponId.MeleeBlade);
             yield return new WaitForSeconds(0.65f); // shotgun cooldown carries over
@@ -401,8 +401,8 @@ namespace TheBond.Tests.Core
                 player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(x, 1f, 20f));
                 yield return null;
                 Assert.IsTrue(shooter.TryAttack());
-                Assert.AreEqual(500f - 48f * 2.5f, boss.CurrentHealth, 1e-3f, "x2.5 on a staggered boss");
-                Assert.AreEqual(100f - 48f, grunt.CurrentHealth, 1e-3f);
+                Assert.AreEqual(500f - 36f * 2.5f, boss.CurrentHealth, 1e-3f, "x2.5 on a staggered boss");
+                Assert.AreEqual(100f - 36f, grunt.CurrentHealth, 1e-3f);
 
                 PlayerCombatEvents.SetMeleeBonusMultiplier(_ => -3f);
                 Assert.AreEqual(1f, PlayerCombatEvents.MeleeBonusFor(boss), "invalid multipliers count as 1");

@@ -53,7 +53,7 @@ namespace TheBond.Player
         [SerializeField] private WeaponId weapon = WeaponId.Handgun;
 
         [Header("Handgun")]
-        [SerializeField, Min(0f)] private float damage = 25f;
+        [SerializeField, Min(0f)] private float damage = 18f;
         [SerializeField, Min(0.01f)] private float fireInterval = 0.2f;
         [Tooltip("Aim points closer to the muzzle than this use the body's aim direction instead of converging.")]
         [SerializeField, Min(0f)] private float minConvergeDistance = 1f;
@@ -61,14 +61,16 @@ namespace TheBond.Player
         [Header("Shotgun")]
         [SerializeField, Min(1)] private int pelletCount = 5;
         [Tooltip("Total horizontal cone, edge to edge (degrees).")]
-        [SerializeField, Range(0f, 90f)] private float spreadDegrees = 24f;
-        [SerializeField, Min(0f)] private float pelletDamage = 14f;
+        [SerializeField, Range(0f, 90f)] private float spreadDegrees = 40f;
+        [SerializeField, Min(0f)] private float pelletDamage = 10f;
+        [Tooltip("Max pellet travel (m): a close-quarters punch, never a sniper.")]
+        [SerializeField, Min(0.5f)] private float shotgunRange = 8f;
         [SerializeField, Min(0.01f)] private float shotgunInterval = 0.62f;
 
         [Header("Melee Blade")]
         [SerializeField, Min(0.1f)] private float bladeReach = 2.9f;
         [SerializeField, Range(1f, 360f)] private float bladeArcDegrees = 110f;
-        [SerializeField, Min(0f)] private float bladeDamage = 48f;
+        [SerializeField, Min(0f)] private float bladeDamage = 36f;
         [SerializeField, Min(0.01f)] private float bladeInterval = 0.34f;
         [Tooltip("Height of the slash above the feet (metres).")]
         [SerializeField, Min(0f)] private float bladeHeight = 1.1f;
@@ -104,6 +106,8 @@ namespace TheBond.Player
         public int PelletCount => pelletCount;
         public float SpreadDegrees => spreadDegrees;
         public float PelletDamage => pelletDamage;
+        /// <summary>Max travel of a Shotgun pellet (m).</summary>
+        public float ShotgunRange => shotgunRange;
         public float BladeReach => bladeReach;
         public float BladeArcDegrees => bladeArcDegrees;
         public float BladeDamage => bladeDamage;
@@ -199,6 +203,7 @@ namespace TheBond.Player
                 {
                     float angle = n == 1 ? 0f : Mathf.Lerp(-spreadDegrees * 0.5f, spreadDegrees * 0.5f, i / (float)(n - 1));
                     PlayerProjectile p = Spawn(origin, Quaternion.AngleAxis(angle, Vector3.up) * dir, EffectivePelletDamage);
+                    p.SetMaxRange(shotgunRange);
                     if (i == n / 2) centre = p;
                 }
             }

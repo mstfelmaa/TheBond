@@ -83,11 +83,11 @@ namespace TheBond.Tests.Core
             var target = Target(new Vector3(740.1f, 1.1f, 6f));
             yield return null;
             player.GetComponent<PlayerStats>().AddStatus(PlayerStatusPresets.DamageUp25);
-            Assert.AreEqual(31.25f, player.GetComponent<PlayerShooter>().EffectiveDamage, 1e-4f);
+            Assert.AreEqual(22.5f, player.GetComponent<PlayerShooter>().EffectiveDamage, 1e-4f);
             player.GetComponent<PlayerAim>().SetAimPoint(new Vector3(740.1f, 1.1f, 6f));
             Assert.IsNotNull(player.GetComponent<PlayerShooter>().TryFire());
             yield return new WaitForSeconds(0.5f);
-            Assert.AreEqual(100f - 31.25f, target.CurrentHealth, 1e-3f, "+25% DMG applied to the shot");
+            Assert.AreEqual(100f - 22.5f, target.CurrentHealth, 1e-3f, "+25% DMG applied to the shot");
         }
 
         [UnityTest]
@@ -144,11 +144,11 @@ namespace TheBond.Tests.Core
             var motor = player.GetComponent<PlayerMotor>();
             yield return null;
             player.GetComponent<PlayerStats>().AddStatus(PlayerStatusPresets.RapidDash);
-            Assert.AreEqual(0.8f * 0.6f, motor.EffectiveDashCooldown, 1e-4f);
+            Assert.AreEqual(1.25f * 0.6f, motor.EffectiveDashCooldown, 1e-4f);
             Assert.IsTrue(motor.TryDash(Vector3.right));
-            Assert.AreEqual(0.48f, motor.DashCooldownRemaining, 1e-4f);
-            yield return new WaitForSeconds(0.55f);
-            Assert.IsTrue(motor.CanDash, "rapid dash is ready before the base 0.8 s");
+            Assert.AreEqual(0.75f, motor.DashCooldownRemaining, 1e-4f);
+            yield return new WaitForSeconds(0.85f);
+            Assert.IsTrue(motor.CanDash, "rapid dash is ready before the base 1.25 s");
         }
 
         [UnityTest]

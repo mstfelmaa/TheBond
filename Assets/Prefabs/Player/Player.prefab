@@ -251,7 +251,7 @@ MonoBehaviour:
   gravity: 20
   dashSpeed: 16
   dashDuration: 0.15
-  dashCooldown: 0.8
+  dashCooldown: 1.25
   dashIFrames: 0.22
   moveAction:
     m_Name: Move
@@ -378,16 +378,16 @@ MonoBehaviour:
   soulLink: {fileID: 411154206931282239}
   domain: 0
   weapon: 0
-  damage: 25
+  damage: 18
   fireInterval: 0.2
   minConvergeDistance: 1
   pelletCount: 5
-  spreadDegrees: 24
-  pelletDamage: 14
+  spreadDegrees: 40
+  pelletDamage: 10
   shotgunInterval: 0.62
   bladeReach: 2.9
   bladeArcDegrees: 110
-  bladeDamage: 48
+  bladeDamage: 36
   bladeInterval: 0.34
   bladeHeight: 1.1
   lungeDistance: 0.35
@@ -783,8 +783,8 @@ MonoBehaviour:
   stats: {fileID: 3957859338661685488}
   recoil: {fileID: 6154587792517061602}
   domain: 0
-  damage: 60
-  cooldown: 1.6
+  damage: 45
+  cooldown: 3.2
   range: 30
   radius: 0.3
   maxTargets: 6
@@ -988,8 +988,8 @@ MonoBehaviour:
   soulLink: {fileID: 411154206931282239}
   health: {fileID: 6443333103607557257}
   maxAmmo: 16
-  handgunCost: 1
-  shotgunCost: 3
+  handgunCost: 2
+  shotgunCost: 5
   bladeCost: 0
   regenNear: 8
   regenFar: 2

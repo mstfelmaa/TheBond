@@ -135,7 +135,7 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(expected, Vector3.Angle(shot.transform.forward, Vector3.forward), 0.02f, "shot converges by the muzzle's real offset");
             Assert.That(Mathf.Abs(spawn.x - 60f), Is.LessThan(0.3f), "muzzle sits near the body centre line");
             yield return new WaitForSeconds(0.6f);
-            Assert.AreEqual(75f, target.CurrentHealth, 0.001f);
+            Assert.AreEqual(100f - 18f, target.CurrentHealth, 0.001f);
         }
 
         [UnityTest]

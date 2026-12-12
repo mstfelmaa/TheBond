@@ -26,7 +26,7 @@ namespace TheBond.Player
         [Header("Dash")]
         [SerializeField, Min(0f)] private float dashSpeed = 16f;
         [SerializeField, Min(0.01f)] private float dashDuration = 0.15f;
-        [SerializeField, Min(0f)] private float dashCooldown = 0.8f;
+        [SerializeField, Min(0f)] private float dashCooldown = 1.25f;
         [Tooltip("Seconds of invulnerability from dash start (Health.IsInvulnerable). 0 = none.")]
         [SerializeField, Min(0f)] private float dashIFrames = 0.22f;
 

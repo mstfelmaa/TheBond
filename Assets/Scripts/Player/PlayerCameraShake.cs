@@ -35,6 +35,12 @@ namespace TheBond.Player
         [Header("Rail Piercer")]
         [SerializeField, Min(0f)] private float railIntensity = 0.24f;
         [SerializeField, Min(0f)] private float railDuration = 0.2f;
+        [Header("Concussion Blast")]
+        [SerializeField, Min(0f)] private float concussionIntensity = 0.38f;
+        [SerializeField, Min(0f)] private float concussionDuration = 0.3f;
+        [Header("Whirlwind")]
+        [SerializeField, Min(0f)] private float whirlIntensity = 0.16f;
+        [SerializeField, Min(0f)] private float whirlDuration = 0.16f;
         [Header("Bond Sync")]
         [SerializeField, Min(0f)] private float syncIntensity = 0.14f;
         [SerializeField, Min(0f)] private float syncDuration = 0.25f;
@@ -77,7 +83,7 @@ namespace TheBond.Player
             if (shooter != null) { shooter.Fired += HandleFired; shooter.Slashed += HandleSlash; }
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleDamaged;
-            if (altFire != null) altFire.Fired += HandleRail;
+            if (altFire != null) { altFire.Fired += HandleRail; altFire.Concussed += HandleConcussion; altFire.Whirled += HandleWhirl; }
             if (bondSync != null) bondSync.SyncTriggered += HandleSync;
         }
 
@@ -87,7 +93,7 @@ namespace TheBond.Player
             if (shooter != null) { shooter.Fired -= HandleFired; shooter.Slashed -= HandleSlash; }
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleDamaged;
-            if (altFire != null) altFire.Fired -= HandleRail;
+            if (altFire != null) { altFire.Fired -= HandleRail; altFire.Concussed -= HandleConcussion; altFire.Whirled -= HandleWhirl; }
             if (bondSync != null) bondSync.SyncTriggered -= HandleSync;
         }
 
@@ -100,6 +106,8 @@ namespace TheBond.Player
         private void HandleDash(Vector3 _) => Shake(dashIntensity, dashDuration);
         private void HandleDamaged(float _) => Shake(damageIntensity, damageDuration);
         private void HandleRail(RailShot _) => Shake(railIntensity, railDuration);
+        private void HandleConcussion(ConcussionBlast _) => Shake(concussionIntensity, concussionDuration);
+        private void HandleWhirl(WhirlwindSlash _) => Shake(whirlIntensity, whirlDuration);
         private void HandleSync(BondSyncTier _) => Shake(syncIntensity, syncDuration);
 
         private void Shake(float intensity, float duration)

@@ -223,8 +223,8 @@ namespace TheBond.Tests.Core
             alt.Fired += _ => fired++;
             Assert.IsTrue(alt.TryFire());
             Assert.AreEqual(1, fired);
-            Assert.AreEqual(100f - 60f, a.CurrentHealth, 1e-3f, "first Physical enemy");
-            Assert.AreEqual(100f - 60f, b.CurrentHealth, 1e-3f, "pierced second Physical enemy");
+            Assert.AreEqual(100f - 45f, a.CurrentHealth, 1e-3f, "first Physical enemy");
+            Assert.AreEqual(100f - 45f, b.CurrentHealth, 1e-3f, "pierced second Physical enemy");
             Assert.AreEqual(100f, digital.CurrentHealth, "passes through Digital");
             Assert.AreEqual(100f, behind.CurrentHealth, "wall stops the rail");
             Assert.AreEqual(2, alt.LastShot.TargetsHit);
@@ -241,7 +241,8 @@ namespace TheBond.Tests.Core
             yield return new WaitForSeconds(alt.Cooldown * 0.6f);
             Assert.AreEqual(0f, alt.AltFireCooldownNormalized);
             Assert.IsTrue(alt.TryFire());
-            Assert.IsTrue(a.IsDead && b.IsDead, "second rail kills both (60 + 60)");
+            Assert.AreEqual(100f - 90f, a.CurrentHealth, 1e-3f, "second rail: 45 + 45");
+            Assert.AreEqual(100f - 90f, b.CurrentHealth, 1e-3f);
         }
 
         // ---------- Bond Sync ----------
@@ -277,7 +278,7 @@ namespace TheBond.Tests.Core
             float before = sync.BondSyncCharge01;
             Assert.IsNotNull(shooter.TryFire());
             yield return new WaitForSeconds(0.4f);
-            Assert.AreEqual(75f, t2.CurrentHealth, 1e-3f);
+            Assert.AreEqual(100f - 18f, t2.CurrentHealth, 1e-3f);
             Assert.Greater(sync.BondSyncCharge01, before, "bolt hit charged Bond Sync");
 
             // High Bond: overdrive + healing pulse.
@@ -306,7 +307,7 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(BondSyncTier.Low, fired[1]);
             Assert.AreEqual(60f, health.CurrentHealth, 1e-3f, "no heal at Low Bond");
             Assert.IsTrue(stats.HasStatus(PlayerStatusPresets.ColdProtocol.Id));
-            Assert.AreEqual(25f * 1.6f, shooter.EffectiveDamage, 1e-3f, "Cold Protocol boosts solo damage");
+            Assert.AreEqual(18f * 1.6f, shooter.EffectiveDamage, 1e-3f, "Cold Protocol boosts solo damage");
 
             sync.ApplyBondTier(50);
             Assert.AreEqual(BondSyncTier.Mid, sync.Tier);
@@ -366,7 +367,7 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(1, audio.RicochetPlays);
             if (bolt != null) Assert.AreEqual(0, bolt.BouncesLeft);
             yield return new WaitForSeconds(0.6f);
-            Assert.AreEqual(75f, behind.CurrentHealth, 1e-3f, "bounced bolt hits the target behind the player");
+            Assert.AreEqual(100f - 18f, behind.CurrentHealth, 1e-3f, "bounced bolt hits the target behind the player");
             Assert.AreEqual(1, ricochets, "only one bounce");
         }
 
@@ -384,14 +385,14 @@ namespace TheBond.Tests.Core
 
             Assert.IsNotNull(shooter.TryFire());
             yield return new WaitForSeconds(0.6f);
-            Assert.AreEqual(75f, first.CurrentHealth, 1e-3f);
+            Assert.AreEqual(100f - 18f, first.CurrentHealth, 1e-3f);
             Assert.AreEqual(100f, second.CurrentHealth, "plain bolt stops at the first enemy");
 
             player.GetComponent<PlayerStats>().AddStatus(PlayerStatusPresets.PiercingRail);
             Assert.IsNotNull(shooter.TryFire());
             yield return new WaitForSeconds(0.6f);
-            Assert.AreEqual(50f, first.CurrentHealth, 1e-3f);
-            Assert.AreEqual(75f, second.CurrentHealth, 1e-3f, "pierced +1");
+            Assert.AreEqual(100f - 36f, first.CurrentHealth, 1e-3f);
+            Assert.AreEqual(100f - 18f, second.CurrentHealth, 1e-3f, "pierced +1");
             Assert.AreEqual(100f, third.CurrentHealth, "only +1");
         }
 
@@ -402,7 +403,7 @@ namespace TheBond.Tests.Core
             var player = SpawnPlayer(new Vector3(x, 0f, 0f));
             var fx = player.GetComponent<PlayerUpgradeEffects>();
             var shooter = player.GetComponent<PlayerShooter>();
-            var victim = Target(new Vector3(x, 1.1f, 6f), maxHealth: 20f);
+            var victim = Target(new Vector3(x, 1.1f, 6f), maxHealth: 15f);
             var neighbour = Target(new Vector3(x + 2f, 1.1f, 6f), maxHealth: 20f);
             var farther = Target(new Vector3(x + 4.2f, 1.1f, 6f));
             var digital = Target(new Vector3(x - 2f, 1.1f, 6f), domain: DamageDomain.Digital);
