@@ -69,11 +69,22 @@ namespace TheBond.Combat.Tests
 
         static void Target(GameObject enemy, Transform t) => Call(enemy.GetComponent("EnemyPursuer"), "SetTarget", t);
 
-        [SetUp]
-        public void NewScene()
+        [UnitySetUp]
+        public IEnumerator NewScene()
         {
             _scene = SceneManager.CreateScene("CombatVariety_" + System.Guid.NewGuid().ToString("N"));
             SceneManager.SetActiveScene(_scene);
+            // Unload whatever earlier tests left loaded (e.g. CombatTest with its damage fixtures),
+            // so these tests run in an isolated, empty world.
+            var others = new List<Scene>();
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene sc = SceneManager.GetSceneAt(i);
+                if (sc != _scene && sc.isLoaded) others.Add(sc);
+            }
+            foreach (Scene sc in others)
+                yield return SceneManager.UnloadSceneAsync(sc);
+            yield return null;
         }
 
         [UnityTearDown]
@@ -235,6 +246,82 @@ namespace TheBond.Combat.Tests
             Assert.IsTrue(enemy.GetComponent<Health>().TryDamage(1000f, DamageDomain.Physical));
             yield return null;
             Assert.IsFalse(agent.enabled, "agent stops cleanly on death");
+        }
+
+        static bool InState(Animator a, string state)
+        {
+            int h = Animator.StringToHash(state);
+            return a.GetCurrentAnimatorStateInfo(0).shortNameHash == h
+                || (a.IsInTransition(0) && a.GetNextAnimatorStateInfo(0).shortNameHash == h);
+        }
+
+        [UnityTest]
+        public IEnumerator RangedModel_Humanoid_ShootsHitsAndDiesWithAnimations()
+        {
+            GameObject player = Actor("Player", new Vector3(0f, 0f, 9f), DamageDomain.Physical);
+            GameObject enemy = Spawn(Ranged, Vector3.zero);
+            Target(enemy, player.transform);
+            Transform model = enemy.transform.Find("Model");
+            Assert.AreEqual(1, model.childCount, "only the ranged model should sit under Model");
+            Animator a = model.GetComponentInChildren<Animator>();
+            Assert.IsNotNull(a);
+            Assert.AreEqual("CHR_Anim_RangedEnemy", a.gameObject.name);
+            Assert.AreEqual("AC_RangedEnemy", a.runtimeAnimatorController.name);
+            Assert.IsTrue(a.isHuman);
+            Assert.IsFalse(a.applyRootMotion);
+            foreach (string st in new[] { "Idle", "Walk", "Run", "Shoot", "Hit", "Death" })
+                Assert.IsTrue(a.HasState(0, Animator.StringToHash(st)), $"AC_RangedEnemy lacks {st}");
+            Transform muzzle = enemy.transform.Find("Muzzle");
+            Assert.That(muzzle.localPosition.y, Is.InRange(1.15f, 1.55f), "muzzle at chest/weapon height");
+            Assert.Greater(muzzle.localPosition.z, 0.3f, "muzzle in front (+Z)");
+            Assert.AreEqual(Vector3.forward, muzzle.localRotation * Vector3.forward);
+
+            Component attack = enemy.GetComponent("EnemyRangedAttack");
+            bool sawShoot = false;
+            for (float t = 0f; t < 6f && !sawShoot; t += Time.deltaTime)
+            {
+                yield return null;
+                if ((int)Get(attack, "ShotsFired") > 0) sawShoot |= InState(a, "Shoot");
+            }
+            Assert.IsTrue(sawShoot, "Shoot should play when the unit fires");
+
+            Health h = enemy.GetComponent<Health>();
+            yield return new WaitForSeconds(0.8f);
+            Assert.IsTrue(h.TryDamage(5f, DamageDomain.Physical));
+            bool sawHit = false;
+            for (float t = 0f; t < 0.3f && !sawHit; t += Time.deltaTime) { yield return null; sawHit = InState(a, "Hit"); }
+            Assert.IsTrue(sawHit, "Hit should play on damage");
+            Assert.IsTrue(h.TryDamage(1000f, DamageDomain.Physical));
+            bool sawDeath = false;
+            for (float t = 0f; t < 0.3f && !sawDeath; t += Time.deltaTime) { yield return null; sawDeath = InState(a, "Death"); }
+            Assert.IsTrue(sawDeath, "Death should play on death");
+        }
+
+        [UnityTest]
+        public IEnumerator FastDigitalModel_IsTheDart_WithHoverAndMagentaGlow()
+        {
+            GameObject enemy = Spawn(Fast, Vector3.zero);
+            Transform model = enemy.transform.Find("Model");
+            Assert.AreEqual(Vector3.one, model.localScale);
+            Assert.IsNull(model.GetComponent<MeshRenderer>(), "old placeholder mesh removed");
+            Assert.AreEqual(1, model.childCount);
+            Assert.AreEqual("CHR_EnemyDigital_Fast", model.GetChild(0).name);
+            Assert.IsNotNull(model.GetComponent("ProceduralModelMotion"), "keeps hover/bank motion");
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            Assert.AreEqual(1, renderers.Length);
+            float maxEmission = 0f;
+            foreach (var m in renderers[0].sharedMaterials)
+            {
+                StringAssert.StartsWith("M_Chr_DigitalFast_", m.name);
+                if (m.IsKeywordEnabled("_EMISSION")) maxEmission = Mathf.Max(maxEmission, m.GetColor("_EmissionColor").maxColorComponent);
+            }
+            Assert.Greater(maxEmission, 1f, "dart should keep its HDR glow");
+            Vector3 start = model.localPosition;
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreNotEqual(start, model.localPosition, "model should hover");
+            Assert.IsTrue(enemy.GetComponent<Health>().TryDamage(5f, DamageDomain.Digital));
+            yield return null;
+            Assert.IsTrue((bool)Get(enemy.GetComponent("EnemyHitFlash"), "IsFlashing"), "hit flash works on the dart");
         }
 
         [UnityTest]
