@@ -15,6 +15,8 @@ namespace TheBond.Tests.Core
 
         public static IEnumerator LoadIsolated()
         {
+            // A saved loadout (e.g. Shotgun equipped while playing) must not leak into tests that expect the Handgun.
+            TheBond.Shared.RunEconomy.ResetMetaForTests();
             Scene isolated = SceneManager.CreateScene("CoreTest_Isolated_" + (++counter));
             SceneManager.SetActiveScene(isolated);
             for (int i = SceneManager.sceneCount - 1; i >= 0; i--)

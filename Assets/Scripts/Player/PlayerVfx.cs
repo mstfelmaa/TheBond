@@ -51,6 +51,23 @@ namespace TheBond.Player
             return fx;
         }
 
+        /// <summary>A flat arc on XZ around center, facing forward, spanning arcDegrees at the given radius (blade slash).</summary>
+        public static PlayerFadeLine Arc(string name, Material baseMaterial, Color hdrColor, Vector3 center, Vector3 forward,
+            float radius, float arcDegrees, float width, float life)
+        {
+            const int segments = 18;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+            forward.Normalize();
+            var pts = new Vector3[segments + 1];
+            for (int i = 0; i <= segments; i++)
+            {
+                float a = Mathf.Lerp(-arcDegrees * 0.5f, arcDegrees * 0.5f, i / (float)segments);
+                pts[i] = center + Quaternion.AngleAxis(a, Vector3.up) * forward * radius;
+            }
+            return Line(name, baseMaterial, hdrColor, pts, width, life);
+        }
+
         /// <summary>Spark streaks bursting from a point, biased along the surface normal.</summary>
         public static void Sparks(Material baseMaterial, Color hdrColor, Vector3 point, Vector3 normal, int count, float length, float life)
         {

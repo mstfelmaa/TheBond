@@ -43,6 +43,8 @@ namespace TheBond.Player
         private bool grantedInvulnerability;
         private float lastCooldownTotal = 1f;
         private Vector3 dashStartPosition;
+        private Vector3 lungeVelocity;
+        private float lungeRemaining;
 
         public bool IsDashing => dashTimeRemaining > 0f;
         /// <summary>Nominal dash distance in meters (dashSpeed * dashDuration).</summary>
@@ -130,6 +132,12 @@ namespace TheBond.Player
                 displacement = moveDir * (speed * dt);
                 Velocity = moveDir * speed;
             }
+            if (lungeRemaining > 0f)
+            {
+                float lungeDt = Mathf.Min(dt, lungeRemaining);
+                lungeRemaining -= lungeDt;
+                displacement += lungeVelocity * lungeDt;
+            }
 
             verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - gravity * dt;
             controller.Move(displacement + Vector3.up * (verticalVelocity * dt));
@@ -166,6 +174,23 @@ namespace TheBond.Player
             return true;
         }
 
+        /// <summary>True while a melee lunge is still pushing the player.</summary>
+        public bool IsLunging => lungeRemaining > 0f;
+
+        /// <summary>
+        /// Short forward push (e.g. the blade slash): moves distance metres along worldDirection (XZ) over duration
+        /// seconds, on top of normal movement and through the CharacterController, so walls still block it.
+        /// Ignored while dashing or disabled.
+        /// </summary>
+        public void Lunge(Vector3 worldDirection, float distance, float duration)
+        {
+            worldDirection.y = 0f;
+            if (!enabled || IsDashing || !(distance > 0f) || worldDirection.sqrMagnitude < 0.0001f) return;
+            duration = Mathf.Max(0.01f, duration);
+            lungeVelocity = worldDirection.normalized * (distance / duration);
+            lungeRemaining = duration;
+        }
+
         /// <summary>Converts a 2D input vector to a camera-relative world direction on XZ.</summary>
         public Vector3 ToWorldDirection(Vector2 input)
         {
@@ -193,6 +218,7 @@ namespace TheBond.Player
         {
             EndIFrames();
             dashTimeRemaining = 0f;
+            lungeRemaining = 0f;
             Velocity = Vector3.zero;
             enabled = false;
         }

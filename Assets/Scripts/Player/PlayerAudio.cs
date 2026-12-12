@@ -3,7 +3,7 @@ using UnityEngine;
 namespace TheBond.Player
 {
     /// <summary>
-    /// Player one-shot SFX: pistol on PlayerShooter.Fired, rail boom on PlayerAltFire.Fired, whoosh on
+    /// Player one-shot SFX: pistol or shotgun blast on PlayerShooter.Fired, blade slice on PlayerShooter.Slashed, rail boom on PlayerAltFire.Fired, whoosh on
     /// PlayerMotor.DashStarted, surge on PlayerBondSync.SyncTriggered, ricochet ping on PlayerCombatEvents.Ricocheted
     /// and an impact on PlayerHitFlash.Damaged. Assign clips in the Inspector, or leave them empty to use layered
     /// foley-style clips synthesized at startup (deterministic, no external audio assets).
@@ -29,6 +29,8 @@ namespace TheBond.Player
         [SerializeField] private AudioClip railClip;
         [SerializeField] private AudioClip syncClip;
         [SerializeField] private AudioClip ricochetClip;
+        [SerializeField] private AudioClip shotgunClip;
+        [SerializeField] private AudioClip slashClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -37,6 +39,8 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float railVolume = 0.85f;
         [SerializeField, Range(0f, 1f)] private float syncVolume = 0.7f;
         [SerializeField, Range(0f, 1f)] private float ricochetVolume = 0.4f;
+        [SerializeField, Range(0f, 1f)] private float shotgunVolume = 0.8f;
+        [SerializeField, Range(0f, 1f)] private float slashVolume = 0.6f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
 
         private AudioClip[] shotVariants;
@@ -47,6 +51,10 @@ namespace TheBond.Player
         public AudioClip RailClip => railClip;
         public AudioClip SyncClip => syncClip;
         public AudioClip RicochetClip => ricochetClip;
+        public AudioClip ShotgunClip => shotgunClip;
+        public AudioClip SlashClip => slashClip;
+        public int ShotgunPlays { get; private set; }
+        public int SlashPlays { get; private set; }
         public int ShotPlays { get; private set; }
         public int DashPlays { get; private set; }
         public int HitPlays { get; private set; }
@@ -77,11 +85,13 @@ namespace TheBond.Player
             if (railClip == null) railClip = SynthRail();
             if (syncClip == null) syncClip = SynthSync();
             if (ricochetClip == null) ricochetClip = SynthRicochet();
+            if (shotgunClip == null) shotgunClip = SynthShotgun();
+            if (slashClip == null) slashClip = SynthSlash();
         }
 
         private void OnEnable()
         {
-            if (shooter != null) shooter.Fired += HandleShot;
+            if (shooter != null) { shooter.Fired += HandleShot; shooter.Slashed += HandleSlash; }
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
             if (altFire != null) altFire.Fired += HandleRail;
@@ -91,7 +101,7 @@ namespace TheBond.Player
 
         private void OnDisable()
         {
-            if (shooter != null) shooter.Fired -= HandleShot;
+            if (shooter != null) { shooter.Fired -= HandleShot; shooter.Slashed -= HandleSlash; }
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
             if (altFire != null) altFire.Fired -= HandleRail;
@@ -101,9 +111,16 @@ namespace TheBond.Player
 
         private void HandleShot(PlayerProjectile _)
         {
+            if (shooter != null && shooter.CurrentWeapon == TheBond.Shared.WeaponId.Shotgun)
+            {
+                ShotgunPlays++;
+                Play(shotgunClip, shotgunVolume, pitchJitter * 0.5f);
+                return;
+            }
             ShotPlays++;
             Play(shotVariants[Random.Range(0, shotVariants.Length)], shotVolume, pitchJitter);
         }
+        private void HandleSlash(MeleeSlash _) { SlashPlays++; Play(slashClip, slashVolume, pitchJitter * 1.5f); }
         private void HandleDash(Vector3 _) { DashPlays++; Play(dashClip, dashVolume, pitchJitter); }
         private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume, pitchJitter); }
         private void HandleRail(RailShot _) { RailPlays++; Play(railClip, railVolume, pitchJitter * 0.4f); }
@@ -219,6 +236,74 @@ namespace TheBond.Player
             });
             Room(d, 0.3f, 0.42f, 0.35f, 19f, 27f, 33f, 41f);
             return Finish("SFX_PlayerShot_Synth_" + variant, d, 0.95f, 1.6f);
+        }
+
+        /// <summary>
+        /// Shotgun: a wide crack, a heavy chest-thump boom, a low-mid "body" roar from several pellets, the pump
+        /// rack ~0.32 s later (two metallic clacks) and a larger room tail.
+        /// </summary>
+        public static AudioClip SynthShotgun()
+        {
+            float boomPhase = 0f, hpLp = 0f, bodyLp = 0f, bodyLp2 = 0f, rackLp = 0f, rackPhase = 0f;
+            float aHp = Lp(1500f), aBody = Lp(700f), aRack = Lp(4200f);
+            float[] d = Render("SFX_PlayerShotgun", 0.62f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                hpLp += (n - hpLp) * aHp;
+                float crack = (n - hpLp) * Mathf.Exp(-t * 160f) * 1.3f;
+
+                bodyLp += (n - bodyLp) * aBody;
+                bodyLp2 += (bodyLp - bodyLp2) * aBody;
+                float body = bodyLp2 * Mathf.Exp(-t * 18f) * 5.5f;
+
+                float boomFreq = Mathf.Lerp(120f, 42f, Mathf.Clamp01(t / 0.16f));
+                boomPhase += boomFreq / SampleRate;
+                float boom = (Sin(boomPhase) + Sin(boomPhase * 2f) * 0.25f) * Mathf.Exp(-t * 11f) * Mathf.Clamp01(t * 900f) * 1.25f;
+
+                float rack = 0f;
+                foreach (float at in new[] { 0.32f, 0.41f })
+                {
+                    float tr = t - at;
+                    if (tr <= 0f) continue;
+                    rackLp += (n - rackLp) * aRack;
+                    rackPhase += 2650f / SampleRate;
+                    rack += (rackLp * 0.9f + Sin(rackPhase) * 0.45f) * Mathf.Exp(-tr * 260f) * 0.5f;
+                }
+                return crack + body + boom + rack;
+            });
+            Room(d, 0.34f, 0.5f, 0.3f, 23f, 31f, 43f, 53f);
+            return Finish("SFX_PlayerShotgun_Synth", d, 0.97f, 1.7f);
+        }
+
+        /// <summary>
+        /// Blade slice: a fast band-passed air swish, a bright metallic ring (inharmonic partials, like a drawn
+        /// edge) and a short high "shing" sweep. Lightly roomed.
+        /// </summary>
+        public static AudioClip SynthSlash()
+        {
+            float lp1 = 0f, lp2 = 0f, hp = 0f, p1 = 0f, p2 = 0f, p3 = 0f, sweep = 0f;
+            float[] d = Render("SFX_PlayerSlash", 0.38f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                float swell = Mathf.Sin(Mathf.Clamp01(t / 0.14f) * Mathf.PI);
+                float a = Lp(Mathf.Lerp(1400f, 7200f, swell));
+                lp1 += (n - lp1) * a;
+                lp2 += (lp1 - lp2) * a;
+                hp += (lp2 - hp) * Lp(900f);
+                float swish = (lp2 - hp) * swell * 2.6f;
+
+                p1 += 3100f / SampleRate;
+                p2 += 4870f / SampleRate;
+                p3 += 7330f / SampleRate;
+                float ringEnv = Mathf.Clamp01((t - 0.02f) * 400f) * Mathf.Exp(-Mathf.Max(0f, t - 0.02f) * 14f);
+                float ring = (Sin(p1) + Sin(p2) * 0.55f + Sin(p3) * 0.3f) * ringEnv * 0.32f;
+
+                sweep += Mathf.Lerp(5200f, 8800f, Mathf.Clamp01(t / 0.08f)) / SampleRate;
+                float shing = Sin(sweep) * Mathf.Exp(-t * 40f) * 0.25f;
+                return swish + ring + shing;
+            });
+            Room(d, 0.2f, 0.4f, 0.4f, 13f, 21f, 29f);
+            return Finish("SFX_PlayerSlash_Synth", d, 0.9f, 1.15f);
         }
 
         /// <summary>Rail Piercer: electric charge zap, hard crack, deep falling boom, low rumble and a larger room.</summary>

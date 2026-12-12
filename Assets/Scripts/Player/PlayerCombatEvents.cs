@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Player
 {
     /// <summary>How a player hit was delivered; lets listeners avoid chain reactions (e.g. a blast kill does not blast again).</summary>
-    public enum PlayerDamageSource { Bolt, Rail, DashWake, Blast }
+    public enum PlayerDamageSource { Bolt, Rail, DashWake, Blast, Melee }
 
     /// <summary>
     /// Player-side combat hub: every player damage source (bolts, Rail Piercer, Phase Dash wake, Volatile Impact

@@ -1,12 +1,31 @@
 using System;
+using System.Collections.Generic;
 using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace TheBond.Player
 {
+    /// <summary>Result of one Melee Blade slash.</summary>
+    public readonly struct MeleeSlash
+    {
+        public readonly Vector3 Origin;
+        public readonly Vector3 Direction;
+        public readonly int TargetsHit;
+
+        public MeleeSlash(Vector3 origin, Vector3 direction, int targetsHit)
+        {
+            Origin = origin; Direction = direction; TargetsHit = targetsHit;
+        }
+    }
+
     /// <summary>
-    /// Left-click (hold) fires physical projectiles along PlayerAim's direction.
+    /// Left-click (hold) attacks with the current primary weapon, along PlayerAim's direction:
+    /// Handgun = one physical bolt; Shotgun = a flat cone of physical pellets (bolts);
+    /// Melee Blade = a forward slash arc that hits every same-domain Health in reach, with a short lunge.
+    /// <see cref="Fired"/> is raised once per gun shot (with the centre pellet for the Shotgun), so recoil, muzzle
+    /// flash, audio and the Animator react once; <see cref="LastVolley"/> holds every pellet. The Melee Blade raises
+    /// <see cref="Slashed"/> instead. PlayerWeaponLoadout sets the weapon.
     /// </summary>
     public class PlayerShooter : MonoBehaviour
     {
@@ -16,36 +35,93 @@ namespace TheBond.Player
         [SerializeField] private Health health;
         [Tooltip("Optional; multiplies damage and fire rate. Leave empty to use one on this object.")]
         [SerializeField] private PlayerStats stats;
+        [Tooltip("Optional; blade hits are reported here (Bond Sync, kill upgrades). Leave empty to use one on this object.")]
+        [SerializeField] private PlayerCombatEvents combat;
+        [Tooltip("Optional; used for the blade lunge. Leave empty to use one on this object.")]
+        [SerializeField] private PlayerMotor motor;
         [SerializeField] private DamageDomain domain = DamageDomain.Physical;
+        [SerializeField] private WeaponId weapon = WeaponId.Handgun;
+
+        [Header("Handgun")]
         [SerializeField, Min(0f)] private float damage = 25f;
         [SerializeField, Min(0.01f)] private float fireInterval = 0.2f;
         [Tooltip("Aim points closer to the muzzle than this use the body's aim direction instead of converging.")]
         [SerializeField, Min(0f)] private float minConvergeDistance = 1f;
+
+        [Header("Shotgun")]
+        [SerializeField, Min(1)] private int pelletCount = 5;
+        [Tooltip("Total horizontal cone, edge to edge (degrees).")]
+        [SerializeField, Range(0f, 90f)] private float spreadDegrees = 24f;
+        [SerializeField, Min(0f)] private float pelletDamage = 14f;
+        [SerializeField, Min(0.01f)] private float shotgunInterval = 0.62f;
+
+        [Header("Melee Blade")]
+        [SerializeField, Min(0.1f)] private float bladeReach = 2.9f;
+        [SerializeField, Range(1f, 360f)] private float bladeArcDegrees = 110f;
+        [SerializeField, Min(0f)] private float bladeDamage = 48f;
+        [SerializeField, Min(0.01f)] private float bladeInterval = 0.34f;
+        [Tooltip("Height of the slash above the feet (metres).")]
+        [SerializeField, Min(0f)] private float bladeHeight = 1.1f;
+        [SerializeField, Min(0f)] private float lungeDistance = 0.35f;
+        [SerializeField, Min(0.01f)] private float lungeDuration = 0.08f;
+        [Tooltip("Optional base material for the slash arc (HDR unlit).")]
+        [SerializeField] private Material slashMaterial;
+        [SerializeField] private Color slashColor = new Color(0.9f, 4.8f, 6f, 1f);
+        [SerializeField] private Color slashCoreColor = new Color(4.2f, 4.4f, 4.6f, 1f);
+
         [SerializeField] private InputAction fireAction = new InputAction("Fire", InputActionType.Button, "<Mouse>/leftButton");
 
+        private readonly List<PlayerProjectile> lastVolley = new List<PlayerProjectile>();
+        private readonly Collider[] overlap = new Collider[64];
+        private readonly HashSet<Health> struck = new HashSet<Health>();
+        private readonly List<KeyValuePair<Health, Vector3>> slashTargets = new List<KeyValuePair<Health, Vector3>>();
         private float nextFireTime;
 
         public DamageDomain Domain => domain;
         public Transform Muzzle => muzzle;
+        public WeaponId CurrentWeapon => weapon;
+        /// <summary>Handgun bolt damage (base).</summary>
         public float Damage => damage;
+        /// <summary>Handgun interval (base).</summary>
         public float FireInterval => fireInterval;
-        /// <summary>Damage per shot after PlayerStats.DamageMultiplier.</summary>
-        public float EffectiveDamage => damage * (stats != null ? stats.DamageMultiplier : 1f);
-        /// <summary>Seconds between shots after PlayerStats.FireRateMultiplier (higher rate = shorter interval).</summary>
-        public float EffectiveFireInterval => fireInterval / (stats != null ? stats.FireRateMultiplier : 1f);
-        /// <summary>Extra targets each bolt passes through (PiercingRail adds 1).</summary>
+        public int PelletCount => pelletCount;
+        public float SpreadDegrees => spreadDegrees;
+        public float PelletDamage => pelletDamage;
+        public float BladeReach => bladeReach;
+        public float BladeArcDegrees => bladeArcDegrees;
+        public float BladeDamage => bladeDamage;
+        /// <summary>Damage per Handgun shot after PlayerStats.DamageMultiplier.</summary>
+        public float EffectiveDamage => damage * DamageMultiplier;
+        public float EffectivePelletDamage => pelletDamage * DamageMultiplier;
+        public float EffectiveBladeDamage => bladeDamage * DamageMultiplier;
+        /// <summary>Base seconds between attacks for a weapon.</summary>
+        public float BaseInterval(WeaponId w) => w == WeaponId.Shotgun ? shotgunInterval : w == WeaponId.MeleeBlade ? bladeInterval : fireInterval;
+        /// <summary>Seconds between attacks of the current weapon after PlayerStats.FireRateMultiplier (higher rate = shorter).</summary>
+        public float EffectiveFireInterval => BaseInterval(weapon) / (stats != null ? stats.FireRateMultiplier : 1f);
+        /// <summary>Extra targets each bolt or pellet passes through (PiercingRail adds 1).</summary>
         public int BoltPierce => stats != null && stats.HasStatus(PlayerUpgradeRun.PiercingRail) ? 1 : 0;
-        /// <summary>Wall/cover bounces per bolt (RicochetRounds adds 1).</summary>
+        /// <summary>Wall/cover bounces per bolt or pellet (RicochetRounds adds 1).</summary>
         public int BoltBounces => stats != null && stats.HasStatus(PlayerUpgradeRun.RicochetRounds) ? 1 : 0;
+        /// <summary>Every projectile from the last gun shot (5 pellets for the Shotgun, 1 bolt for the Handgun).</summary>
+        public IReadOnlyList<PlayerProjectile> LastVolley => lastVolley;
+        public int SlashCount { get; private set; }
 
-        /// <summary>Raised with the spawned projectile after each shot.</summary>
+        private float DamageMultiplier => stats != null ? stats.DamageMultiplier : 1f;
+
+        /// <summary>Raised once per gun shot with the spawned (centre) projectile.</summary>
         public event Action<PlayerProjectile> Fired;
+        /// <summary>Raised after each Melee Blade slash.</summary>
+        public event Action<MeleeSlash> Slashed;
+        /// <summary>Raised when the primary weapon changes.</summary>
+        public event Action<WeaponId> WeaponSet;
 
         private void Awake()
         {
             if (aim == null) aim = GetComponent<PlayerAim>();
             if (health == null) health = GetComponent<Health>();
             if (stats == null) stats = GetComponent<PlayerStats>();
+            if (combat == null) combat = GetComponent<PlayerCombatEvents>();
+            if (motor == null) motor = GetComponent<PlayerMotor>();
             if (fireAction.bindings.Count == 0) fireAction.AddBinding("<Mouse>/leftButton");
         }
 
@@ -54,16 +130,83 @@ namespace TheBond.Player
 
         private void Update()
         {
-            if (fireAction.IsPressed()) TryFire();
+            if (fireAction.IsPressed()) TryAttack();
         }
 
-        /// <summary>Fires one shot if alive and off cooldown. Returns the projectile, or null.</summary>
+        /// <summary>Switches the primary weapon. The attack cooldown carries over, so switching never skips it.</summary>
+        public void SetWeapon(WeaponId newWeapon)
+        {
+            if (weapon == newWeapon) return;
+            weapon = newWeapon;
+            WeaponSet?.Invoke(weapon);
+        }
+
+        /// <summary>Attacks with the current weapon if alive and off cooldown. Returns true if it attacked.</summary>
+        public bool TryAttack()
+        {
+            if (weapon == WeaponId.MeleeBlade) return TrySlash();
+            return TryFire() != null;
+        }
+
+        /// <summary>
+        /// Fires the current gun (Handgun bolt or Shotgun spread) if alive and off cooldown. Returns the (centre)
+        /// projectile, or null. With the Melee Blade equipped this slashes instead and returns null.
+        /// </summary>
         public PlayerProjectile TryFire()
         {
-            if (projectilePrefab == null || (health != null && health.IsDead) || Time.time < nextFireTime) return null;
+            if (weapon == WeaponId.MeleeBlade) { TrySlash(); return null; }
+            if (projectilePrefab == null || !Ready()) return null;
             nextFireTime = Time.time + EffectiveFireInterval;
+            lastVolley.Clear();
 
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            Vector3 dir = AimDirectionFrom(origin);
+            PlayerProjectile centre;
+            if (weapon == WeaponId.Shotgun)
+            {
+                int n = Mathf.Max(1, pelletCount);
+                centre = null;
+                for (int i = 0; i < n; i++)
+                {
+                    float angle = n == 1 ? 0f : Mathf.Lerp(-spreadDegrees * 0.5f, spreadDegrees * 0.5f, i / (float)(n - 1));
+                    PlayerProjectile p = Spawn(origin, Quaternion.AngleAxis(angle, Vector3.up) * dir, EffectivePelletDamage);
+                    if (i == n / 2) centre = p;
+                }
+            }
+            else centre = Spawn(origin, dir, EffectiveDamage);
+
+            Fired?.Invoke(centre);
+            return centre;
+        }
+
+        /// <summary>Slashes with the Melee Blade if it is equipped, alive and off cooldown. Returns true if it slashed.</summary>
+        public bool TrySlash()
+        {
+            if (weapon != WeaponId.MeleeBlade || !Ready()) return false;
+            nextFireTime = Time.time + EffectiveFireInterval;
+
+            Vector3 forward = aim != null ? aim.AimDirection : transform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.0001f) forward = transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            Vector3 origin = transform.position + Vector3.up * bladeHeight;
+
+            int hitCount = SlashTargets(origin, forward);
+            if (motor != null) motor.Lunge(forward, lungeDistance, lungeDuration);
+
+            PlayerVfx.Arc("VFX_BladeSlash", slashMaterial, slashColor, origin, forward, bladeReach * 0.92f, bladeArcDegrees, 0.22f, 0.16f);
+            PlayerVfx.Arc("VFX_BladeSlashCore", slashMaterial, slashCoreColor, origin, forward, bladeReach * 0.78f, bladeArcDegrees * 0.86f, 0.07f, 0.12f);
+
+            SlashCount++;
+            Slashed?.Invoke(new MeleeSlash(origin, forward, hitCount));
+            return true;
+        }
+
+        private bool Ready() => !(health != null && health.IsDead) && Time.time >= nextFireTime;
+
+        private Vector3 AimDirectionFrom(Vector3 origin)
+        {
             Vector3 dir = aim != null ? aim.AimDirection : transform.forward;
             if (aim != null)
             {
@@ -73,10 +216,60 @@ namespace TheBond.Player
                 toPoint.y = 0f;
                 if (toPoint.sqrMagnitude >= minConvergeDistance * minConvergeDistance) dir = toPoint.normalized;
             }
+            return dir;
+        }
+
+        private PlayerProjectile Spawn(Vector3 origin, Vector3 dir, float shotDamage)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) dir = transform.forward;
             PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
-            shot.Launch(transform, dir, domain, EffectiveDamage, BoltPierce, BoltBounces);
-            Fired?.Invoke(shot);
+            shot.Launch(transform, dir, domain, shotDamage, BoltPierce, BoltBounces);
+            lastVolley.Add(shot);
             return shot;
+        }
+
+        // Collects every living same-domain Health whose collider reaches into the arc, then deals damage
+        // (a kill can set off Volatile Impact, which must not change the list mid-loop).
+        private int SlashTargets(Vector3 origin, Vector3 forward)
+        {
+            struck.Clear();
+            slashTargets.Clear();
+            Transform ownerRoot = transform.root;
+            float half = bladeArcDegrees * 0.5f;
+            int count = Physics.OverlapSphereNonAlloc(origin, bladeReach + 0.5f, overlap, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = overlap[i];
+                if (col == null || col.transform.root == ownerRoot) continue;
+                Health h = col.GetComponentInParent<Health>();
+                if (h == null || h.IsDead || h.Domain != domain || struck.Contains(h)) continue;
+
+                Vector3 closest = ClosestPoint(col, origin);
+                Vector3 to = closest - origin; to.y = 0f;
+                float dist = to.magnitude;
+                if (dist > bladeReach) continue;
+                if (dist > 0.05f && Vector3.Angle(forward, to) > half) continue;
+                struck.Add(h);
+                slashTargets.Add(new KeyValuePair<Health, Vector3>(h, closest));
+            }
+
+            int hits = 0;
+            foreach (var t in slashTargets)
+            {
+                bool accepted = combat != null
+                    ? combat.Deal(t.Key, EffectiveBladeDamage, domain, t.Value, PlayerDamageSource.Melee)
+                    : t.Key.TryDamage(EffectiveBladeDamage, domain);
+                if (accepted) hits++;
+            }
+            return hits;
+        }
+
+        private static Vector3 ClosestPoint(Collider col, Vector3 point)
+        {
+            bool supported = col is BoxCollider || col is SphereCollider || col is CapsuleCollider
+                             || (col is MeshCollider mc && mc.convex);
+            return supported ? col.ClosestPoint(point) : col.bounds.ClosestPoint(point);
         }
     }
 }

@@ -19,6 +19,9 @@ namespace TheBond.Player
         [SerializeField, Min(0f)] private float maxKick = 0.09f;
         [Tooltip("Time for the gun to settle back (spring smooth time).")]
         [SerializeField, Min(0.01f)] private float returnTime = 0.07f;
+        [Tooltip("Shotgun kick: much heavier than the Handgun.")]
+        [SerializeField, Min(0f)] private float shotgunKickDistance = 0.15f;
+        [SerializeField, Min(0f)] private float shotgunMaxKick = 0.2f;
 
         private Vector3 restLocalPosition;
         private float kick;
@@ -45,7 +48,11 @@ namespace TheBond.Player
             if (weaponSocket != null) weaponSocket.localPosition = RestLocalPosition;
         }
 
-        private void HandleFired(PlayerProjectile _) => AddKick(kickDistance, maxKick);
+        private void HandleFired(PlayerProjectile _)
+        {
+            if (shooter != null && shooter.CurrentWeapon == TheBond.Shared.WeaponId.Shotgun) AddKick(shotgunKickDistance, shotgunMaxKick);
+            else AddKick(kickDistance, maxKick);
+        }
 
         /// <summary>Kicks the weapon back by distance metres (capped at limit), e.g. the Rail Piercer's heavy recoil.</summary>
         public void AddKick(float distance, float limit)
