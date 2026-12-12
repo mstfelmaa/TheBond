@@ -26,6 +26,17 @@ namespace TheBond.Partner
         [SerializeField] CombatAudio combatAudio;
         [SerializeField] Vector3 beamOriginOffset = new Vector3(0f, 1.2f, 0f);
 
+        [Header("Twin beam / Resonance Surge")]
+        [Tooltip("Upgrade: each attack also zaps the second-nearest digital target.")]
+        [SerializeField] bool twinBeamEnabled = false;
+        [Tooltip("Material of the Resonance Surge shockwave ring (cyan glow).")]
+        [SerializeField] Material surgeRingMaterial;
+        [SerializeField] Color surgeRingColor = new Color(0.45f, 1f, 1f, 1f);
+        [Tooltip("Physical enemies caught by the surge move at this speed fraction...")]
+        [SerializeField, Range(0f, 1f)] float surgeSlowMultiplier = 0.45f;
+        [Tooltip("...for this long.")]
+        [SerializeField, Min(0f)] float surgeSlowDuration = 1.5f;
+
         const DamageDomain AttackDomain = DamageDomain.Digital;
         readonly Collider[] _buffer = new Collider[32];
         float _nextAttackTime;
@@ -98,14 +109,99 @@ namespace TheBond.Partner
         /// <summary>Number of accepted hits (for tests and debugging).</summary>
         public int SuccessfulAttacks { get; private set; }
 
+        /// <summary>Raised when a partner beam or surge kills a digital enemy (for Tether Siphon etc.).</summary>
+        public event System.Action<Health> PartnerKillReward;
+        /// <summary>Raised when a Resonance Surge goes off (for visuals).</summary>
+        public event System.Action<float> SurgeTriggered;
+
+        public int Kills { get; private set; }
+        public int SurgeCount { get; private set; }
+
+        /// <summary>When true, every attack also hits a second digital target in range.</summary>
+        public bool TwinBeamEnabled { get => twinBeamEnabled; set => twinBeamEnabled = value; }
+        public Health SecondTarget { get; private set; }
+        public bool IsTwinBeamVisible => _twinBeam != null && _twinBeam.enabled;
+
+        float _disruptedUntil = -1f;
+        /// <summary>True while a disruptor pulse stops the partner from attacking.</summary>
+        public bool IsDisrupted => Time.time < _disruptedUntil;
+
+        /// <summary>A disruption pulse: no attacks for <paramref name="seconds"/>. Never damages the partner.</summary>
+        public void Disrupt(float seconds)
+        {
+            _disruptedUntil = Mathf.Max(_disruptedUntil, Time.time + Mathf.Max(0f, seconds));
+        }
+
+        LineRenderer _twinBeam;
+        float _twinOffTime;
+        Transform _twinTarget;
+        Vector3 _twinEndPoint;
+        readonly Collider[] _surgeBuffer = new Collider[64];
+
+        /// <summary>
+        /// Resonance Surge: an expanding cyan shockwave. Every living Digital enemy within
+        /// <paramref name="radius"/> takes <paramref name="digitalDamage"/> Digital damage; Physical
+        /// enemies (anything with an EnemyPursuer) are briefly slowed, never damaged. Returns the
+        /// number of digital enemies hit.
+        /// </summary>
+        public int TriggerResonanceSurge(float radius, float digitalDamage)
+        {
+            SurgeCount++;
+            Vector3 center = transform.position;
+            int hits = 0;
+            int n = Physics.OverlapSphereNonAlloc(center, radius, _surgeBuffer, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            var seen = new System.Collections.Generic.HashSet<Health>();
+            for (int i = 0; i < n; i++)
+            {
+                Health h = _surgeBuffer[i] != null ? _surgeBuffer[i].GetComponentInParent<Health>() : null;
+                if (h == null || !seen.Add(h) || h == ownHealth || h.gameObject == gameObject || h.IsDead) continue;
+                if (h.Domain == AttackDomain)
+                {
+                    if (h.TryDamage(digitalDamage, AttackDomain))
+                    {
+                        hits++;
+                        if (h.IsDead) RewardKill(h);
+                    }
+                }
+                else
+                {
+                    var pursuer = h.GetComponent<TheBond.Enemies.EnemyPursuer>();
+                    if (pursuer != null) pursuer.ApplySlow(surgeSlowMultiplier, surgeSlowDuration);
+                }
+            }
+            Material mat = surgeRingMaterial != null ? surgeRingMaterial : beam != null ? beam.sharedMaterial : null;
+            ExpandingRing.Spawn(center, radius, 0.45f, surgeRingColor, 0.35f, mat);
+            if (combatAudio != null) combatAudio.Play(CombatSfx.ResonanceSurge);
+            SurgeTriggered?.Invoke(radius);
+            return hits;
+        }
+
+        void RewardKill(Health h)
+        {
+            Kills++;
+            PartnerKillReward?.Invoke(h);
+        }
+
         void Awake()
         {
+            if (ownHealth == null) ownHealth = GetComponent<Health>(); // never target ourselves
             if (follower == null) follower = GetComponent<PartnerFollower>();
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
             if (beam != null)
             {
                 beam.enabled = false;
                 _baseBeamGradient = beam.colorGradient;
+                var twin = new GameObject("TwinBeam");
+                twin.transform.SetParent(transform, false);
+                _twinBeam = twin.AddComponent<LineRenderer>();
+                _twinBeam.sharedMaterial = beam.sharedMaterial;
+                _twinBeam.colorGradient = beam.colorGradient;
+                _twinBeam.widthCurve = beam.widthCurve;
+                _twinBeam.numCapVertices = beam.numCapVertices;
+                _twinBeam.useWorldSpace = true;
+                _twinBeam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _twinBeam.positionCount = 2;
+                _twinBeam.enabled = false;
             }
             if (buffLight == null)
             {
@@ -124,6 +220,7 @@ namespace TheBond.Partner
         void Update()
         {
             UpdateBeam();
+            UpdateTwinBeam();
 
             if (CurrentTarget == null || !IsValidTarget(CurrentTarget) ||
                 FlatMotion.FlatDistance(transform.position, CurrentTarget.transform.position) > EffectiveRange)
@@ -134,18 +231,55 @@ namespace TheBond.Partner
             if (follower != null)
                 follower.LookTarget = CurrentTarget != null ? CurrentTarget.transform : null;
 
-            if (CurrentTarget == null || Time.time < _nextAttackTime)
+            if (CurrentTarget == null || Time.time < _nextAttackTime || IsDisrupted)
                 return;
 
             _nextAttackTime = Time.time + EffectiveInterval;
-            Transform hitTarget = CurrentTarget.transform;
-            if (CurrentTarget.TryDamage(EffectiveDamage, AttackDomain))
+            Health first = CurrentTarget;
+            Transform hitTarget = first.transform;
+            if (first.TryDamage(EffectiveDamage, AttackDomain))
             {
                 ShowBeam(hitTarget);
                 if (combatAudio != null) combatAudio.Play(CombatSfx.DigitalZap);
                 SuccessfulAttacks++;
-                Attacked?.Invoke(CurrentTarget);
+                Attacked?.Invoke(first);
+                if (first.IsDead) RewardKill(first);
             }
+
+            SecondTarget = null;
+            if (twinBeamEnabled)
+            {
+                Health second = CombatTargeting.FindNearest<Health>(transform.position, EffectiveRange, _buffer,
+                    h => IsValidTarget(h) && h != first);
+                if (second != null && second.TryDamage(EffectiveDamage, AttackDomain))
+                {
+                    SecondTarget = second;
+                    ShowTwinBeam(second.transform);
+                    if (second.IsDead) RewardKill(second);
+                }
+            }
+        }
+
+        void ShowTwinBeam(Transform target)
+        {
+            if (_twinBeam == null) return;
+            _twinTarget = target;
+            _twinEndPoint = target.position + beamTargetOffset;
+            _twinOffTime = Time.time + beamDuration;
+            _twinBeam.colorGradient = beam.colorGradient;
+            _twinBeam.enabled = true;
+            UpdateTwinBeam();
+        }
+
+        void UpdateTwinBeam()
+        {
+            if (_twinBeam == null || !_twinBeam.enabled) return;
+            float remaining = _twinOffTime - Time.time;
+            if (remaining <= 0f || beamDuration <= 0f) { _twinBeam.enabled = false; _twinTarget = null; return; }
+            if (_twinTarget != null) _twinEndPoint = _twinTarget.position + beamTargetOffset;
+            _twinBeam.SetPosition(0, transform.position + beamOriginOffset);
+            _twinBeam.SetPosition(1, _twinEndPoint);
+            _twinBeam.widthMultiplier = beamStartWidth * BeamWidthScale * Mathf.Clamp01(remaining / beamDuration);
         }
 
         /// <summary>True while the attack beam is visible (for tests and debugging).</summary>

@@ -4,11 +4,14 @@ using UnityEngine;
 
 namespace TheBond.Combat
 {
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve }
+    // Append new values at the end only: prefabs store these as integers.
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
-    /// ships no audio assets. Clips are generated once and cached.
+    /// ships no audio assets (zero licensing risk). Each sound is layered: a transient (click/noise
+    /// burst), a body (pitched partials with a pitch drop) and a low sub-thump or tail, then softly
+    /// saturated so it reads as punchy rather than thin. Clips are generated once and cached.
     /// </summary>
     [DisallowMultipleComponent]
     public class CombatAudio : MonoBehaviour
@@ -70,11 +73,16 @@ namespace TheBond.Combat
         {
             switch (sfx)
             {
-                case CombatSfx.DigitalZap: return Build("SFX_DigitalZap", 0.14f, 11, Zap);
-                case CombatSfx.MetalHit: return Build("SFX_MetalHit", 0.18f, 23, MetalHit);
-                case CombatSfx.MetalShatter: return Build("SFX_MetalShatter", 0.55f, 37, MetalShatter);
-                case CombatSfx.GlitchHit: return Build("SFX_GlitchHit", 0.14f, 41, GlitchHit);
-                case CombatSfx.GlitchDissolve: return Build("SFX_GlitchDissolve", 0.6f, 53, GlitchDissolve);
+                case CombatSfx.DigitalZap: return Build("SFX_DigitalZap", 0.32f, 11, CrystalBeam);
+                case CombatSfx.MetalHit: return Build("SFX_MetalHit", 0.22f, 23, MetalHit);
+                case CombatSfx.MetalShatter: return Build("SFX_MetalShatter", 0.8f, 37, MetalShatter);
+                case CombatSfx.GlitchHit: return Build("SFX_GlitchHit", 0.18f, 41, GlitchHit);
+                case CombatSfx.GlitchDissolve: return Build("SFX_GlitchDissolve", 0.7f, 53, GlitchDissolve);
+                case CombatSfx.ShotgunBoom: return Build("SFX_ShotgunBoom", 0.65f, 61, ShotgunBoom);
+                case CombatSfx.RangedCrack: return Build("SFX_RangedCrack", 0.3f, 67, RangedCrack);
+                case CombatSfx.DisruptorBlink: return Build("SFX_DisruptorBlink", 0.28f, 71, DisruptorBlink);
+                case CombatSfx.DisruptorPulse: return Build("SFX_DisruptorPulse", 0.6f, 73, DisruptorPulse);
+                case CombatSfx.ResonanceSurge: return Build("SFX_ResonanceSurge", 1.1f, 79, ResonanceSurge);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -112,35 +120,48 @@ namespace TheBond.Combat
             s.Phase -= Mathf.Floor(s.Phase);
             return s.Phase;
         }
-
-        // Bright descending zap: square + sine, quick exponential decay.
-        static float Zap(float t, float d, System.Random r, State s)
+        static float Sin(float f, float t) => Mathf.Sin(2f * Mathf.PI * f * t);
+        static float Sat(float x) => (float)System.Math.Tanh(x); // soft clip: louder, rounder
+        /// <summary>Low-passed noise (one-pole), k = 0..1 brightness.</summary>
+        static float Dark(System.Random r, State s, float k) { s.Low += (Noise(r) - s.Low) * k; return s.Low; }
+        /// <summary>Sub thump with a pitch drop: the "weight" layer.</summary>
+        static float Thump(float t, float from, float to, float decay)
         {
-            float f = Mathf.Lerp(2200f, 520f, Mathf.Sqrt(t / d));
-            float p = Step(s, f);
-            float tone = 0.55f * Mathf.Sin(p * 2f * Mathf.PI) + 0.25f * (p < 0.5f ? 1f : -1f);
-            return tone * Mathf.Exp(-t * 26f) + 0.08f * Noise(r) * Mathf.Exp(-t * 90f);
+            float f = Mathf.Lerp(to, from, Mathf.Exp(-t * 30f));
+            return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * decay);
         }
 
-        // Clank: inharmonic partials with a noisy transient.
+        // Partner beam: resonant crystalline chime (bell partials) over a bright falling zap and air.
+        static float CrystalBeam(float t, float d, System.Random r, State s)
+        {
+            float f = Mathf.Lerp(2600f, 900f, Mathf.Sqrt(Mathf.Clamp01(t / 0.12f)));
+            float zap = Mathf.Sin(Step(s, f) * 2f * Mathf.PI) * Mathf.Exp(-t * 30f);
+            float bell = (Sin(1318f, t) + 0.6f * Sin(1976f, t) + 0.45f * Sin(2637f, t) + 0.3f * Sin(3951f, t)) * Mathf.Exp(-t * 9f);
+            float shimmer = Sin(5274f, t) * Sin(7f, t) * Mathf.Exp(-t * 14f);
+            float air = Noise(r) * Mathf.Exp(-t * 70f);
+            return Sat(0.55f * zap + 0.35f * bell + 0.12f * shimmer + 0.25f * air + 0.4f * Thump(t, 220f, 90f, 28f));
+        }
+
+        // Bullet impact on armour: sharp click, clank partials and a short low knock.
         static float MetalHit(float t, float d, System.Random r, State s)
         {
-            float ring = Mathf.Sin(2f * Mathf.PI * 410f * t) + 0.7f * Mathf.Sin(2f * Mathf.PI * 1123f * t)
-                         + 0.5f * Mathf.Sin(2f * Mathf.PI * 1919f * t) + 0.35f * Mathf.Sin(2f * Mathf.PI * 2873f * t);
-            return 0.35f * ring * Mathf.Exp(-t * 22f) + 0.6f * Noise(r) * Mathf.Exp(-t * 160f);
+            float click = Noise(r) * Mathf.Exp(-t * 220f);
+            float ring = (Sin(410f, t) + 0.7f * Sin(1123f, t) + 0.5f * Sin(1919f, t) + 0.35f * Sin(2873f, t)) * Mathf.Exp(-t * 20f);
+            return Sat(1.4f * (0.8f * click + 0.3f * ring + 0.7f * Thump(t, 180f, 70f, 26f)));
         }
 
-        // Breaking machinery: low thump, crackling debris and a fading metallic ring.
+        // Machine destroyed: heavy boom, crackling debris and a fading metallic ring.
         static float MetalShatter(float t, float d, System.Random r, State s)
         {
-            float thump = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(120f, 55f, t / d) * t) * Mathf.Exp(-t * 9f);
-            s.Low += (Noise(r) - s.Low) * 0.25f; // softened noise
-            float crackle = (r.NextDouble() < 0.012 * Mathf.Exp(-t * 4f) ? Noise(r) * 2.5f : 0f) + s.Low * Mathf.Exp(-t * 5f);
-            float ring = (Mathf.Sin(2f * Mathf.PI * 733f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * 1597f * t)) * Mathf.Exp(-t * 7f);
-            return 0.7f * thump + 0.45f * crackle + 0.25f * ring;
+            float boom = Thump(t, 140f, 42f, 6f);
+            float body = Dark(r, s, 0.18f) * Mathf.Exp(-t * 5f);
+            float crackle = r.NextDouble() < 0.02 * Mathf.Exp(-t * 3.5f) ? Noise(r) * 2.5f : 0f;
+            float ring = (Sin(733f, t) + 0.6f * Sin(1597f, t)) * Mathf.Exp(-t * 6f);
+            float snap = Noise(r) * Mathf.Exp(-t * 120f);
+            return Sat(1.3f * (0.9f * boom + 0.6f * body + 0.35f * crackle + 0.2f * ring + 0.6f * snap));
         }
 
-        // Digital glitch: bit-crushed square that jumps pitch every 12 ms.
+        // Digital hit: bit-crushed square that jumps pitch every 12 ms, with a click and sub pop.
         static float GlitchHit(float t, float d, System.Random r, State s)
         {
             if (t >= s.HoldUntil)
@@ -149,20 +170,63 @@ namespace TheBond.Combat
                 s.HoldUntil = t + 0.012f;
             }
             float p = Step(s, s.Hold);
-            float v = p < 0.5f ? 1f : -1f;
-            v = Mathf.Round(v * 3f) / 3f;
-            return 0.6f * v * Mathf.Exp(-t * 20f);
+            float v = Mathf.Round((p < 0.5f ? 1f : -1f) * 3f) / 3f;
+            return Sat(1.3f * (0.5f * v * Mathf.Exp(-t * 18f) + 0.5f * Noise(r) * Mathf.Exp(-t * 200f) + 0.5f * Thump(t, 260f, 110f, 30f)));
         }
 
-        // Dissolve: falling sweep with sample-and-hold noise and stutter.
+        // Digital death: falling sweep with sample-and-hold noise, stutter and a low implosion.
         static float GlitchDissolve(float t, float d, System.Random r, State s)
         {
             float f = Mathf.Lerp(1100f, 90f, t / d);
-            float p = Step(s, f);
-            float tone = Mathf.Sin(p * 2f * Mathf.PI);
+            float tone = Mathf.Sin(Step(s, f) * 2f * Mathf.PI);
             if (t >= s.HoldUntil) { s.Hold = Noise(r); s.HoldUntil = t + 0.004f + (float)r.NextDouble() * 0.01f; }
-            float gate = Mathf.Sin(2f * Mathf.PI * 22f * t) > -0.3f ? 1f : 0.15f;
-            return (0.55f * tone + 0.35f * s.Hold) * gate * Mathf.Exp(-t * 4.5f);
+            float gate = Sin(22f, t) > -0.3f ? 1f : 0.15f;
+            return Sat(1.2f * ((0.55f * tone + 0.35f * s.Hold) * gate * Mathf.Exp(-t * 4.5f) + 0.6f * Thump(t, 160f, 45f, 7f)));
+        }
+
+        // Heavy enforcer shotgun: blast transient, wide low boom and a dark rumble tail.
+        static float ShotgunBoom(float t, float d, System.Random r, State s)
+        {
+            float blast = Noise(r) * Mathf.Exp(-t * 45f);
+            float boom = Thump(t, 120f, 38f, 7f);
+            float rumble = Dark(r, s, 0.06f) * 3f * Mathf.Exp(-t * 4f);
+            return Sat(1.8f * (0.8f * blast + 1.0f * boom + 0.5f * rumble));
+        }
+
+        // Ranged rifle crack: very fast snap, bright body and a short tail.
+        static float RangedCrack(float t, float d, System.Random r, State s)
+        {
+            float snap = Noise(r) * Mathf.Exp(-t * 160f);
+            float body = Sin(Mathf.Lerp(1800f, 600f, Mathf.Clamp01(t / 0.05f)), t) * Mathf.Exp(-t * 40f);
+            float tail = Dark(r, s, 0.12f) * 2f * Mathf.Exp(-t * 12f);
+            return Sat(1.6f * (0.9f * snap + 0.4f * body + 0.35f * tail + 0.5f * Thump(t, 200f, 80f, 22f)));
+        }
+
+        // Disruptor blink: reversed whoosh (rising) that pops out.
+        static float DisruptorBlink(float t, float d, System.Random r, State s)
+        {
+            float rise = Mathf.Clamp01(t / (d * 0.8f));
+            float sweep = Mathf.Sin(Step(s, Mathf.Lerp(200f, 2400f, rise * rise)) * 2f * Mathf.PI);
+            float whoosh = Dark(r, s, Mathf.Lerp(0.05f, 0.6f, rise));
+            float env = rise * rise * Mathf.Exp(-Mathf.Max(0f, t - d * 0.8f) * 60f);
+            return Sat(1.4f * (0.5f * sweep + 0.6f * whoosh) * env);
+        }
+
+        // Disruptor pulse: throbbing low ring-mod wave.
+        static float DisruptorPulse(float t, float d, System.Random r, State s)
+        {
+            float wob = 0.5f + 0.5f * Sin(14f, t);
+            float tone = Sin(Mathf.Lerp(330f, 140f, t / d), t) * Sin(47f, t);
+            return Sat(1.5f * (0.7f * tone * wob * Mathf.Exp(-t * 3.5f) + 0.8f * Thump(t, 110f, 40f, 6f) + 0.2f * Noise(r) * Mathf.Exp(-t * 40f)));
+        }
+
+        // Partner resonance surge: deep swell into a crystalline chord bloom.
+        static float ResonanceSurge(float t, float d, System.Random r, State s)
+        {
+            float swell = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-t * 2.6f);
+            float chord = Sin(523f, t) + 0.8f * Sin(659f, t) + 0.7f * Sin(784f, t) + 0.5f * Sin(1046f, t) + 0.3f * Sin(1568f, t);
+            float shimmer = Sin(3136f, t) * (0.5f + 0.5f * Sin(9f, t));
+            return Sat(1.2f * (0.35f * chord * swell + 0.15f * shimmer * swell + 0.9f * Thump(t, 120f, 36f, 4f) + 0.3f * Noise(r) * Mathf.Exp(-t * 50f)));
         }
     }
 }

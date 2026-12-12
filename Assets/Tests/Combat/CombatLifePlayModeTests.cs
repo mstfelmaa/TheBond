@@ -198,7 +198,7 @@ namespace TheBond.Combat.Tests
             {
                 float maxEmission = actor.transform.Find("Model").GetComponentsInChildren<Renderer>()
                     .SelectMany(r => r.sharedMaterials)
-                    .Where(m => m != null && m.name.EndsWith("_Glow"))
+                    .Where(m => m != null && (m.name.EndsWith("_Glow") || (actor == partner && m.IsKeywordEnabled("_EMISSION")))) // SurrealCore uses its own HDR materials
                     .Select(m => m.GetColor("_EmissionColor").maxColorComponent).DefaultIfEmpty(0f).Max();
                 Assert.GreaterOrEqual(maxEmission, 2.5f, $"{actor.name} glow should be HDR for bloom");
             }

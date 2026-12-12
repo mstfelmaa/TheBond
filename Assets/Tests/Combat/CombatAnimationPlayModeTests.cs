@@ -76,37 +76,50 @@ namespace TheBond.Combat.Tests
         }
 
         [UnityTest]
-        public IEnumerator Partner_Animator_Idle_Run_Attack()
+        public IEnumerator Partner_SurrealCore_RingsCounterRotate_AndFlareOnAttack()
         {
             FreezePlayer();
             GameObject partner = Find("DigitalPartner");
-            Animator a = ModelAnimator(partner, "AC_Partner");
-            foreach (string s in new[] { "Idle", "Run", "Attack" })
-                Assert.IsTrue(a.HasState(0, Animator.StringToHash(s)), $"AC_Partner lacks state {s}");
-            Assert.IsTrue(a.isHuman, "partner should use its Humanoid avatar so the library clips retarget");
+            Transform model = partner.transform.Find("Model");
+            Assert.AreEqual(1, model.childCount, "only the SurrealCore should sit under Model");
+            Transform core = model.GetChild(0);
+            Assert.AreEqual("CHR_Partner_SurrealCore", core.name);
+            foreach (string part in new[] { "Core", "Ring_Inner", "Ring_Mid", "Ring_Outer", "Capricorn_Crest", "Orbit_Shards" })
+                Assert.IsNotNull(core.Find(part), $"SurrealCore lacks {part}");
+            Assert.IsNull(partner.GetComponentInChildren<Animator>(), "the core is procedural, not an Animator rig");
+            Component motion = core.GetComponent("PartnerSurrealCoreMotion");
+            Assert.IsNotNull(motion);
 
+            Quaternion inner0 = core.Find("Ring_Inner").localRotation, mid0 = core.Find("Ring_Mid").localRotation, outer0 = core.Find("Ring_Outer").localRotation;
+            Vector3 shards0 = core.Find("Orbit_Shards").localEulerAngles;
             Behaviour attack = Comp(partner, "PartnerAutoAttack");
             attack.enabled = false;
-            yield return WaitFor(a, "Idle", 6f);
-            Assert.IsTrue(InState(a, "Idle"), "partner should idle when not moving");
+            yield return new WaitForSeconds(0.5f);
+            Assert.Greater(Quaternion.Angle(inner0, core.Find("Ring_Inner").localRotation), 5f, "inner ring rotates");
+            Assert.Greater(Quaternion.Angle(mid0, core.Find("Ring_Mid").localRotation), 5f, "mid ring rotates");
+            Assert.Greater(Quaternion.Angle(outer0, core.Find("Ring_Outer").localRotation), 5f, "outer ring rotates");
+            Assert.AreNotEqual(shards0, core.Find("Orbit_Shards").localEulerAngles, "shards orbit");
+            // Counter-rotation: inner and mid spin in opposite directions.
+            float innerSpeed = (float)motion.GetType().GetField("innerSpeed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(motion);
+            float midSpeed = (float)motion.GetType().GetField("midSpeed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(motion);
+            Assert.Less(innerSpeed * midSpeed, 0f, "rings counter-rotate");
 
-            // Moving the player makes the partner follow, which should read as running.
-            GameObject player = Find("PlayerFixture");
-            player.transform.position += new Vector3(6f, 0f, 0f);
-            yield return WaitFor(a, "Run", 3f);
-            Assert.IsTrue(InState(a, "Run"), "partner should run while following");
-
+            int flares = (int)motion.GetType().GetProperty("FlareCount").GetValue(motion);
             attack.enabled = true;
             var countProp = attack.GetType().GetProperty("SuccessfulAttacks");
             int before = (int)countProp.GetValue(attack);
-            bool sawAttack = false;
-            for (float t = 0f; t < 12f && !sawAttack; t += Time.deltaTime)
+            bool sawFlare = false;
+            Vector3 ringScale = core.Find("Ring_Outer").localScale;
+            for (float t = 0f; t < 12f && !sawFlare; t += Time.deltaTime)
             {
                 yield return null;
-                if ((int)countProp.GetValue(attack) > before) sawAttack |= InState(a, "Attack");
+                if ((int)countProp.GetValue(attack) > before)
+                    sawFlare = (bool)motion.GetType().GetProperty("IsFlaring").GetValue(motion);
             }
-            Assert.Greater((int)countProp.GetValue(attack), before, "partner never landed an attack");
-            Assert.IsTrue(sawAttack, "partner Attack state should play when an attack lands");
+            Assert.IsTrue(sawFlare, "core should flare when an attack lands");
+            yield return null; // the flare is applied in LateUpdate
+            Assert.Greater((int)motion.GetType().GetProperty("FlareCount").GetValue(motion), flares);
+            Assert.Greater(core.Find("Ring_Outer").localScale.x, ringScale.x * 1.02f, "rings expand during the flare");
         }
 
         [UnityTest]
