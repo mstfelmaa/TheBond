@@ -13,6 +13,14 @@ namespace TheBond.Combat
     /// (Physical and Digital), slows and pushes the survivors, gives the player a small capped
     /// splash only when very close, never touches the partner, and chain-detonates nearby canisters
     /// after a short stagger. <see cref="Detonated"/> lets camera shake etc. hook in.
+    ///
+    /// Two colliders: the root body collider matches the 1.3 m canister (it blocks like the mesh and
+    /// carries the NavMeshObstacle), and a generous child <c>HitVolume</c> (about 0.78 m radius, 0 to
+    /// 2.2 m) catches shots. Player bolts fly level at the animated hand height (1.3 to 1.6 m) and the
+    /// mouse aim lands on a 1 m plane, so a canister-sized collider was missed from range. Projectiles
+    /// ignore triggers, so the hit volume is a solid collider on the built-in Ignore Raycast layer:
+    /// enemy, partner and enemy-projectile casts (DefaultRaycastLayers) skip it, NavMesh never sees it,
+    /// and collisions with CharacterControllers (the player) are ignored, so it blocks nothing.
     /// </summary>
     [RequireComponent(typeof(Health))]
     public class ExplosiveNode : MonoBehaviour
@@ -39,13 +47,31 @@ namespace TheBond.Combat
         [SerializeField] ParticleSystem sparkBurst;
         [SerializeField] GameObject visualRoot;
         [SerializeField, Min(0f)] float removeDelay = 0.6f;
+        [Header("Reach")]
+        [Tooltip("Generous shot catcher (child on the Ignore Raycast layer). Does not block movement.")]
+        [SerializeField] Collider hitVolume;
+        [Header("Aim highlight")]
+        [Tooltip("Body renderer that brightens while the player's aim laser rests on the canister.")]
+        [SerializeField] Renderer highlightRenderer;
+        [SerializeField] Light highlightLight;
+        [SerializeField, Min(1f)] float highlightBoost = 2.2f;
 
         Health _health;
         bool _detonated;
         bool _chainQueued;
         readonly Collider[] _hits = new Collider[64];
 
+        static TheBond.Player.PlayerAimLaser s_laser;
+        static float s_nextLaserSearch;
+        MaterialPropertyBlock _block;
+        Color _baseEmission;
+        float _baseLightIntensity;
+        bool _highlighted;
+
         public bool HasDetonated => _detonated;
+        public Collider HitVolume => hitVolume;
+        /// <summary>True while the player's aim laser rests on this canister.</summary>
+        public bool IsHighlighted => _highlighted;
         public float Radius => radius;
         public float EnemyDamage => enemyDamage;
 
@@ -53,12 +79,63 @@ namespace TheBond.Combat
         {
             _health = GetComponent<Health>();
             if (visualRoot == null) { Transform v = transform.Find("Visual"); if (v != null) visualRoot = v.gameObject; }
+            if (hitVolume == null) { Transform hv = transform.Find("HitVolume"); if (hv != null) hitVolume = hv.GetComponent<Collider>(); }
+            if (highlightRenderer != null)
+            {
+                Material m = highlightRenderer.sharedMaterial;
+                _baseEmission = m != null && m.HasProperty("_EmissionColor") ? m.GetColor("_EmissionColor") : Color.black;
+            }
+            if (highlightLight != null) _baseLightIntensity = highlightLight.intensity;
+        }
+
+        void Start() => IgnoreMovers();
+
+        /// <summary>Lets every CharacterController (the player) walk through the hit volume.</summary>
+        public void IgnoreMovers()
+        {
+            if (hitVolume == null) return;
+            foreach (var cc in FindObjectsByType<CharacterController>(FindObjectsSortMode.None))
+                Physics.IgnoreCollision(hitVolume, cc, true);
         }
 
         void OnEnable() { if (_health != null) _health.Died += OnDied; }
         void OnDisable() { if (_health != null) _health.Died -= OnDied; }
 
         void OnDied(Health _) => Detonate();
+
+        void Update()
+        {
+            // Safety net: if the Health died without our handler (e.g. it was re-enabled), still go off.
+            if (!_detonated && _health != null && _health.IsDead) { Detonate(); return; }
+            if (!_detonated) UpdateHighlight();
+        }
+
+        void UpdateHighlight()
+        {
+            if (s_laser == null && Time.unscaledTime >= s_nextLaserSearch)
+            {
+                s_laser = FindAnyObjectByType<TheBond.Player.PlayerAimLaser>();
+                if (s_laser == null) s_nextLaserSearch = Time.unscaledTime + 0.5f; // throttle only failed searches
+            }
+            Collider hit = s_laser != null && s_laser.isActiveAndEnabled ? s_laser.HitCollider : null;
+            SetHighlight(hit != null && hit.transform.IsChildOf(transform));
+        }
+
+        void SetHighlight(bool on)
+        {
+            float pulse = on ? 0.75f + 0.25f * Mathf.Sin(Time.time * 18f) : 0f;
+            if (on == _highlighted && !on) return;
+            _highlighted = on;
+            if (highlightRenderer != null)
+            {
+                _block ??= new MaterialPropertyBlock();
+                highlightRenderer.GetPropertyBlock(_block);
+                _block.SetColor("_EmissionColor", on ? _baseEmission * (1f + (highlightBoost - 1f) * pulse) : _baseEmission);
+                highlightRenderer.SetPropertyBlock(_block);
+            }
+            if (highlightLight != null)
+                highlightLight.intensity = on ? _baseLightIntensity * (1f + (highlightBoost - 1f) * pulse) : _baseLightIntensity;
+        }
 
         /// <summary>Queues a detonation (chain reactions use the stagger).</summary>
         public void DetonateAfter(float delay)
@@ -114,6 +191,7 @@ namespace TheBond.Combat
                 b.Play(true);
             }
             CombatAudio.PlayDetached(CombatSfx.Explosion, center, 0.9f);
+            SetHighlight(false);
             if (visualRoot != null) visualRoot.SetActive(false);
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             Detonated?.Invoke(center, radius);

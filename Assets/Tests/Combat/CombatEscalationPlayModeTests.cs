@@ -73,7 +73,7 @@ namespace TheBond.Combat.Tests
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 Scene sc = SceneManager.GetSceneAt(i);
-                if (sc != _scene && sc.isLoaded) others.Add(sc);
+                if (sc != _scene && sc.isLoaded && !sc.name.StartsWith("InitTestScene")) others.Add(sc); // the runner lives there
             }
             foreach (Scene sc in others) yield return SceneManager.UnloadSceneAsync(sc);
             yield return null;
