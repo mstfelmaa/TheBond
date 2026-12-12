@@ -712,10 +712,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TheBond.Combat.Hazards.FloorHazardPad
   size: {x: 2, y: 2}
-  idleTime: 2
-  telegraphTime: 1
-  shockTime: 1.4
-  damage: 18
+  idleTime: 2.4
+  telegraphTime: 0.9
+  shockTime: 1.5
+  damage: 24
   startDelay: 0
   surface: {fileID: 502479667516972701}
   glow: {fileID: 2797475387307470768}
@@ -724,3 +724,12 @@ MonoBehaviour:
   telegraphEmission: {r: 3, g: 1.4, b: 0.1, a: 1}
   shockEmission: {r: 0.6, g: 2.5, b: 4, a: 1}
   combatAudio: {fileID: 0}
+  arcMaterial: {fileID: 2100000, guid: 67ce47fd009436c4098eef25c5653dfc, type: 2}
+  arcCount: 4
+  arcSegments: 9
+  arcJitterInterval: 0.055
+  arcJag: 0.22
+  arcCoreColor: {r: 0.92, g: 1, b: 1, a: 1}
+  arcEdgeColor: {r: 0.3, g: 0.9, b: 1, a: 0.85}
+  sparksPerSecond: 70
+  hitPulseSparks: 36

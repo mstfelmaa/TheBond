@@ -1,5 +1,6 @@
 using TheBond.Shared;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace TheBond.Combat.Hazards
 {
@@ -8,6 +9,10 @@ namespace TheBond.Combat.Hazards
     /// <see cref="PointB"/> (local offsets along the rail). The moving block is kinematic. When it runs into
     /// the player it deals <see cref="Damage"/> Physical damage (Health.TryDamage, so Dash i-frames are safe) and
     /// shoves them out along the travel direction, at most once per <see cref="HitCooldown"/>.
+    /// The shove is stepped in <see cref="KnockbackStep"/> increments and stops before any step that would
+    /// leave solid walkable ground (ground ray + NavMesh sample), so it can never throw the player off a
+    /// floor edge or bridge. The crush footprint uses the player's real CharacterController radius plus skin,
+    /// so contact is found before the solid gate collider depenetrates the player away.
     /// </summary>
     public class SlidingHazardBarrier : MonoBehaviour
     {
@@ -22,12 +27,22 @@ namespace TheBond.Combat.Hazards
         [SerializeField, Min(0f)] float damage = 15f;
         [SerializeField, Min(0f)] float knockback = 2.2f;
         [SerializeField, Min(0.05f)] float hitCooldown = 0.8f;
+        [Tooltip("Knockback is applied in steps of this length; each step must land on walkable ground.")]
+        [SerializeField, Min(0.05f)] float knockbackStep = 0.25f;
+        [Tooltip("Ground probe: ray cast down from 1 m above the step, this long (finds ground within ~0.6 m below the feet).")]
+        [SerializeField, Min(1.05f)] float groundProbeLength = 1.6f;
+        [Tooltip("NavMesh.SamplePosition radius each step must pass.")]
+        [SerializeField, Min(0.05f)] float navMeshSampleRadius = 0.65f;
         [SerializeField] CombatAudio combatAudio;
 
         float _phase;
         Vector3 _lastBlockPos;
         float _nextHit;
+        readonly RaycastHit[] _groundHits = new RaycastHit[8];
+        /// <summary>Fallback footprint radius when the player has no CharacterController.</summary>
         const float PlayerRadius = 0.3f;
+        /// <summary>Extra reach beyond the controller's radius + skin, so contact is caught before depenetration.</summary>
+        const float ContactMargin = 0.1f;
 
         public Vector3 PointA => pointA;
         public Vector3 PointB => pointB;
@@ -38,6 +53,12 @@ namespace TheBond.Combat.Hazards
         public Transform Block => block;
         public Vector3 BlockPosition => block != null ? block.position : transform.position;
         public Vector3 Velocity { get; private set; }
+        public float Knockback => knockback;
+        public float KnockbackStep => knockbackStep;
+        /// <summary>Distance the last shove actually moved the player (may be cut short at an edge).</summary>
+        public float LastKnockbackDistance { get; private set; }
+        /// <summary>How many shoves were stopped early because the next step left walkable ground.</summary>
+        public int EdgeStops { get; private set; }
 
         void Awake()
         {
@@ -72,8 +93,9 @@ namespace TheBond.Combat.Hazards
             // A slow frame can never step the gate past the player.
             Vector3 now = block.InverseTransformPoint(player.transform.position);
             Vector3 before = now + block.InverseTransformVector(block.position - lastGatePosition);
-            float hx = blockHalfSize.x + PlayerRadius / Mathf.Max(0.01f, scale.x);
-            float hz = blockHalfSize.y + PlayerRadius / Mathf.Max(0.01f, scale.z);
+            float r = ContactRadius(player.transform);
+            float hx = blockHalfSize.x + r / Mathf.Max(0.01f, scale.x);
+            float hz = blockHalfSize.y + r / Mathf.Max(0.01f, scale.z);
             if (!SegmentHitsRect(new Vector2(before.x - blockCenter.x, before.z - blockCenter.y),
                                  new Vector2(now.x - blockCenter.x, now.z - blockCenter.y), hx, hz)) return;
             SweptHits++;
@@ -109,15 +131,70 @@ namespace TheBond.Combat.Hazards
             return true;
         }
 
+        /// <summary>
+        /// The player's footprint radius for the crush test: its CharacterController radius (scaled) plus skin and
+        /// a small margin, so the swept test fires before the solid gate collider pushes the controller away.
+        /// </summary>
+        static float ContactRadius(Transform player)
+        {
+            var cc = player.GetComponent<CharacterController>();
+            if (cc == null) return PlayerRadius;
+            Vector3 s = player.lossyScale;
+            return Mathf.Max(PlayerRadius, cc.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)) + cc.skinWidth + ContactMargin);
+        }
+
         void Shove(Transform player)
         {
+            LastKnockbackDistance = 0f;
             Vector3 dir = Velocity; dir.y = 0f;
             if (dir.sqrMagnitude < 0.0001f) { dir = player.position - block.position; dir.y = 0f; }
-            if (dir.sqrMagnitude < 0.0001f) return;
-            Vector3 push = dir.normalized * knockback;
+            if (dir.sqrMagnitude < 0.0001f || knockback <= 0f) return;
+            dir.Normalize();
             var cc = player.GetComponent<CharacterController>();
-            if (cc != null && cc.enabled) cc.Move(push);
-            else player.position += push;
+            bool useCc = cc != null && cc.enabled;
+            // The capsule's leading edge must stay over ground too, not just its centre.
+            float lead = cc != null ? cc.radius * Mathf.Max(Mathf.Abs(player.lossyScale.x), Mathf.Abs(player.lossyScale.z)) : PlayerRadius;
+            float moved = 0f;
+            while (moved < knockback - 0.0001f)
+            {
+                float len = Mathf.Min(knockbackStep, knockback - moved);
+                Vector3 candidate = player.position + dir * len;
+                if (!IsWalkable(candidate, player) || !HasGround(candidate + dir * lead, player)) { EdgeStops++; break; }
+                Vector3 from = player.position;
+                if (useCc) cc.Move(dir * len);
+                else player.position = candidate;
+                float step = FlatDistance(from, player.position);
+                moved += len;
+                LastKnockbackDistance += step;
+                if (step < len * 0.2f) break; // blocked by a wall: stop pushing
+            }
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
+
+        /// <summary>
+        /// True when <paramref name="candidate"/> (a foot position) has solid ground under it (a ray cast down from
+        /// 1 m above, ignoring the player and this barrier) AND lies on the NavMesh (within the sample radius).
+        /// </summary>
+        public bool IsWalkable(Vector3 candidate, Transform player) =>
+            HasGround(candidate, player) && NavMesh.SamplePosition(candidate, out _, navMeshSampleRadius, NavMesh.AllAreas);
+
+        /// <summary>Solid ground under <paramref name="point"/>: a ray down from 1 m above (player and gate ignored).</summary>
+        bool HasGround(Vector3 point, Transform player)
+        {
+            Vector3 origin = point + Vector3.up * 1f;
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, _groundHits, groundProbeLength,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool ground = false;
+            for (int i = 0; i < count && !ground; i++)
+            {
+                Collider c = _groundHits[i].collider;
+                if (c == null) continue;
+                if (player != null && c.transform.IsChildOf(player)) continue;
+                if (c.transform.IsChildOf(transform)) continue; // the gate itself is not floor
+                ground = true;
+            }
+            return ground;
         }
 
         void OnDrawGizmosSelected()

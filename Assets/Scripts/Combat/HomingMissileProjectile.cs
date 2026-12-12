@@ -11,6 +11,8 @@ namespace TheBond.Combat
     /// It carries its own small Health (on the root) and a hit collider (usually on the Ignore Raycast
     /// layer, so enemy queries and the partner skip it while player shots, which use every layer, hit it),
     /// so the player can shoot it out of the air. Movement is a sphere cast, so it never tunnels.
+    /// Actors are found by a wider proximity-fuse cast (the solid hit collider's radius plus a margin), so a
+    /// standing player is hit before that collider can depenetrate their CharacterController out of the way.
     /// </summary>
     [DisallowMultipleComponent]
     public class HomingMissileProjectile : MonoBehaviour
@@ -23,6 +25,8 @@ namespace TheBond.Combat
         [SerializeField] DamageDomain domain = DamageDomain.Physical;
         [Tooltip("Radius of the sphere cast used for movement and hits.")]
         [SerializeField, Min(0.01f)] float radius = 0.2f;
+        [Tooltip("Proximity-fuse radius for actors (Health). 0 = the hit collider's radius + 0.12 m (at least the cast radius).")]
+        [SerializeField, Min(0f)] float fuseRadius = 0f;
         [Tooltip("The missile's own small Health (shoot-down). Empty = the Health on this object.")]
         [SerializeField] Health ownHealth;
         [Tooltip("Optional burst spawned where the missile detonates. Must clean itself up.")]
@@ -40,6 +44,7 @@ namespace TheBond.Combat
         float _age;
         bool _done;
         Health _lastDodged;
+        float _fuse;
 
         public float Speed => speed;
         public float TurnRate => turnRate;
@@ -47,6 +52,8 @@ namespace TheBond.Combat
         public float Damage => damage;
         public DamageDomain Domain => domain;
         public Vector3 Direction => _direction;
+        /// <summary>Radius of the actor (Health) proximity-fuse cast.</summary>
+        public float FuseRadius => _fuse;
         public Transform Target => _target;
         public Health OwnHealth => ownHealth;
         public bool IsDone => _done;
@@ -65,6 +72,19 @@ namespace TheBond.Combat
             _direction = FlatMotion.Flatten(transform.forward);
             if (_direction.sqrMagnitude < 0.0001f) _direction = Vector3.forward;
             _direction.Normalize();
+            _fuse = fuseRadius > 0f ? Mathf.Max(radius, fuseRadius) : AutoFuseRadius();
+        }
+
+        float AutoFuseRadius()
+        {
+            float r = radius;
+            foreach (SphereCollider sc in GetComponentsInChildren<SphereCollider>(true))
+            {
+                if (sc.isTrigger) continue;
+                Vector3 s = sc.transform.lossyScale;
+                r = Mathf.Max(r, sc.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)) + 0.12f);
+            }
+            return r;
         }
 
         void OnDestroy()
@@ -103,6 +123,12 @@ namespace TheBond.Combat
 
             float step = speed * dt;
             Vector3 origin = transform.position;
+
+            // 1) Proximity fuse for actors: wider than the solid hit collider, so a standing player is caught
+            //    before that collider shoves their CharacterController aside.
+            if (_fuse > radius && FuseCheck(origin, step)) return;
+
+            // 2) Narrow cast: actors and solid scenery (walls detonate the missile).
             int count = Physics.SphereCastNonAlloc(origin, radius, _direction, _hits, step,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             System.Array.Sort(_hits, 0, count, HitComparer.Instance);
@@ -114,19 +140,7 @@ namespace TheBond.Combat
                 Health h = c.GetComponentInParent<Health>();
                 if (h != null)
                 {
-                    if (h == _owner || h == ownHealth || h.IsDead || h.Domain != domain || IsAlly(h))
-                        continue; // other domain, allies and other missiles: fly through
-                    if (h.IsInvulnerable)
-                    {
-                        if (_lastDodged != h) { DodgeCount++; _lastDodged = h; }
-                        continue; // dash i-frames: clean dodge, the missile keeps flying
-                    }
-                    if (h.TryDamage(damage, domain))
-                    {
-                        HitTarget = h;
-                        End("hit", point);
-                        return;
-                    }
+                    if (TryHitActor(h, point)) return;
                     continue;
                 }
                 End("wall", point);
@@ -135,6 +149,40 @@ namespace TheBond.Combat
             if (_lastDodged != null && !_lastDodged.IsInvulnerable) _lastDodged = null;
             transform.position = origin + _direction * step;
             transform.rotation = Quaternion.LookRotation(_direction, Vector3.up);
+        }
+
+        /// <summary>Wide sweep that only considers actors with Health. True when the missile ended.</summary>
+        bool FuseCheck(Vector3 origin, float step)
+        {
+            int count = Physics.SphereCastNonAlloc(origin, _fuse, _direction, _hits, step,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(_hits, 0, count, HitComparer.Instance);
+            for (int i = 0; i < count; i++)
+            {
+                Collider c = _hits[i].collider;
+                if (c == null || c.transform.IsChildOf(transform)) continue;
+                Health h = c.GetComponentInParent<Health>();
+                if (h == null) continue;
+                Vector3 point = _hits[i].distance <= 0f ? origin : _hits[i].point;
+                if (TryHitActor(h, point)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Applies the hit rules to an actor. True when the missile ended on it.</summary>
+        bool TryHitActor(Health h, Vector3 point)
+        {
+            if (h == _owner || h == ownHealth || h.IsDead || h.Domain != domain || IsAlly(h))
+                return false; // other domain, allies and other missiles: fly through
+            if (h.IsInvulnerable)
+            {
+                if (_lastDodged != h) { DodgeCount++; _lastDodged = h; }
+                return false; // dash i-frames: clean dodge, the missile keeps flying
+            }
+            if (!h.TryDamage(damage, domain)) return false;
+            HitTarget = h;
+            End("hit", point);
+            return true;
         }
 
         void Steer(float dt)

@@ -114,7 +114,7 @@ LineRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f6c60e8031e11e14d8b0c7cacd0a9e54, type: 2}
+  - {fileID: 2100000, guid: fe17e52b927f6284f9c64b31c837ff6c, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -226,16 +226,22 @@ MonoBehaviour:
   partnerCore: {fileID: 7352059219658946431}
   follower: {fileID: 4123018069803018168}
   operativeOffset: {x: 0, y: 1.1, z: 0}
-  points: 14
+  points: 18
   sag: 0.25
-  ripple: 0.05
+  ripple: 0.08
   stretchDistance: 8
-  highColor: {r: 0.75, g: 1, b: 0.92, a: 0.95}
-  balancedColor: {r: 0.3, g: 0.95, b: 1, a: 0.6}
-  lowColor: {r: 0.35, g: 0.55, b: 0.75, a: 0.35}
-  highWidth: 0.09
-  balancedWidth: 0.05
-  lowWidth: 0.022
+  highColor: {r: 0.72, g: 1, b: 0.94, a: 0.32}
+  balancedColor: {r: 0.42, g: 0.9, b: 1, a: 0.24}
+  lowColor: {r: 0.45, g: 0.6, b: 0.8, a: 0.16}
+  highWidth: 0.16
+  balancedWidth: 0.11
+  lowWidth: 0.06
+  mistStrands: 2
+  mistWidthScale: 3
+  mistAlphaScale: 0.6
+  mistDrift: 0.12
+  motesPerMetre: 3
+  moteFlowSpeed: 0.9
 --- !u!1 &4357645555051961189
 GameObject:
   m_ObjectHideFlags: 0
@@ -288,6 +294,12 @@ MonoBehaviour:
   swayDegrees: 3
   fullSpeed: 3
   leanDegrees: 6
+  strideLength: 1.8
+  stompDrop: 0.06
+  twistDegrees: 3
+  bankDegrees: 18
+  orbitRadius: 0.12
+  pulseAmount: 0.08
   punchSquash: 0.1
 --- !u!1 &5925387399092042232
 GameObject:
@@ -628,6 +640,7 @@ MonoBehaviour:
   pulseNovaRadius: 4.8
   pulseNovaDamage: 30
   pulseNovaMinTargets: 2
+  pulseNovaInitialDelay: 1.5
   pulseNovaColor: {r: 0.35, g: 1, b: 1, a: 1}
   chainArcEnabled: 1
   chainArcEveryNthShot: 4

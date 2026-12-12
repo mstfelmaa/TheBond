@@ -18,7 +18,7 @@ namespace TheBond.Combat.Tests
 {
     /// <summary>
     /// Loot: enemy RAM/CPU drops per tier, the magnetic pickup and its static Collected event,
-    /// the side-room LootCache breaking from shots and close hits, and the Heavy Enforcer's
+    /// the side-room LootCache breaking from shots and close hits (40 RAM + 1 CPU + a +25 HP med-cell), and the Heavy Enforcer's
     /// CHR_HeavyMech model. COMBAT scripts live in Assembly-CSharp, so they are reached by reflection.
     /// </summary>
     public class CombatLootPlayModeTests
@@ -27,6 +27,7 @@ namespace TheBond.Combat.Tests
         const string RamPath = "Assets/Prefabs/Combat/LootRamPickup.prefab";
         const string CpuPath = "Assets/Prefabs/Combat/LootCpuPickup.prefab";
         const string CachePath = "Assets/Prefabs/Combat/LootCache.prefab";
+        const string HealthPath = "Assets/Prefabs/Combat/LootHealthPickup.prefab";
         const string PlayerPath = "Assets/Prefabs/Player/Player.prefab";
         const string PlayerBoltPath = "Assets/Prefabs/Player/PlayerProjectile.prefab";
         const string MechPath = "Assets/Models/Characters/CHR_HeavyMech.fbx";
@@ -242,6 +243,63 @@ namespace TheBond.Combat.Tests
                 foreach (var p in drops) Object.Destroy(p.gameObject);
             }
             Assert.IsEmpty(failures, string.Join("; ", failures));
+        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator LootCache_DropsHealthPickup_ThatHealsTwentyFive_AndRaisesCollected()
+        {
+            // Prefab: an emerald med-cell with the standard magnet.
+            var prefab = Load<GameObject>(HealthPath);
+            Component prefabPickup = prefab.GetComponent(PickupType);
+            Assert.IsNotNull(prefabPickup, "LootHealthPickup carries LootPickup");
+            Assert.AreEqual("Health", Kind(prefabPickup));
+            Assert.AreEqual(25, Amount(prefabPickup));
+            Assert.AreEqual(3.8f, (float)PickupType.GetProperty("MagnetRadius").GetValue(prefabPickup), 1e-4f);
+            Assert.AreEqual(0.9f, (float)PickupType.GetProperty("CollectRadius").GetValue(prefabPickup), 1e-4f);
+            Assert.IsNotNull(prefab.GetComponentInChildren<Light>(), "glowing med-cell");
+            foreach (var r in prefab.GetComponentsInChildren<Renderer>(true)) Assert.IsNotNull(r.sharedMaterial, r.name);
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Collider>(true), "no collider: never blocks shots or movement");
+
+            var cachePrefab = Load<GameObject>(CachePath).GetComponent(CacheType);
+            Assert.AreEqual(1, (int)CacheType.GetProperty("HealthCount").GetValue(cachePrefab));
+            Assert.AreEqual(25, (int)CacheType.GetProperty("HealthAmount").GetValue(cachePrefab));
+
+            Hook();
+            Vector3 at = new Vector3(0f, 0f, 700f);
+            GameObject player = Spawn(PlayerPath, at + new Vector3(0f, 0f, -8f)); // outside every magnet
+            var ph = player.GetComponent<Health>();
+            yield return null;
+            Assert.IsTrue(ph.TryDamage(60f, DamageDomain.Physical));
+            float hurt = ph.CurrentHealth;
+
+            GameObject cache = Spawn(CachePath, at);
+            yield return null;
+            Assert.IsTrue(cache.GetComponent<Health>().TryDamage(30f, DamageDomain.Physical));
+            yield return new WaitForSeconds(0.6f);
+            var drops = PickupsNear(at, 4f);
+            Assert.AreEqual(40, Ram(drops), "40 RAM");
+            Assert.AreEqual(1, CpuCount(drops), "1 CPU");
+            var meds = drops.Where(p => Kind(p) == "Health").ToList();
+            Assert.AreEqual(1, meds.Count, "1 med-cell");
+            Assert.AreEqual(25, Amount(meds[0]));
+            Assert.AreEqual(hurt, ph.CurrentHealth, 0.001f, "nothing collected yet");
+
+            // Walk onto the drop: everything is pulled in; the med-cell heals +25.
+            var cc = player.GetComponent<CharacterController>();
+            cc.enabled = false;
+            player.transform.position = at + new Vector3(0f, 0f, -0.5f);
+            cc.enabled = true;
+            for (float t = 0f; t < 3f && !Collected(meds[0]); t += Time.deltaTime) yield return null;
+            Assert.IsTrue(Collected(meds[0]), "med-cell collected");
+            Assert.AreEqual(hurt + 25f, ph.CurrentHealth, 0.001f, "+25 HP");
+            Assert.IsTrue(Events.Any(e => e.kind == "Health" && e.amount == 25), "Collected(Health, 25)");
+
+            // At full health a med-cell still collects but cannot overheal.
+            ph.TryHeal(9999f);
+            var extra = Spawn(HealthPath, player.transform.position + Vector3.right * 2f).GetComponent(PickupType);
+            for (float t = 0f; t < 2f && !Collected(extra); t += Time.deltaTime) yield return null;
+            Assert.IsTrue(Collected(extra));
+            Assert.AreEqual(ph.MaxHealth, ph.CurrentHealth, 0.001f, "clamped to max health");
         }
 
         [UnityTest, Timeout(60000)]

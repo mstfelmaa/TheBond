@@ -1,16 +1,19 @@
 using System;
+using TheBond.Shared;
 using UnityEngine;
 
 namespace TheBond.Combat
 {
-    public enum LootKind { Ram, Cpu }
+    /// <summary>Ram and Cpu are run currency; Health is a med-cell that heals its collector by its amount.</summary>
+    public enum LootKind { Ram, Cpu, Health }
 
     /// <summary>
     /// A loot chip dropped by enemies and caches. It pops out on a short arc, spins and bobs, is pulled
     /// smoothly toward the player once within <see cref="MagnetRadius"/>, and is collected within
     /// <see cref="CollectRadius"/>. Collection only raises <see cref="Collected"/>: the run economy
     /// (CORE / integration) subscribes to it, so COMBAT does not depend on any economy type.
-    /// No collider: it never blocks shots or movement.
+    /// A <see cref="LootKind.Health"/> med-cell also heals the collector directly (Health.TryHeal(amount))
+    /// before raising the event. No collider: it never blocks shots or movement.
     /// </summary>
     [DisallowMultipleComponent]
     public class LootPickup : MonoBehaviour
@@ -59,6 +62,8 @@ namespace TheBond.Combat
         public int Amount => amount;
         public bool IsCollected => _collected;
         public bool IsMagnetized => _magnetized;
+        /// <summary>Health actually restored by the last collect of a Health med-cell (0 for RAM/CPU or a full-health collector).</summary>
+        public float HealedAmount { get; private set; }
         public float MagnetRadius => magnetRadius;
         public float CollectRadius => collectRadius;
 
@@ -171,14 +176,24 @@ namespace TheBond.Combat
             if (_collected) return;
             _collected = true;
             Vector3 at = transform.position;
+            if (kind == LootKind.Health) HealCollector();
             CombatAudio.PlayDetached(collectSound, at, collectVolume);
             Collected?.Invoke(kind, amount, at);
             Destroy(gameObject);
         }
 
+        void HealCollector()
+        {
+            Transform target = Collector;
+            Health h = target != null ? target.GetComponentInParent<Health>() : null;
+            if (h == null) return;
+            float before = h.CurrentHealth;
+            if (h.TryHeal(amount)) HealedAmount = h.CurrentHealth - before;
+        }
+
         void OnDrawGizmosSelected()
         {
-            Gizmos.color = kind == LootKind.Ram ? new Color(1f, 0.75f, 0.2f) : Color.cyan;
+            Gizmos.color = kind == LootKind.Ram ? new Color(1f, 0.75f, 0.2f) : kind == LootKind.Health ? new Color(0.2f, 1f, 0.5f) : Color.cyan;
             Gizmos.DrawWireSphere(transform.position, magnetRadius);
             Gizmos.DrawWireSphere(transform.position, collectRadius);
         }
