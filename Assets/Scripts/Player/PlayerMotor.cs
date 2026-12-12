@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 namespace TheBond.Player
 {
     /// <summary>
-    /// Camera-relative WASD movement on the XZ plane plus a Space dash with cooldown.
-    /// Movement stops when the attached Health dies.
+    /// Camera-relative WASD movement on the XZ plane plus a Space / Left Shift dash with cooldown.
+    /// The dash grants brief i-frames through Health.IsInvulnerable. Movement stops when the attached Health dies.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMotor : MonoBehaviour
@@ -27,6 +27,8 @@ namespace TheBond.Player
         [SerializeField, Min(0f)] private float dashSpeed = 20f;
         [SerializeField, Min(0.01f)] private float dashDuration = 0.15f;
         [SerializeField, Min(0f)] private float dashCooldown = 0.8f;
+        [Tooltip("Seconds of invulnerability from dash start (Health.IsInvulnerable). 0 = none.")]
+        [SerializeField, Min(0f)] private float dashIFrames = 0.22f;
 
         [Header("Input")]
         [SerializeField] private InputAction moveAction = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
@@ -37,6 +39,10 @@ namespace TheBond.Player
         private float dashTimeRemaining;
         private float cooldownRemaining;
         private float verticalVelocity;
+        private float iFramesRemaining;
+        private bool grantedInvulnerability;
+        private float lastCooldownTotal = 1f;
+        private Vector3 dashStartPosition;
 
         public bool IsDashing => dashTimeRemaining > 0f;
         /// <summary>Nominal dash distance in meters (dashSpeed * dashDuration).</summary>
@@ -50,10 +56,17 @@ namespace TheBond.Player
         /// <summary>When set, used instead of the Move action (AI, cutscenes, tests). Null = player input.</summary>
         public Vector2? MoveInputOverride { get; set; }
         public bool CanDash => enabled && !IsDashing && cooldownRemaining <= 0f;
+        /// <summary>HUD: remaining cooldown fraction, 1 right after a dash, 0 when the dash is ready.</summary>
+        public float DashCooldownNormalized => cooldownRemaining > 0f ? Mathf.Clamp01(cooldownRemaining / lastCooldownTotal) : 0f;
+        /// <summary>True while dash i-frames are active.</summary>
+        public bool HasDashIFrames => iFramesRemaining > 0f;
+        public float DashIFrames => dashIFrames;
         public Vector3 Velocity { get; private set; }
 
         /// <summary>Raised with the dash direction when a dash starts.</summary>
         public event Action<Vector3> DashStarted;
+        /// <summary>Raised with (start, end) world positions when a dash finishes.</summary>
+        public event Action<Vector3, Vector3> DashEnded;
 
         public Transform CameraTransform { get => cameraTransform; set => cameraTransform = value; }
 
@@ -83,6 +96,7 @@ namespace TheBond.Player
             moveAction.Disable();
             dashAction.Disable();
             if (health != null) health.Died -= HandleDied;
+            EndIFrames();
         }
 
         private void Update()
@@ -90,6 +104,11 @@ namespace TheBond.Player
             if (controller == null) return; // e.g. Update invoked via SendMessage before Awake (Edit Mode)
             float dt = Time.deltaTime;
             if (cooldownRemaining > 0f) cooldownRemaining = Mathf.Max(0f, cooldownRemaining - dt);
+            if (iFramesRemaining > 0f)
+            {
+                iFramesRemaining -= dt;
+                if (iFramesRemaining <= 0f) EndIFrames();
+            }
 
             Vector3 moveDir = ToWorldDirection(MoveInputOverride ?? moveAction.ReadValue<Vector2>());
 
@@ -101,6 +120,7 @@ namespace TheBond.Player
                 // Clamp to the remaining dash time so dash distance is dashSpeed * dashDuration regardless of frame rate.
                 float dashDt = Mathf.Min(dt, dashTimeRemaining);
                 dashTimeRemaining -= dashDt;
+                if (dashTimeRemaining <= 0f) dashJustEnded = true;
                 displacement = dashDirection * (dashSpeed * dashDt);
                 Velocity = dashDirection * dashSpeed;
             }
@@ -113,7 +133,14 @@ namespace TheBond.Player
 
             verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - gravity * dt;
             controller.Move(displacement + Vector3.up * (verticalVelocity * dt));
+            if (dashJustEnded)
+            {
+                dashJustEnded = false;
+                DashEnded?.Invoke(dashStartPosition, transform.position);
+            }
         }
+
+        private bool dashJustEnded;
 
         /// <summary>
         /// Starts a dash in the given world direction (XZ). With no direction, dashes where the player faces.
@@ -128,6 +155,13 @@ namespace TheBond.Player
             dashDirection = worldDirection.normalized;
             dashTimeRemaining = dashDuration;
             cooldownRemaining = EffectiveDashCooldown;
+            lastCooldownTotal = Mathf.Max(0.0001f, cooldownRemaining);
+            dashStartPosition = transform.position;
+            if (dashIFrames > 0f && health != null)
+            {
+                iFramesRemaining = dashIFrames;
+                if (!health.IsInvulnerable) { health.IsInvulnerable = true; grantedInvulnerability = true; }
+            }
             DashStarted?.Invoke(dashDirection);
             return true;
         }
@@ -147,8 +181,17 @@ namespace TheBond.Player
             return Vector3.ClampMagnitude(dir, 1f);
         }
 
+        // Only clears invulnerability this motor granted, so other systems' IsInvulnerable is left alone.
+        private void EndIFrames()
+        {
+            iFramesRemaining = 0f;
+            if (grantedInvulnerability && health != null) health.IsInvulnerable = false;
+            grantedInvulnerability = false;
+        }
+
         private void HandleDied(Health _)
         {
+            EndIFrames();
             dashTimeRemaining = 0f;
             Velocity = Vector3.zero;
             enabled = false;
@@ -165,6 +208,9 @@ namespace TheBond.Player
                     .With("Right", "<Keyboard>/d");
             }
             if (dashAction.bindings.Count == 0) dashAction.AddBinding("<Keyboard>/space");
+            bool hasShift = false;
+            foreach (InputBinding b in dashAction.bindings) if (b.path == "<Keyboard>/leftShift") hasShift = true;
+            if (!hasShift) dashAction.AddBinding("<Keyboard>/leftShift");
         }
     }
 }

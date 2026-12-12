@@ -3,37 +3,56 @@ using UnityEngine;
 namespace TheBond.Player
 {
     /// <summary>
-    /// Player one-shot SFX: shot on PlayerShooter.Fired, whoosh on PlayerMotor.DashStarted,
-    /// impact on PlayerHitFlash.Damaged. Assign clips in the Inspector, or leave them empty to use
-    /// small clips synthesized at startup (no external audio assets).
+    /// Player one-shot SFX: pistol on PlayerShooter.Fired, rail boom on PlayerAltFire.Fired, whoosh on
+    /// PlayerMotor.DashStarted, surge on PlayerBondSync.SyncTriggered, ricochet ping on PlayerCombatEvents.Ricocheted
+    /// and an impact on PlayerHitFlash.Damaged. Assign clips in the Inspector, or leave them empty to use layered
+    /// foley-style clips synthesized at startup (deterministic, no external audio assets).
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class PlayerAudio : MonoBehaviour
     {
         private const int SampleRate = 44100;
+        private const int ShotVariantCount = 3;
 
         [SerializeField] private AudioSource source;
         [SerializeField] private PlayerShooter shooter;
         [SerializeField] private PlayerMotor motor;
         [SerializeField] private PlayerHitFlash hitFlash;
+        [SerializeField] private PlayerAltFire altFire;
+        [SerializeField] private PlayerBondSync bondSync;
+        [SerializeField] private PlayerCombatEvents combat;
 
         [Header("Clips (empty = synthesized)")]
         [SerializeField] private AudioClip shotClip;
         [SerializeField] private AudioClip dashClip;
         [SerializeField] private AudioClip hitClip;
+        [SerializeField] private AudioClip railClip;
+        [SerializeField] private AudioClip syncClip;
+        [SerializeField] private AudioClip ricochetClip;
 
         [Header("Mix")]
-        [SerializeField, Range(0f, 1f)] private float shotVolume = 0.45f;
-        [SerializeField, Range(0f, 1f)] private float dashVolume = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float dashVolume = 0.55f;
         [SerializeField, Range(0f, 1f)] private float hitVolume = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float railVolume = 0.85f;
+        [SerializeField, Range(0f, 1f)] private float syncVolume = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float ricochetVolume = 0.4f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
+
+        private AudioClip[] shotVariants;
 
         public AudioClip ShotClip => shotClip;
         public AudioClip DashClip => dashClip;
         public AudioClip HitClip => hitClip;
+        public AudioClip RailClip => railClip;
+        public AudioClip SyncClip => syncClip;
+        public AudioClip RicochetClip => ricochetClip;
         public int ShotPlays { get; private set; }
         public int DashPlays { get; private set; }
         public int HitPlays { get; private set; }
+        public int RailPlays { get; private set; }
+        public int SyncPlays { get; private set; }
+        public int RicochetPlays { get; private set; }
 
         private void Awake()
         {
@@ -41,10 +60,23 @@ namespace TheBond.Player
             if (shooter == null) shooter = GetComponentInParent<PlayerShooter>();
             if (motor == null) motor = GetComponentInParent<PlayerMotor>();
             if (hitFlash == null) hitFlash = GetComponentInParent<PlayerHitFlash>();
+            if (altFire == null) altFire = GetComponentInParent<PlayerAltFire>();
+            if (bondSync == null) bondSync = GetComponentInParent<PlayerBondSync>();
+            if (combat == null) combat = GetComponentInParent<PlayerCombatEvents>();
             source.playOnAwake = false;
-            if (shotClip == null) shotClip = SynthShot();
+
+            if (shotClip == null)
+            {
+                shotVariants = new AudioClip[ShotVariantCount];
+                for (int i = 0; i < ShotVariantCount; i++) shotVariants[i] = SynthShot(i);
+                shotClip = shotVariants[0];
+            }
+            else shotVariants = new[] { shotClip };
             if (dashClip == null) dashClip = SynthDash();
             if (hitClip == null) hitClip = SynthHit();
+            if (railClip == null) railClip = SynthRail();
+            if (syncClip == null) syncClip = SynthSync();
+            if (ricochetClip == null) ricochetClip = SynthRicochet();
         }
 
         private void OnEnable()
@@ -52,6 +84,9 @@ namespace TheBond.Player
             if (shooter != null) shooter.Fired += HandleShot;
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
+            if (altFire != null) altFire.Fired += HandleRail;
+            if (bondSync != null) bondSync.SyncTriggered += HandleSync;
+            if (combat != null) combat.Ricocheted += HandleRicochet;
         }
 
         private void OnDisable()
@@ -59,77 +94,236 @@ namespace TheBond.Player
             if (shooter != null) shooter.Fired -= HandleShot;
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
+            if (altFire != null) altFire.Fired -= HandleRail;
+            if (bondSync != null) bondSync.SyncTriggered -= HandleSync;
+            if (combat != null) combat.Ricocheted -= HandleRicochet;
         }
 
-        private void HandleShot(PlayerProjectile _) { ShotPlays++; Play(shotClip, shotVolume); }
-        private void HandleDash(Vector3 _) { DashPlays++; Play(dashClip, dashVolume); }
-        private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume); }
+        private void HandleShot(PlayerProjectile _)
+        {
+            ShotPlays++;
+            Play(shotVariants[Random.Range(0, shotVariants.Length)], shotVolume, pitchJitter);
+        }
+        private void HandleDash(Vector3 _) { DashPlays++; Play(dashClip, dashVolume, pitchJitter); }
+        private void HandleHit(float _) { HitPlays++; Play(hitClip, hitVolume, pitchJitter); }
+        private void HandleRail(RailShot _) { RailPlays++; Play(railClip, railVolume, pitchJitter * 0.4f); }
+        private void HandleSync(BondSyncTier _) { SyncPlays++; Play(syncClip, syncVolume, 0f); }
+        private void HandleRicochet(Vector3 _) { RicochetPlays++; Play(ricochetClip, ricochetVolume, pitchJitter * 2f); }
 
-        private void Play(AudioClip clip, float volume)
+        private void Play(AudioClip clip, float volume, float jitter)
         {
             if (clip == null || source == null) return;
-            source.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
+            source.pitch = 1f + Random.Range(-jitter, jitter);
             source.PlayOneShot(clip, volume);
         }
 
-        // ---------- synthesized placeholder clips (deterministic, mono, 44.1 kHz) ----------
+        // ---------- synthesized layered clips (deterministic, mono, 44.1 kHz) ----------
 
-        private static AudioClip Make(string name, float seconds, System.Func<float, float, System.Random, float> sample)
+        private delegate float Layer(float t, float u, System.Random r);
+
+        private static float Noise(System.Random r) => (float)(r.NextDouble() * 2.0 - 1.0);
+        private static float Sin(float phase) => Mathf.Sin(phase * 2f * Mathf.PI);
+        /// <summary>One-pole low-pass coefficient for a cutoff in Hz.</summary>
+        private static float Lp(float hz) => 1f - Mathf.Exp(-2f * Mathf.PI * hz / SampleRate);
+
+        private static float[] Render(string seed, float seconds, Layer layer)
         {
             int n = Mathf.CeilToInt(seconds * SampleRate);
             var data = new float[n];
-            var rng = new System.Random(name.GetHashCode());
+            var rng = new System.Random(seed.GetHashCode());
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)SampleRate;
-                data[i] = Mathf.Clamp(sample(t, t / seconds, rng), -1f, 1f);
+                data[i] = layer(t, t / seconds, rng);
             }
-            var clip = AudioClip.Create(name, n, 1, SampleRate, false);
+            return data;
+        }
+
+        /// <summary>Small room: parallel feedback combs (damped) mixed under the dry signal.</summary>
+        private static void Room(float[] data, float wet, float feedback, float damping, params float[] delaysMs)
+        {
+            var wetSum = new float[data.Length];
+            foreach (float ms in delaysMs)
+            {
+                int d = Mathf.Max(1, Mathf.RoundToInt(ms * 0.001f * SampleRate));
+                var buf = new float[d];
+                float lp = 0f;
+                int idx = 0;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float y = buf[idx];
+                    lp += (y - lp) * damping;
+                    buf[idx] = data[i] + lp * feedback;
+                    idx = (idx + 1) % d;
+                    wetSum[i] += y;
+                }
+            }
+            float g = wet / delaysMs.Length;
+            for (int i = 0; i < data.Length; i++) data[i] += wetSum[i] * g;
+        }
+
+        /// <summary>Soft-clips, fades the last few ms and normalizes to the given peak.</summary>
+        private static AudioClip Finish(string name, float[] data, float peak, float drive = 1.2f)
+        {
+            float max = 0f;
+            int fade = Mathf.Min(data.Length, SampleRate / 200);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float v = data[i];
+                if (float.IsNaN(v) || float.IsInfinity(v)) v = 0f;
+                float x = (float)System.Math.Tanh(v * drive);
+                if (i >= data.Length - fade) x *= (data.Length - 1 - i) / (float)fade;
+                data[i] = x;
+                max = Mathf.Max(max, Mathf.Abs(x));
+            }
+            if (max > 0f) for (int i = 0; i < data.Length; i++) data[i] *= peak / max;
+            var clip = AudioClip.Create(name, data.Length, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
 
-        private static float Noise(System.Random r) => (float)(r.NextDouble() * 2.0 - 1.0);
-
-        /// <summary>Short bright zap: downward pitch sweep with a noise transient.</summary>
-        public static AudioClip SynthShot()
+        /// <summary>
+        /// Pistol: sharp high-passed crack, mechanical bolt click ~35 ms later, tight sub-bass punch, a mid "bark"
+        /// and a short damped room tail. Variants differ slightly in pitch and noise.
+        /// </summary>
+        public static AudioClip SynthShot(int variant = 0)
         {
-            float phase = 0f;
-            return Make("SFX_PlayerShot_Synth", 0.11f, (t, u, r) =>
+            float tune = 1f + (variant - 1) * 0.045f;
+            float subPhase = 0f, clickPhase = 0f, hpLp = 0f, barkLp = 0f, clickLp = 0f;
+            float aHp = Lp(1800f), aBark = Lp(1400f * tune), aClick = Lp(5200f);
+            float[] d = Render("SFX_PlayerShot_" + variant, 0.32f, (t, u, r) =>
             {
-                float freq = Mathf.Lerp(1900f, 260f, Mathf.Sqrt(u));
-                phase += freq / SampleRate;
-                float tone = Mathf.Sign(Mathf.Sin(phase * 2f * Mathf.PI)) * 0.5f + Mathf.Sin(phase * 4f * Mathf.PI) * 0.25f;
-                float crack = Noise(r) * Mathf.Exp(-t * 180f);
-                return (tone * Mathf.Exp(-t * 32f) + crack * 0.8f) * 0.7f;
+                float n = Noise(r);
+                hpLp += (n - hpLp) * aHp;
+                float crack = (n - hpLp) * Mathf.Exp(-t * 300f) * 1.1f;
+
+                barkLp += (n - barkLp) * aBark;
+                float bark = barkLp * Mathf.Exp(-t * 48f) * 2.2f;
+
+                float subFreq = Mathf.Lerp(165f, 62f, Mathf.Clamp01(t / 0.09f)) * tune;
+                subPhase += subFreq / SampleRate;
+                float sub = (Sin(subPhase) + Sin(subPhase * 2f) * 0.18f) * Mathf.Exp(-t * 26f) * Mathf.Clamp01(t * 1500f);
+
+                float tc = t - 0.034f;
+                float click = 0f;
+                if (tc > 0f)
+                {
+                    clickLp += (n - clickLp) * aClick;
+                    clickPhase += 3150f * tune / SampleRate;
+                    float env = Mathf.Exp(-tc * 520f);
+                    click = (clickLp * 0.8f + Sin(clickPhase) * 0.5f) * env * 0.45f;
+                    float tc2 = tc - 0.018f; // the slide settling back
+                    if (tc2 > 0f) click += clickLp * Mathf.Exp(-tc2 * 700f) * 0.3f;
+                }
+                return crack + bark + sub * 0.95f + click;
             });
+            Room(d, 0.3f, 0.42f, 0.35f, 19f, 27f, 33f, 41f);
+            return Finish("SFX_PlayerShot_Synth_" + variant, d, 0.95f, 1.6f);
         }
 
-        /// <summary>Soft whoosh: low-passed noise with a swell-and-fade envelope.</summary>
+        /// <summary>Rail Piercer: electric charge zap, hard crack, deep falling boom, low rumble and a larger room.</summary>
+        public static AudioClip SynthRail()
+        {
+            float zapPhase = 0f, boomPhase = 0f, hpLp = 0f, rumble = 0f, rumble2 = 0f;
+            float aHp = Lp(2400f), aRumble = Lp(140f);
+            float[] d = Render("SFX_PlayerRail", 0.9f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                hpLp += (n - hpLp) * aHp;
+                float crack = (n - hpLp) * Mathf.Exp(-t * 110f) * 1.2f;
+
+                float zapFreq = Mathf.Lerp(2600f, 280f, Mathf.Clamp01(t / 0.09f));
+                zapPhase += zapFreq / SampleRate;
+                float saw = (zapPhase % 1f) * 2f - 1f;
+                float zap = saw * Mathf.Exp(-t * 34f) * 0.35f;
+
+                float boomFreq = Mathf.Lerp(110f, 36f, Mathf.Clamp01(t / 0.35f));
+                boomPhase += boomFreq / SampleRate;
+                float boom = (Sin(boomPhase) + Sin(boomPhase * 0.5f) * 0.45f) * Mathf.Exp(-t * 5.5f) * Mathf.Clamp01(t * 600f) * 1.3f;
+
+                rumble += (n - rumble) * aRumble;
+                rumble2 += (rumble - rumble2) * aRumble;
+                float rum = rumble2 * Mathf.Exp(-t * 4f) * 6f;
+                return crack + zap + boom + rum;
+            });
+            Room(d, 0.38f, 0.6f, 0.25f, 37f, 49f, 61f, 73f);
+            return Finish("SFX_PlayerRail_Synth", d, 0.97f, 1.4f);
+        }
+
+        /// <summary>Dash: band-limited air whoosh sweeping up then down, with an air-bass swell underneath.</summary>
         public static AudioClip SynthDash()
         {
-            float lp = 0f;
-            return Make("SFX_PlayerDash_Synth", 0.24f, (t, u, r) =>
+            float lp1 = 0f, lp2 = 0f, hp = 0f, bassPhase = 0f;
+            float[] d = Render("SFX_PlayerDash", 0.3f, (t, u, r) =>
             {
-                float cutoff = Mathf.Lerp(0.05f, 0.35f, Mathf.Sin(u * Mathf.PI));
-                lp += (Noise(r) - lp) * cutoff;
-                float env = Mathf.Sin(u * Mathf.PI) * (1f - u * 0.4f);
-                return lp * env * 1.6f;
+                float n = Noise(r);
+                float swell = Mathf.Sin(Mathf.Clamp01(u * 1.15f) * Mathf.PI);
+                float cutoff = Mathf.Lerp(500f, 3800f, swell);
+                float a = Lp(cutoff);
+                lp1 += (n - lp1) * a;
+                lp2 += (lp1 - lp2) * a;
+                hp += (lp2 - hp) * Lp(220f);
+                float air = (lp2 - hp) * swell * 2.4f;
+
+                bassPhase += Mathf.Lerp(78f, 44f, u) / SampleRate;
+                float bass = Sin(bassPhase) * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(u * Mathf.PI)), 1.5f) * 0.7f;
+                return air + bass;
             });
+            return Finish("SFX_PlayerDash_Synth", d, 0.9f, 1.1f);
         }
 
-        /// <summary>Damage thud: falling low sine plus a short crunch.</summary>
+        /// <summary>Bond Sync: rising harmonic stack with a shimmer tremolo, a sub swell and a light room.</summary>
+        public static AudioClip SynthSync()
+        {
+            float phase = 0f, subPhase = 0f;
+            float[] d = Render("SFX_PlayerSync", 1.0f, (t, u, r) =>
+            {
+                float f = Mathf.Lerp(220f, 330f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u * 2f)));
+                phase += f / SampleRate;
+                float stack = Sin(phase) + Sin(phase * 2f) * 0.5f + Sin(phase * 3f) * 0.33f + Sin(phase * 5f) * 0.18f + Sin(phase * 8f) * 0.08f;
+                float shimmer = 0.75f + 0.25f * Mathf.Sin(t * 2f * Mathf.PI * 13f);
+                float env = Mathf.Clamp01(t / 0.06f) * Mathf.Exp(-Mathf.Max(0f, t - 0.25f) * 4.2f);
+                subPhase += 55f / SampleRate;
+                float sub = Sin(subPhase) * Mathf.Clamp01(t / 0.1f) * Mathf.Exp(-t * 3f) * 0.6f;
+                return stack * shimmer * env * 0.45f + sub + Noise(r) * Mathf.Exp(-t * 60f) * 0.15f;
+            });
+            Room(d, 0.3f, 0.55f, 0.3f, 29f, 43f, 57f);
+            return Finish("SFX_PlayerSync_Synth", d, 0.9f, 1.05f);
+        }
+
+        /// <summary>Ricochet: noise tick plus inharmonic metallic partials with a slight falling (doppler) pitch.</summary>
+        public static AudioClip SynthRicochet()
+        {
+            float p1 = 0f, p2 = 0f, p3 = 0f;
+            float[] d = Render("SFX_PlayerRicochet", 0.35f, (t, u, r) =>
+            {
+                float bend = Mathf.Lerp(1f, 0.82f, u);
+                p1 += 2350f * bend / SampleRate;
+                p2 += 3720f * bend / SampleRate;
+                p3 += 5180f * bend / SampleRate;
+                float ring = Sin(p1) * Mathf.Exp(-t * 11f) + Sin(p2) * Mathf.Exp(-t * 16f) * 0.6f + Sin(p3) * Mathf.Exp(-t * 24f) * 0.4f;
+                float tick = Noise(r) * Mathf.Exp(-t * 400f);
+                return ring * 0.55f + tick * 0.8f;
+            });
+            Room(d, 0.18f, 0.4f, 0.4f, 17f, 23f);
+            return Finish("SFX_PlayerRicochet_Synth", d, 0.85f, 1.1f);
+        }
+
+        /// <summary>Damage: falling low thud, a short crunch and a cloth/armour slap.</summary>
         public static AudioClip SynthHit()
         {
-            float phase = 0f;
-            return Make("SFX_PlayerHit_Synth", 0.16f, (t, u, r) =>
+            float phase = 0f, lp = 0f;
+            float[] d = Render("SFX_PlayerHit", 0.18f, (t, u, r) =>
             {
                 float freq = Mathf.Lerp(170f, 55f, u);
                 phase += freq / SampleRate;
-                float thud = Mathf.Sin(phase * 2f * Mathf.PI) * Mathf.Exp(-t * 22f);
-                float crunch = Noise(r) * Mathf.Exp(-t * 60f) * 0.45f;
-                return (thud + crunch) * 0.85f;
+                float thud = Sin(phase) * Mathf.Exp(-t * 22f);
+                float n = Noise(r);
+                lp += (n - lp) * Lp(900f);
+                float crunch = n * Mathf.Exp(-t * 60f) * 0.4f + lp * Mathf.Exp(-t * 30f) * 1.2f;
+                return thud + crunch;
             });
+            return Finish("SFX_PlayerHit_Synth", d, 0.9f, 1.2f);
         }
     }
 }

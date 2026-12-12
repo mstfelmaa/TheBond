@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TheBond.Shared;
 using UnityEngine;
 
 namespace TheBond.Player
@@ -21,6 +22,10 @@ namespace TheBond.Player
             public bool RunUpgrade;
         }
 
+        [Tooltip("Receives MaxHealthBonus from statuses such as KineticPlating. Leave empty to use one on this object.")]
+        [SerializeField] private Health health;
+
+        private readonly HashSet<string> maxHealthApplied = new HashSet<string>();
         private readonly List<Entry> entries = new List<Entry>();
         private readonly List<ActiveStatus> view = new List<ActiveStatus>();
 
@@ -39,9 +44,25 @@ namespace TheBond.Player
 
         private void Awake()
         {
+            if (health == null) health = GetComponent<Health>();
             foreach (StatusEffect u in PlayerUpgradeRun.Upgrades)
+            {
                 entries.Add(new Entry { Effect = u, Remaining = float.PositiveInfinity, RunUpgrade = true });
+                ApplyMaxHealthBonus(u);
+            }
             Rebuild(false);
+        }
+
+        /// <summary>Total max-health bonus applied by statuses to this player.</summary>
+        public float MaxHealthBonusApplied { get; private set; }
+
+        // Applied once per status Id per player (refreshing does not stack). Removing the status does not shrink
+        // MaxHealth (Health has no decrease API); the next sector's player starts from the run's upgrade list.
+        private void ApplyMaxHealthBonus(StatusEffect effect)
+        {
+            if (!(effect.MaxHealthBonus > 0f) || health == null || !maxHealthApplied.Add(effect.Id)) return;
+            health.IncreaseMaxHealth(effect.MaxHealthBonus, alsoHeal: true);
+            MaxHealthBonusApplied += effect.MaxHealthBonus;
         }
 
         private void Update()
@@ -76,6 +97,7 @@ namespace TheBond.Player
             };
             int i = entries.FindIndex(x => x.Effect.Id == effect.Id);
             if (i >= 0) entries[i] = entry; else entries.Add(entry);
+            ApplyMaxHealthBonus(effect);
             Rebuild(true);
         }
 

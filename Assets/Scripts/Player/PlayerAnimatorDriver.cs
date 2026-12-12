@@ -18,6 +18,7 @@ namespace TheBond.Player
         [SerializeField] private Animator animator;
         [SerializeField] private PlayerMotor motor;
         [SerializeField] private PlayerShooter shooter;
+        [SerializeField] private PlayerAltFire altFire;
         [SerializeField] private PlayerHitFlash hitFlash;
         [SerializeField] private Health health;
         [Tooltip("Smoothing for the Speed parameter (seconds).")]
@@ -31,6 +32,7 @@ namespace TheBond.Player
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (motor == null) motor = GetComponentInParent<PlayerMotor>();
             if (shooter == null) shooter = GetComponentInParent<PlayerShooter>();
+            if (altFire == null) altFire = GetComponentInParent<PlayerAltFire>();
             if (hitFlash == null) hitFlash = GetComponentInParent<PlayerHitFlash>();
             if (health == null) health = GetComponentInParent<Health>();
             if (animator != null) animator.applyRootMotion = false;
@@ -39,6 +41,7 @@ namespace TheBond.Player
         private void OnEnable()
         {
             if (shooter != null) shooter.Fired += HandleFired;
+            if (altFire != null) altFire.Fired += HandleRail;
             if (hitFlash != null) hitFlash.Damaged += HandleDamaged;
             if (health != null) health.Died += HandleDied;
         }
@@ -46,6 +49,7 @@ namespace TheBond.Player
         private void OnDisable()
         {
             if (shooter != null) shooter.Fired -= HandleFired;
+            if (altFire != null) altFire.Fired -= HandleRail;
             if (hitFlash != null) hitFlash.Damaged -= HandleDamaged;
             if (health != null) health.Died -= HandleDied;
         }
@@ -58,6 +62,8 @@ namespace TheBond.Player
             float speed = IsDead ? 0f : v.magnitude;
             animator.SetFloat(SpeedId, speed, speedDampTime, Time.deltaTime);
         }
+
+        private void HandleRail(RailShot _) => HandleFired(null);
 
         private void HandleFired(PlayerProjectile _)
         {

@@ -156,6 +156,10 @@ GameObject:
   - component: {fileID: 3783819248823412046}
   - component: {fileID: 3957859338661685488}
   - component: {fileID: 235453847164246743}
+  - component: {fileID: 7951739110081507658}
+  - component: {fileID: 3235053303235539907}
+  - component: {fileID: 7254259639738975243}
+  - component: {fileID: 2469833766419899353}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -242,6 +246,7 @@ MonoBehaviour:
   dashSpeed: 20
   dashDuration: 0.15
   dashCooldown: 0.8
+  dashIFrames: 0.22
   moveAction:
     m_Name: Move
     m_Type: 0
@@ -565,12 +570,21 @@ MonoBehaviour:
   shooter: {fileID: 7236240541892571142}
   motor: {fileID: 1988340406663343891}
   hitFlash: {fileID: 3424150440203831136}
+  altFire: {fileID: 3235053303235539907}
+  bondSync: {fileID: 7254259639738975243}
+  combat: {fileID: 7951739110081507658}
   shotClip: {fileID: 0}
   dashClip: {fileID: 0}
   hitClip: {fileID: 0}
+  railClip: {fileID: 0}
+  syncClip: {fileID: 0}
+  ricochetClip: {fileID: 0}
   shotVolume: 0.45
   dashVolume: 0.5
   hitVolume: 0.7
+  railVolume: 0.85
+  syncVolume: 0.7
+  ricochetVolume: 0.4
   pitchJitter: 0.06
 --- !u!114 &5645347150460955687
 MonoBehaviour:
@@ -588,12 +602,18 @@ MonoBehaviour:
   shooter: {fileID: 7236240541892571142}
   motor: {fileID: 1988340406663343891}
   hitFlash: {fileID: 3424150440203831136}
+  altFire: {fileID: 3235053303235539907}
+  bondSync: {fileID: 7254259639738975243}
   fireIntensity: 0.04
   fireDuration: 0.05
   damageIntensity: 0.18
   damageDuration: 0.16
   dashIntensity: 0.07
   dashDuration: 0.08
+  railIntensity: 0.24
+  railDuration: 0.2
+  syncIntensity: 0.14
+  syncDuration: 0.25
 --- !u!114 &6154587792517061602
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -627,6 +647,7 @@ MonoBehaviour:
   animator: {fileID: 6389420149044919462}
   motor: {fileID: 1988340406663343891}
   shooter: {fileID: 7236240541892571142}
+  altFire: {fileID: 3235053303235539907}
   hitFlash: {fileID: 3424150440203831136}
   health: {fileID: 6443333103607557257}
   speedDampTime: 0.08
@@ -659,6 +680,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c83ff2b19f8624e48b79293b2fe276e0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerStats
+  health: {fileID: 6443333103607557257}
 --- !u!114 &235453847164246743
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -680,6 +702,128 @@ MonoBehaviour:
   debuffB: {r: 3.2, g: 0.25, b: 0.3, a: 1}
   debuffFlickerHz: 9
   activeWidthScale: 1.35
+--- !u!114 &7951739110081507658
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc59349b9649dde46b413135a300a3e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerCombatEvents
+--- !u!114 &3235053303235539907
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc930edf8439b9e48938fa9db0e94ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerAltFire
+  muzzle: {fileID: 2852724670195673176}
+  aim: {fileID: 3196221393241332746}
+  health: {fileID: 6443333103607557257}
+  stats: {fileID: 3957859338661685488}
+  recoil: {fileID: 6154587792517061602}
+  domain: 0
+  damage: 60
+  cooldown: 1.6
+  range: 30
+  radius: 0.3
+  maxTargets: 6
+  minConvergeDistance: 1
+  recoilKick: 0.16
+  beamLife: 0.22
+  beamMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  beamColor: {r: 9, g: 4.2, b: 1.1, a: 1}
+  coreColor: {r: 12, g: 11, b: 9, a: 1}
+  altFireAction:
+    m_Name: AltFire
+    m_Type: 1
+    m_ExpectedControlType: 
+    m_Id: 5c5c93e2-3996-44ca-82f9-942207767c64
+    m_Processors: 
+    m_Interactions: 
+    m_SingletonActionBindings:
+    - m_Name: 
+      m_Id: dd2eafc9-5ea0-4a07-a0b0-0a52726720fb
+      m_Path: <Mouse>/rightButton
+      m_Interactions: 
+      m_Processors: 
+      m_Groups: 
+      m_Action: AltFire
+      m_Flags: 0
+    m_Flags: 0
+    m_Priority: 0
+--- !u!114 &7254259639738975243
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5c55874792e7df48b9f86b0127f7a67, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerBondSync
+  combat: {fileID: 7951739110081507658}
+  stats: {fileID: 3957859338661685488}
+  health: {fileID: 6443333103607557257}
+  chargePerHit: 0.025
+  chargePerKill: 0.12
+  highBondHeal: 30
+  pulseRadius: 3.2
+  pulseMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
+  pulseColor: {r: 0.8, g: 4.5, b: 5.5, a: 1}
+  coldColor: {r: 6, g: 3.2, b: 0.9, a: 1}
+  syncAction:
+    m_Name: BondSync
+    m_Type: 1
+    m_ExpectedControlType: 
+    m_Id: 31c2e1f8-0d30-4ad9-9f98-bdaea3c3bc37
+    m_Processors: 
+    m_Interactions: 
+    m_SingletonActionBindings:
+    - m_Name: 
+      m_Id: b60359d6-954a-4f2a-a33b-1b460ad92e31
+      m_Path: <Keyboard>/q
+      m_Interactions: 
+      m_Processors: 
+      m_Groups: 
+      m_Action: BondSync
+      m_Flags: 0
+    m_Flags: 0
+    m_Priority: 0
+--- !u!114 &2469833766419899353
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1235cef6d572824da3e80f7bab288b9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerUpgradeEffects
+  stats: {fileID: 3957859338661685488}
+  combat: {fileID: 7951739110081507658}
+  motor: {fileID: 1988340406663343891}
+  domain: 0
+  blastRadius: 2.6
+  blastDamage: 30
+  blastColor: {r: 7, g: 3, b: 0.8, a: 1}
+  wakeRadius: 1.3
+  wakeDamage: 20
+  wakeColor: {r: 0.9, g: 4.5, b: 6, a: 1}
+  vfxMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0
@@ -1502,22 +1646,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -7075141579726311841, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0.013497918
-      objectReference: {fileID: 0}
-    - target: {fileID: -7075141579726311841, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0.03589322
-      objectReference: {fileID: 0}
-    - target: {fileID: -2531850087535085671, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0.012538769
-      objectReference: {fileID: 0}
-    - target: {fileID: -2531850087535085671, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0.006543026
-      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
       propertyPath: m_Name
       value: CHR_Anim_Operative
@@ -1533,14 +1661,6 @@ PrefabInstance:
     - target: {fileID: 5866666021909216657, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7891742102492098628, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0.013498661
-      objectReference: {fileID: 0}
-    - target: {fileID: 7891742102492098628, guid: b66ef9e746b4eae42b763666f24e6d83, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0.03589322
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

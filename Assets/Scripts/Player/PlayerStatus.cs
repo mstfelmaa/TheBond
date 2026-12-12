@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TheBond.Player
@@ -20,12 +21,16 @@ namespace TheBond.Player
         public float DashCooldown;
         [Tooltip("Seconds; 0 or less = lasts until removed.")]
         public float Duration;
+        [Tooltip("Flat max-health bonus applied once through Health.IncreaseMaxHealth (with an equal heal) when the status is added.")]
+        public float MaxHealthBonus;
 
         public StatusEffect(string id, string label, bool isDebuff, Color accent,
-            float damage = 1f, float fireRate = 1f, float moveSpeed = 1f, float dashCooldown = 1f, float duration = 0f)
+            float damage = 1f, float fireRate = 1f, float moveSpeed = 1f, float dashCooldown = 1f, float duration = 0f,
+            float maxHealthBonus = 0f)
         {
             Id = id; Label = label; IsDebuff = isDebuff; AccentColor = accent;
             Damage = damage; FireRate = fireRate; MoveSpeed = moveSpeed; DashCooldown = dashCooldown; Duration = duration;
+            MaxHealthBonus = maxHealthBonus;
         }
 
         public StatusEffect WithDuration(float seconds) { var e = this; e.Duration = seconds; return e; }
@@ -61,5 +66,46 @@ namespace TheBond.Player
         public static StatusEffect RapidDash => new StatusEffect("rapid_dash", "RAPID DASH", false, Cyan, dashCooldown: 0.6f);
         public static StatusEffect SyncBoost => new StatusEffect("sync_boost", "SYNC BOOST", false, Cyan, fireRate: 1.25f, moveSpeed: 1.1f);
         public static StatusEffect StaticDrift => new StatusEffect("static_drift", "STATIC DRIFT", true, Magenta, moveSpeed: 0.8f, fireRate: 0.85f);
+
+        public static readonly Color Amber = new Color(1f, 0.6f, 0.2f);
+
+        // ---------- 10-buff run catalog (Ids are the PlayerUpgradeRun constants) ----------
+        // Offense
+        public static StatusEffect RicochetRounds => new StatusEffect(PlayerUpgradeRun.RicochetRounds, "RICOCHET ROUNDS", false, Gold);
+        public static StatusEffect PiercingRail => new StatusEffect(PlayerUpgradeRun.PiercingRail, "PIERCING RAIL", false, Gold);
+        public static StatusEffect OverclockedCadence => new StatusEffect(PlayerUpgradeRun.OverclockedCadence, "OVERCLOCKED CADENCE", false, Gold, fireRate: 1.3f);
+        public static StatusEffect VolatileImpact => new StatusEffect(PlayerUpgradeRun.VolatileImpact, "VOLATILE IMPACT", false, Amber);
+        // Mobility / defense
+        public static StatusEffect PhaseDash => new StatusEffect(PlayerUpgradeRun.PhaseDash, "PHASE DASH", false, Cyan, dashCooldown: 0.65f);
+        public static StatusEffect KineticPlating => new StatusEffect(PlayerUpgradeRun.KineticPlating, "KINETIC PLATING", false, Gold, maxHealthBonus: 35f);
+        public static StatusEffect AdrenalineLoop => new StatusEffect(PlayerUpgradeRun.AdrenalineLoop, "ADRENALINE LOOP", false, Amber);
+        // Partner / Bond (registered for COMBAT/Integration queries; no player multipliers)
+        public static StatusEffect TwinBeam => new StatusEffect(PlayerUpgradeRun.TwinBeam, "TWIN BEAM", false, Cyan);
+        public static StatusEffect ResonanceCapacitor => new StatusEffect(PlayerUpgradeRun.ResonanceCapacitor, "RESONANCE CAPACITOR", false, Cyan);
+        public static StatusEffect TetherSiphon => new StatusEffect(PlayerUpgradeRun.TetherSiphon, "TETHER SIPHON", false, Cyan);
+
+        // ---------- timed statuses raised by player systems ----------
+        /// <summary>Brief move-speed surge granted on a kill while AdrenalineLoop is active.</summary>
+        public static StatusEffect AdrenalineSurge => new StatusEffect("adrenaline_surge", "ADRENALINE", false, Amber, moveSpeed: 1.35f, duration: 2f);
+        /// <summary>Bond Sync overdrive at Mid/High Bond.</summary>
+        public static StatusEffect SyncOverdrive => new StatusEffect("sync_overdrive", "SYNC OVERDRIVE", false, Cyan, damage: 1.3f, fireRate: 1.3f, moveSpeed: 1.15f, duration: 6f);
+        /// <summary>Bond Sync overdrive at Low Bond: the Operative fights alone, harder.</summary>
+        public static StatusEffect ColdProtocol => new StatusEffect("cold_protocol", "COLD PROTOCOL", false, Amber, damage: 1.6f, fireRate: 1.3f, moveSpeed: 1.15f, duration: 6f);
+
+        /// <summary>All ten catalog upgrades, in catalog order (offense, mobility/defense, partner/Bond).</summary>
+        public static IReadOnlyList<StatusEffect> Catalog => new[]
+        {
+            RicochetRounds, PiercingRail, OverclockedCadence, VolatileImpact,
+            PhaseDash, KineticPlating, AdrenalineLoop,
+            TwinBeam, ResonanceCapacitor, TetherSiphon,
+        };
+
+        /// <summary>Catalog upgrade by Id; false if the Id is not in the catalog.</summary>
+        public static bool TryGet(string id, out StatusEffect effect)
+        {
+            foreach (StatusEffect e in Catalog) if (e.Id == id) { effect = e; return true; }
+            effect = default;
+            return false;
+        }
     }
 }

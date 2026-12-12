@@ -132,6 +132,7 @@ namespace TheBond.Tests.Core
 
             // Hit (upper body), only for accepted damage
             var health = player.GetComponent<Health>();
+            while (health.IsInvulnerable) yield return null; // the earlier dash's i-frames
             Assert.IsTrue(health.TryDamage(10f, DamageDomain.Physical));
             yield return WaitForState(a, Upper, "Hit", 0.3f, r => ok = r);
             Assert.IsTrue(ok, "PlayerHitFlash.Damaged -> Hit");

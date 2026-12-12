@@ -20,7 +20,8 @@ namespace TheBond.Tests.Core
             for (int i = SceneManager.sceneCount - 1; i >= 0; i--)
             {
                 Scene s = SceneManager.GetSceneAt(i);
-                if (s != isolated && s.isLoaded)
+                // Keep the test runner's own InitTestScene: it hosts the runner when a Core fixture runs first.
+                if (s != isolated && s.isLoaded && !s.name.StartsWith("InitTestScene"))
                 {
                     AsyncOperation op = SceneManager.UnloadSceneAsync(s);
                     if (op != null) yield return op;

@@ -26,12 +26,17 @@ namespace TheBond.Player
         private float nextFireTime;
 
         public DamageDomain Domain => domain;
+        public Transform Muzzle => muzzle;
         public float Damage => damage;
         public float FireInterval => fireInterval;
         /// <summary>Damage per shot after PlayerStats.DamageMultiplier.</summary>
         public float EffectiveDamage => damage * (stats != null ? stats.DamageMultiplier : 1f);
         /// <summary>Seconds between shots after PlayerStats.FireRateMultiplier (higher rate = shorter interval).</summary>
         public float EffectiveFireInterval => fireInterval / (stats != null ? stats.FireRateMultiplier : 1f);
+        /// <summary>Extra targets each bolt passes through (PiercingRail adds 1).</summary>
+        public int BoltPierce => stats != null && stats.HasStatus(PlayerUpgradeRun.PiercingRail) ? 1 : 0;
+        /// <summary>Wall/cover bounces per bolt (RicochetRounds adds 1).</summary>
+        public int BoltBounces => stats != null && stats.HasStatus(PlayerUpgradeRun.RicochetRounds) ? 1 : 0;
 
         /// <summary>Raised with the spawned projectile after each shot.</summary>
         public event Action<PlayerProjectile> Fired;
@@ -69,7 +74,7 @@ namespace TheBond.Player
                 if (toPoint.sqrMagnitude >= minConvergeDistance * minConvergeDistance) dir = toPoint.normalized;
             }
             PlayerProjectile shot = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(dir, Vector3.up));
-            shot.Launch(transform, dir, domain, EffectiveDamage);
+            shot.Launch(transform, dir, domain, EffectiveDamage, BoltPierce, BoltBounces);
             Fired?.Invoke(shot);
             return shot;
         }
