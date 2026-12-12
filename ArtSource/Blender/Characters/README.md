@@ -171,3 +171,82 @@ The robot's `Death` is the source take `TurnOff`. Its other clips keep their tak
 - I sampled Idle, Run, Walk, Sprint, Pistol_Idle, Shoot, Hit, Attack_Cast and Cast_Idle on both humanoids through an Animator playable graph. Every clip faced +Z with feet near the ground, and I checked them on rendered previews.
 - **Known limit:** at the end of `Death`, the big head of these stylised characters dips about 0.33 m below the floor. The UAL `Roll` clip had the same issue, so it is not imported.
 - No scene, prefab or ProjectSettings file was touched. Wiring Animator Controllers and prefabs is a COMBAT/CORE task.
+## Enemy variety and operative lookdev (neo-noir pass)
+
+Visual direction: dark, high-contrast neo-noir cyberpunk (an original look; the film reference is mood only).
+
+### Ranged physical enemy — `Animated/CHR_Anim_RangedEnemy.fbx`
+
+* **Source:** Quaternius, *Ultimate Animated Character Pack* (Nov 2019), file `FBX/BlueSoldier_Male.fbx`.
+  The pack is downloaded from Quaternius' own OpenGameArt upload: https://opengameart.org/content/animated-characters-pack.
+  Its licence is **CC0 1.0**, which is stated on the OGA page and in the pack's `License.txt`. Downloaded 2026-12-12.
+* **Blender prep:** the prep script is `Animated/prep_uacp_character.py`, the same one used for the operative and the partner. It does the following:
+  * reparents Foot.L/R under LowerLeg.L/R
+  * deletes the PoleTarget bones
+  * renames the mesh to `<name>_Mesh`
+  * scales the model to **1.90 m**, with the soles at Y = 0 and the pose reset to rest
+  * exports the mesh and armature only
+
+  Command: `blender -b --factory-startup --python Animated/prep_uacp_character.py -- BlueSoldier_Male.fbx CHR_Anim_RangedEnemy.fbx 1.90`
+* **Unity:**
+  * Humanoid avatar, using the same bone map as the operative: Hips=Body, Spine=Hips, Chest=Abdomen, UpperChest=Torso, …, Hand=Fist.
+  * No clips of its own (`importAnimation` is off). It uses the shared `AnimationLibrary_Unity_Standard.fbx` clips: `Idle`, `Walk`, `Run`, `Sprint`, `Pistol_Idle`, `Shoot`, `Hit`, `Death` (plus `Cast_Idle`, `Attack_Cast`, `Attack_Punch`).
+* **Materials** (`Animated/Materials/`, URP Lit, remapped through `externalObjects`):
+
+  | FBX slot | Material |
+  | --- | --- |
+  | Skin | `M_Anim_Ranged_Undersuit` |
+  | Main | `M_Anim_Ranged_Armor` |
+  | Black | `M_Anim_Ranged_Gear` |
+  | Grey | `M_Anim_Ranged_Plate` |
+  | Helmet | `M_Anim_Ranged_AmberShell` |
+  | Face | `M_Anim_Ranged_VisorRed` (HDR amber-red emission) |
+
+  The amber helmet shell and the dark gunmetal armour follow the "physical threats amber/red" rule.
+
+### Fast digital enemy — `CHR_EnemyDigital_Fast.fbx`
+
+* **Origin:** built procedurally in Blender by `build_characters.py` (`build_digital_fast`), so it is original work with no external assets. The source file is `CHR_EnemyDigital_Fast.blend`.
+  Rebuild with: `blender -b --factory-startup --python build_characters.py -- <repo> CHR_EnemyDigital_Fast`
+* **Shape:** a narrow dart with a long nose and a magenta eye slit. It has swept razor wings with glowing leading edges, forward canards, a dorsal blade, a ventral spike and a thruster.
+  It is a static mesh. Unity animates the hover, bank and spin.
+* **Size:** 1.33 m span, 1.48 m long, 172 tris.
+* **Placement:**
+  * The pivot is at the ground. A small magenta chevron glyph at Y ≈ 0.02 shows its heading from the camera.
+  * The lowest point of the body is at **0.60 m**, and it faces **+Z**.
+  * It uses box-projected UV0 at 0.5 m tiling.
+* **Materials** (`Materials/`, URP Lit):
+
+  | Material | Look |
+  | --- | --- |
+  | `M_Chr_DigitalFast_Shell` | dark violet shell using `T_Chr_ArmorPlate_Albedo` and `_Normal` |
+  | `M_Chr_DigitalFast_Magenta` | HDR magenta emission (×8) |
+  | `M_Chr_DigitalFast_Violet` | HDR violet emission (×8) |
+
+### Operative neo-noir lookdev — `Animated/CHR_Anim_Operative.fbx`
+
+* **What changed:** only the `externalObjects` material remap in `CHR_Anim_Operative.fbx.meta`. The top-level `guid`, the Humanoid avatar, and the bone and mesh names are unchanged.
+  `Assets/Prefabs/Player/Player.prefab` picks up the new materials without any edit; I verified this in batch mode.
+* **Materials** (`Animated/Materials/`, URP Lit):
+
+  | FBX slot | Material | Look |
+  | --- | --- | --- |
+  | Main | `M_Anim_Op_Coat` | near-black warm-brown tactical coat, semi-matte |
+  | Black | `M_Anim_Op_Gear` | glossy black belt and gear for contrast |
+  | DarkGreen | `M_Anim_Op_SteelTrim` | light silver-steel shoulder and knee trim |
+  | Skin | `M_Anim_Op_Undersuit` | dark undersuit |
+  | Face | `M_Anim_Op_VisorCyan` | HDR cyan glowing visor |
+  | Hair | `M_Anim_Op_Hair` | dark auburn |
+
+### Verified in Unity 6000.3.30f1 (batch mode, temporary editor script removed afterwards)
+
+* 0 compile errors.
+* Every material is URP Lit.
+* 0 missing or pink material slots in all 6 scenes: CombatTest, PlayerTest, FirstArena, SecondArena, ThirdArena and SampleScene.
+* Every existing top-level `.meta` guid under `Assets/Models/Characters/` is unchanged.
+
+| Model | Avatar | Height | Bind min Y | Facing | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Ranged enemy | valid Humanoid | 1.900 | 0.000 | +Z | Idle, Run, Pistol_Idle, Shoot, Hit and Death all face +Z, with feet within ±0.03 m of the floor (Run is airborne at about 0.10 m) |
+| Operative | valid Humanoid | 1.800 | 0.000 | +Z | same clip results as the ranged enemy |
+| Fast digital enemy | — | — | 0.008 (glyph) | +Z | body lowest point 0.600, uv0 present, no root rotation |

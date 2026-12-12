@@ -38,6 +38,7 @@ PALETTE = {
     "M_PurpleGlow": ((0.55, 0.10, 1.0), 0.0, 0.3, 4.0),
     "M_WeaponGlow": ((0.85, 0.95, 1.0), 0.0, 0.3, 2.0),
     "M_AmberGlow": ((1.0, 0.55, 0.10), 0.0, 0.3, 3.0),
+    "M_MagentaGlow": ((1.0, 0.05, 0.65), 0.0, 0.3, 4.0),
 }
 
 
@@ -138,6 +139,28 @@ def shard(name, r, h, loc, material, rot=(0, 0, 0)):
                                     location=(loc[0], loc[1], loc[2] - h / 4),
                                     rotation=(rot[0] + math.pi, rot[1], rot[2]))
     return _finish(bpy.context.active_object, material, name + "_b")
+
+
+def blade(name, a, b, tip, thick, material):
+    """Thin triangular blade (prism) through the points a, b (root edge) and tip."""
+    import bmesh
+    a, b, tip = Vector(a), Vector(b), Vector(tip)
+    n = (b - a).cross(tip - a).normalized() * (thick / 2)
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    top = [bm.verts.new(p + n) for p in (a, b, tip)]
+    bot = [bm.verts.new(p - n) for p in (a, b, tip)]
+    bm.faces.new(top)
+    bm.faces.new(list(reversed(bot)))
+    for i in range(3):
+        j = (i + 1) % 3
+        bm.faces.new((top[j], top[i], bot[i], bot[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return _finish(o, material, name)
 
 
 # --------------------------------------------------------------------------
@@ -266,6 +289,34 @@ def build_digital_enemy():
               "M_PurpleGlow")
 
 
+def build_digital_fast():
+    """Fast digital hunter, ~1.45 m long, 1.3 m span. Floats; lowest body point at 0.6 m.
+
+    Narrow dart fuselage with a long nose, swept razor wings with magenta leading
+    edges, forward canards, a dorsal blade and a ventral spike. A small chevron glyph
+    on the ground (pivot) shows its position and heading from the top-down camera.
+    """
+    z = 0.95
+    # ground chevron glyph, pointing forward (-Y)
+    for s, x in (("L", 1), ("R", -1)):
+        limb(f"Glyph_{s}", (0, -0.30, 0.02), (0.22 * x, 0.05, 0.02), 0.012, 0.012, "M_MagentaGlow", verts=4)
+    # fuselage: long nose + tapering tail
+    limb("Nose", (0, -0.05, z), (0, -0.80, z - 0.02), 0.13, 0.0, "M_PurpleDark", verts=4)
+    limb("Tail", (0, -0.05, z), (0, 0.55, z + 0.03), 0.13, 0.035, "M_PurpleDark", verts=4)
+    box("EyeSlit", (0.13, 0.05, 0.025), (0, -0.42, z + 0.065), "M_MagentaGlow", rot=(math.radians(-5), 0, 0))
+    limb("Thruster", (0, 0.55, z + 0.03), (0, 0.68, z + 0.03), 0.05, 0.0, "M_MagentaGlow", verts=6)
+    for s, x in (("L", 1), ("R", -1)):
+        # swept main wing with a slight dihedral
+        blade(f"Wing_{s}", (0.07 * x, -0.20, z), (0.07 * x, 0.38, z), (0.65 * x, 0.58, z + 0.10), 0.025, "M_PurpleDark")
+        limb(f"WingEdge_{s}", (0.08 * x, -0.21, z + 0.005), (0.66 * x, 0.57, z + 0.105), 0.014, 0.006, "M_MagentaGlow", verts=4)
+        # forward canard
+        blade(f"Canard_{s}", (0.06 * x, -0.48, z - 0.01), (0.06 * x, -0.28, z - 0.01), (0.30 * x, -0.22, z - 0.06), 0.02, "M_PurpleDark")
+        limb(f"CanardEdge_{s}", (0.06 * x, -0.49, z - 0.005), (0.31 * x, -0.23, z - 0.055), 0.01, 0.004, "M_PurpleGlow", verts=4)
+    blade("DorsalFin", (0, 0.05, z + 0.08), (0, 0.48, z + 0.06), (0, 0.62, z + 0.42), 0.02, "M_PurpleDark")
+    limb("DorsalEdge", (0, 0.05, z + 0.09), (0, 0.62, z + 0.43), 0.008, 0.004, "M_MagentaGlow", verts=4)
+    blade("VentralSpike", (0, -0.12, z - 0.08), (0, 0.22, z - 0.08), (0, 0.16, 0.60), 0.02, "M_PurpleDark")
+
+
 def build_physical_bolt():
     """Player projectile, ~0.16 m. Centred pivot, nose points -Y (Unity +Z)."""
     limb("Tail", (0, 0.08, 0), (0, 0.05, 0), 0.004, 0.018, "M_AmberGlow", verts=6)
@@ -308,6 +359,7 @@ CHARACTERS = {
     "CHR_Companion": build_companion,
     "CHR_EnemyRobot": build_robot,
     "CHR_EnemyDigital": build_digital_enemy,
+    "CHR_EnemyDigital_Fast": build_digital_fast,
     "WPN_Handgun": build_handgun,
     "VFX_PhysicalBolt": build_physical_bolt,
     "VFX_DigitalShard": build_digital_shard,
@@ -356,7 +408,7 @@ def build_one(name, repo):
 
 
 # metres covered by one UV tile (one texture repeat) per model; textures are tileable
-TILE_M = {"CHR_Operative": 0.5, "CHR_EnemyRobot": 0.6, "WPN_Handgun": 0.25}
+TILE_M = {"CHR_Operative": 0.5, "CHR_EnemyRobot": 0.6, "WPN_Handgun": 0.25, "CHR_EnemyDigital_Fast": 0.5}
 
 
 def box_uvs(obj, tile_m=1.0):
