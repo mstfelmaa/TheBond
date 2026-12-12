@@ -351,6 +351,10 @@ MonoBehaviour:
   deathSound: 5
   deathBurst: {fileID: 6555248560821828591, guid: 5941974d9ac92454a9240ddb9545877f, type: 3}
   burstOffset: {x: 0, y: 1, z: 0}
+  hitBurst: {fileID: 1942649764830191510, guid: 78af2159c83b0834c82f86377b8d9f09, type: 3}
+  recoilTarget: {fileID: 1688523988212033898}
+  recoilDistance: 0.18
+  recoilDuration: 0.12
 --- !u!114 &906191226370184619
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -512,6 +516,7 @@ MonoBehaviour:
   baseLift: 0.05
   swayDegrees: 10
   fullSpeed: 3
+  punchSquash: 0.1
 --- !u!4 &8025121142633652887 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 32ead0a032ececb47acbcb9c9a1ca4b7, type: 3}
