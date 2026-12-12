@@ -74,3 +74,31 @@ The kit's actual FBX slot names are `05 Safety amber` and `06 Dark observation g
   - `18 Holo terminal screen`: HoloUI, emission +2.5.
 - URP re-saved materials 09–13 with the legacy `_Color`/`_MainTex` mirror fields (values unchanged).
 - `UnityTools/EnvMaterialSetup.cs.txt` now covers materials 01–18 and verifies every scene under `Assets/Scenes`.
+
+## Final showcase polish (in place)
+
+**Provenance / licence:** procedural only, AI-assisted (Claude): `build_final_polish.py` (Blender 5.3.1 Python primitives, bevel and weighted-normal modifiers) and `gen_final_polish_textures.py` (seeded numpy with anti-aliased signed-distance shapes). No CC0 or third-party meshes, images, scans, logos, letters or fonts. No third-party licence applies.
+
+Five props were rebuilt **in place**. File names, the top-level `.meta` GUIDs and the `externalObjects` material remaps are unchanged, so every scene and prefab picks up the new meshes without edits. Scenes only reference the FBX roots, plus the `Billboard screen` child of the billboard, whose material some arenas override. That child keeps its name, its single slot and its exact 0–1 UV quad. Child object names of the other props changed, which is safe because nothing references them. Each prop uses only the material slot names its FBX already remapped.
+
+Rebuild with:
+`blender -b --factory-startup --python build_final_polish.py -- <repo>/ArtSource/Blender/Environment <repo>/Assets/Models/Environment`
+
+Every object gets smooth shading, sharp edges above 40° and face-area weighted normals. The 3-segment bevels then read as crisp rounded edges while the large faces stay flat.
+
+| Model | Bounds (Blender, m), unchanged | Tris before → after | What changed |
+| --- | --- | --- | --- |
+| ENV_CityTower_A | X/Y ±7, Z 0–32 | 372 → 6,884 | Podium plus four tapered tiers with overhanging graphite setback ledges. Structural fins on every tier, 95 cm-pitch amber window bands, aviation lights on the ledge corners, and a tiered spire with corner blades and amber rings under the beacon. |
+| ENV_CityTower_B | X/Y ±5, Z 0–38 | 300 → 6,684 | Three setback blocks over the teal window grid with spandrel bands every 1.55 m. Gunmetal piers with cyan edges, cyan ledge neon, mid-block fins, rooftop plant, crown and a ringed antenna spire. |
+| ENV_HoloBillboard_4x2 | X ±2, Y -0.065–0.18, Z 0–2 | 86 → 1,310 | Chamfered gunmetal frame (outer and inner 45° chamfers), L-shaped corner brackets with hex fasteners, a ribbed graphite housing, and magenta and cyan neon edges plus side ticks. |
+| ENV_Barricade_2x1 | X ±1, Y ±0.25, Z 0–1.0 (ground-centre pivot) | 304 → 6,616 | Same tapered silhouette with rounded bevels. Six chamfered armour plates per side with 48 hex fasteners, a ribbed steel cap, louvred end bumpers, a cable conduit with clamps along the plinth, and a housed cyan status light. |
+| ENV_FloorDetail_2x2 | X/Y 0–2, Z -0.18–0 (SW top-corner pivot) | 408 → 5,204 | One watertight slab with a chamfered well lip. Bevelled steel rim with fasteners and amber tabs, a 24-bar grate on three runners with cross ties, five swept cables (one cyan) with clamp saddles, and a junction box. The highest vertex is exactly Z 0. |
+
+**Textures** (same names and GUIDs unless marked new):
+- `T_Env_WindowGrid_*` is now 2048 px with 16 × 16 cells per tile, which gives 0.5 m windows on the towers' 8 m UV tile. Lit and dark floors cluster in rows so the bands read from far away, with a few hot windows.
+- **New:** `T_Env_WindowGrid_Normal` (2048) gives proud mullions and recessed glass with a lip. It is wired into `11 Tower windows amber` and `12 Tower windows teal` as `_BumpMap` at scale 1.
+- `T_Env_HoloAd_*` (2048 × 1024) is a new corporate neo-noir billboard graphic: a nested hexagon emblem, a chamfered headline block, copy bars, data columns, a ruled scale, chevrons, hatching and a notched chamfered border. It is greyscale, so `13 Holo billboard` and the arena `M_Billboard_*` copies keep tinting it.
+- `T_Env_HoloUI_*` (used by `18 Holo terminal screen`) is the same terminal layout rebuilt at 2048 px with anti-aliased edges.
+- `T_Env_Concrete_Normal` has its tangent XY scaled by 1.35 and renormalised, which raises mean |xy| from 0.113 to 0.145 for crisper concrete relief. Run `gen_final_polish_textures.py` once, after `generate_bladerunner_textures.py`, `relight_env_textures.py` and `generate_zone_textures.py`. A second run compounds the concrete boost.
+
+**Unity:** `UnityTools/EnvFinalPolishSetup.cs.txt` raises the WindowGrid and HoloUI importers to 2048 and imports the new normal map. It sets `_BumpMap` on materials 11 and 12, verifies the five FBX and every scene, and renders a lit preview strip. Changes to the `.meta` files are limited to importer settings: max size, and the import type of the new normal map.
