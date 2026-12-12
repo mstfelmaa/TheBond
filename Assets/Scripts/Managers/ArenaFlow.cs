@@ -24,7 +24,7 @@ namespace TheBond.Managers
         [Tooltip("Final sector: clearing it completes the mission.")]
         [SerializeField] bool finalSector;
         [Header("Narrative")]
-        [Tooltip("1-based sector number used by NarrativeScript (arrival, choice and ending lines). 0 = no narrative.")]
+        [Tooltip("1-based sector number (1-5) used by CampaignScript (arrival, choice and ending lines). 0 = no narrative.")]
         [SerializeField] int sectorNumber;
         [Tooltip("Scene a full-run retry loads (Build Settings name).")]
         [SerializeField] string firstScene = "FirstArena";
@@ -49,7 +49,7 @@ namespace TheBond.Managers
         public IReadOnlyList<NarrativeLine> ArrivalLines => arrivalLines ??= BuildArrivalLines();
 
         /// <summary>The prompt shown on this sector's clear card, or null (final sector / no narrative).</summary>
-        public NarrativeChoice ClearChoice => sectorNumber is 1 or 2 ? NarrativeScript.GetChoiceAfter(sectorNumber) : null;
+        public NarrativeChoice ClearChoice => !finalSector && CampaignScript.HasChoiceAfter(sectorNumber) ? CampaignScript.GetChoiceAfter(sectorNumber) : null;
 
         /// <summary>True once a reply was picked on this visit's clear card (or there is nothing to pick).</summary>
         public bool ChoiceResolved => ClearChoice == null || choiceThisVisit.HasValue;
@@ -64,15 +64,15 @@ namespace TheBond.Managers
         public PlayerStats PlayerStats => player != null ? player.GetComponent<PlayerStats>() : null;
 
         /// <summary>Ending lines for the run's Bond tier (final sector only).</summary>
-        public IReadOnlyList<NarrativeLine> EndingLines => finalSector ? NarrativeScript.GetEnding(Bond.Tier) : null;
+        public IReadOnlyList<NarrativeLine> EndingLines => finalSector ? CampaignScript.GetEnding(Bond.Tier) : null;
 
         /// <summary>The two memories shown over Game Over.</summary>
         public IReadOnlyList<NarrativeLine> DefeatLines
         {
             get
             {
-                var lines = new List<NarrativeLine>(NarrativeScript.GoodMemory);
-                lines.AddRange(NarrativeScript.SeparationMemory);
+                var lines = new List<NarrativeLine>(CampaignScript.GoodMemory);
+                lines.AddRange(CampaignScript.SeparationMemory);
                 return lines;
             }
         }
@@ -109,9 +109,9 @@ namespace TheBond.Managers
 
         IReadOnlyList<NarrativeLine> BuildArrivalLines()
         {
-            if (sectorNumber < 1 || sectorNumber > 3) return Array.Empty<NarrativeLine>();
-            var lines = new List<NarrativeLine>(NarrativeScript.GetEntry(sectorNumber));
-            if (sectorNumber == 1 && NarrativeRun.ConsumeRetry()) lines.Add(NarrativeScript.RetryEntry);
+            if (sectorNumber < 1 || sectorNumber > CampaignScript.SectorCount) return Array.Empty<NarrativeLine>();
+            var lines = new List<NarrativeLine>(CampaignScript.GetEntry(sectorNumber));
+            if (sectorNumber == 1 && NarrativeRun.ConsumeRetry()) lines.Add(CampaignScript.RetryEntry);
             return lines;
         }
 

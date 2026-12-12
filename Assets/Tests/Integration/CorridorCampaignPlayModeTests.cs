@@ -22,7 +22,7 @@ namespace TheBond.Integration.Tests
         // Managers, Bond, Enemies and Partner compile into Assembly-CSharp, so the tests reach them by reflection.
         static readonly Type Run = Type.GetType("TheBond.Managers.NarrativeRun, Assembly-CSharp", true);
 
-        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena" };
+        public static readonly string[] Arenas = { "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
 
         [UnitySetUp]
         public IEnumerator FreshRun()
@@ -168,6 +168,13 @@ namespace TheBond.Integration.Tests
         {
             foreach (Health enemy in Field<Health[]>(Zones()[index], "enemies"))
                 Assert.IsTrue(enemy.TryDamage(10000f, enemy.Domain));
+            // Zone 2 of Sectors 02-05 opens on its Sync Breach, not on the clear.
+            Component breach = Field<Component>(Zones()[index], "breach");
+            if (breach != null)
+            {
+                breach.GetType().GetMethod("Begin").Invoke(breach, null);
+                breach.GetType().GetMethod("Advance").Invoke(breach, new object[] { 20f });
+            }
             yield return null;
             yield return null;
         }
@@ -201,7 +208,8 @@ namespace TheBond.Integration.Tests
             }
             Assert.IsTrue(Field<Health[]>(zones[1], "enemies").Any(e => e.GetComponent("EnemyDisruptor") != null), "zone 2 has a Digital Disruptor");
             Assert.IsTrue(Field<Health[]>(zones[1], "enemies").Any(e => e.name == "HeavyEnforcerEnemy"), "zone 2 has a Heavy Enforcer");
-            Assert.IsTrue(Field<Health[]>(zones[2], "enemies").Any(e => e.name == "SectorBossEnemy"), "zone 3 holds the boss");
+            Assert.IsTrue(Field<Health[]>(zones[2], "enemies").Any(e => e.GetComponent("EnemyBoss") != null), "zone 3 holds the boss");
+            Assert.AreEqual(arena != "FirstArena", Field<Component>(zones[1], "breach") != null, "Sync Breach in zone 2 of Sectors 02-05");
 
             yield return KillZone(0);
             Assert.IsFalse(Field<GameObject>(zones[0], "beams").activeSelf, "zone 1 clear switches the first gate's beams off");
@@ -284,7 +292,7 @@ namespace TheBond.Integration.Tests
         [UnityTest]
         public IEnumerator BossHud_ShowsSectorBossNameAndHealthWhileItFights([ValueSource(nameof(Arenas))] string arena)
         {
-            string expected = arena == "FirstArena" ? "WARDEN-01" : arena == "SecondArena" ? "VEX-09 ENFORCER" : "AEGIS CONTAINMENT GUARD";
+            string expected = new[] { "WARDEN-01", "VEX-09 ENFORCER", "PYRE-04 JUGGERNAUT", "NULL-SOVEREIGN", "AEGIS CONTAINMENT GUARD" }[System.Array.IndexOf(Arenas, arena)];
             yield return Load(arena);
             yield return null;
             Component hud = OnFlow("ArenaHud");
