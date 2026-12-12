@@ -37,16 +37,16 @@ MonoBehaviour:
     m_Value: 0.85
   intensity:
     m_OverrideState: 1
-    m_Value: 0.65
+    m_Value: 0.75
   scatter:
     m_OverrideState: 1
-    m_Value: 0.65
+    m_Value: 0.7
   clamp:
     m_OverrideState: 0
     m_Value: 65472
   tint:
     m_OverrideState: 1
-    m_Value: {r: 0.7, g: 0.95, b: 1, a: 1}
+    m_Value: {r: 0.6, g: 0.95, b: 1, a: 1}
   highQualityFiltering:
     m_OverrideState: 0
     m_Value: 0
@@ -81,13 +81,13 @@ MonoBehaviour:
   active: 1
   postExposure:
     m_OverrideState: 1
-    m_Value: 0.15
+    m_Value: 0.2
   contrast:
     m_OverrideState: 1
-    m_Value: 16
+    m_Value: 18
   colorFilter:
     m_OverrideState: 1
-    m_Value: {r: 0.9, g: 0.96, b: 1, a: 1}
+    m_Value: {r: 0.88, g: 0.98, b: 1, a: 1}
   hueShift:
     m_OverrideState: 0
     m_Value: 0
@@ -109,13 +109,13 @@ MonoBehaviour:
   active: 1
   color:
     m_OverrideState: 1
-    m_Value: {r: 0.01, g: 0.015, b: 0.035, a: 1}
+    m_Value: {r: 0.01, g: 0.04, b: 0.06, a: 1}
   center:
     m_OverrideState: 0
     m_Value: {x: 0.5, y: 0.5}
   intensity:
     m_OverrideState: 1
-    m_Value: 0.28
+    m_Value: 0.3
   smoothness:
     m_OverrideState: 1
     m_Value: 0.45
@@ -140,6 +140,7 @@ MonoBehaviour:
   - {fileID: -555580702598494442}
   - {fileID: -5311275790841206616}
   - {fileID: -648144625776061928}
+  - {fileID: 5620101401096723986}
 --- !u!114 &1271542736485591111
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -180,3 +181,25 @@ MonoBehaviour:
   maxNits:
     m_OverrideState: 0
     m_Value: 1000
+--- !u!114 &5620101401096723986
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70afe9e12c7a7ed47911bb608a23a8ff, type: 3}
+  m_Name: SplitToning
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.SplitToning
+  active: 1
+  shadows:
+    m_OverrideState: 1
+    m_Value: {r: 0.22399999, g: 0.296, b: 0.34399998, a: 2.8000002}
+  highlights:
+    m_OverrideState: 1
+    m_Value: {r: 0.535, g: 0.65749997, b: 0.675, a: 1}
+  balance:
+    m_OverrideState: 1
+    m_Value: -15

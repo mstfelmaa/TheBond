@@ -1,7 +1,7 @@
 {
   "name": "TheBond.Integration.Tests",
   "rootNamespace": "TheBond.Integration.Tests",
-  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "TheBond.Shared"],
+  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "TheBond.Shared", "TheBond.Player"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "overrideReferences": true,

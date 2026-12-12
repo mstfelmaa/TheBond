@@ -51,8 +51,7 @@ namespace TheBond.Integration.Tests
         static string Tier() => Run.GetProperty("Bond").GetValue(null).GetType().GetProperty("Tier").GetValue(Run.GetProperty("Bond").GetValue(null)).ToString();
         static string[] Lines(string text) => text.Split('\n');
 
-        static Health[] Enemies() => Object.FindObjectsByType<Health>(FindObjectsSortMode.None)
-            .Where(h => h.name == "PhysicalEnemy" || h.name == "DigitalEnemy").ToArray();
+        static Health[] Enemies() => GameObject.Find("Enemies").GetComponentsInChildren<Health>();
 
         static IEnumerator ClearSector()
         {
@@ -95,9 +94,12 @@ namespace TheBond.Integration.Tests
             int afterFirst = 50 + (first == 0 ? 10 : -10);
             AssertBond(afterFirst);
             Assert.IsFalse(string.IsNullOrEmpty((string)Get(hud, "ReactionText")), "partner reacts");
-            Assert.IsTrue((bool)Get(hud, "PrimaryButtonEnabled"));
+            Assert.IsFalse((bool)Get(hud, "PrimaryButtonEnabled"), "NEXT SECTOR also waits for an upgrade");
+            Assert.IsTrue((bool)Get(hud, "UpgradeCardsVisible"));
             Call(hud, "ChooseReply", 1 - first);
             AssertBond(afterFirst);   // the delta applies once
+            Call(hud, "ChooseUpgrade", 0);
+            Assert.IsTrue((bool)Get(hud, "PrimaryButtonEnabled"));
 
             Component flow = Flow();
             Call(flow, "LoadNextSector");
