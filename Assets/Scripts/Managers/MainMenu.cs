@@ -34,8 +34,10 @@ namespace TheBond.Managers
         };
 
         Font font;
-        GameObject controlsOverlay, armoryOverlay;
-        Button playButton, armoryButton, controlsButton, quitButton;
+        GameObject controlsOverlay, armoryOverlay, settingsOverlay;
+        Button playButton, armoryButton, controlsButton, quitButton, settingsButton;
+        Slider settingsVolume;
+        Text settingsVolumeValue, settingsDisplayLabel;
         Text armoryCpu, armoryNotice;
         Text[] weaponStatus;
         Text[] weaponActionLabels;
@@ -81,10 +83,18 @@ namespace TheBond.Managers
         public Button PlayButton => playButton;
         public Button ControlsButton => controlsButton;
         public Button QuitButton => quitButton;
+        public Button SettingsButton => settingsButton;
+        public bool SettingsVisible => settingsOverlay != null && settingsOverlay.activeSelf;
+        /// <summary>The settings overlay's MASTER VOLUME slider (0-1, "TheBond.MasterVolume").</summary>
+        public Slider SettingsVolumeSlider => settingsVolume;
+        public string SettingsVolumeText => settingsVolumeValue != null ? settingsVolumeValue.text : null;
+        /// <summary>The settings overlay's DISPLAY MODE button label ("FULLSCREEN" / "WINDOWED").</summary>
+        public string SettingsDisplayLabel => settingsDisplayLabel != null ? settingsDisplayLabel.text : null;
 
         void Awake()
         {
             Time.timeScale = 1f;
+            GameDisplaySettings.ApplySaved();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BuildCanvas();
             if (FindAnyObjectByType<EventSystem>() == null)
@@ -108,7 +118,8 @@ namespace TheBond.Managers
         {
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.escapeKey.wasPressedThisFrame && ControlsVisible) ToggleControls();
+            if (keyboard.escapeKey.wasPressedThisFrame && SettingsVisible) ToggleSettings();
+            else if (keyboard.escapeKey.wasPressedThisFrame && ControlsVisible) ToggleControls();
             else if (keyboard.escapeKey.wasPressedThisFrame && ArmoryVisible) ToggleArmory();
             else if (ArmoryVisible)
             {
@@ -128,6 +139,35 @@ namespace TheBond.Managers
         }
 
         public void ToggleControls() => controlsOverlay.SetActive(!controlsOverlay.activeSelf);
+
+        /// <summary>Opens / closes the SETTINGS overlay (volume + display mode), synced with the saved values on open.</summary>
+        public void ToggleSettings()
+        {
+            bool open = !settingsOverlay.activeSelf;
+            if (open) RefreshSettings();
+            settingsOverlay.SetActive(open);
+        }
+
+        public void SetSettingsVolume(float value)
+        {
+            GameDisplaySettings.MasterVolume = value;
+            RefreshSettings();
+        }
+
+        /// <summary>DISPLAY MODE button: flips fullscreen / windowed (saved) and relabels at once.</summary>
+        public void ToggleSettingsFullscreen()
+        {
+            GameDisplaySettings.ToggleFullscreen();
+            RefreshSettings();
+        }
+
+        void RefreshSettings()
+        {
+            float volume = GameDisplaySettings.MasterVolume;
+            settingsVolume.SetValueWithoutNotify(volume);
+            settingsVolumeValue.text = $"{Mathf.RoundToInt(volume * 100f)}%";
+            settingsDisplayLabel.text = GameDisplaySettings.DisplayModeName;
+        }
 
         public void ToggleArmory()
         {
@@ -278,8 +318,9 @@ namespace TheBond.Managers
             playButton = MenuButton(root, "PLAY", new Vector2(124f, 60f), Play);
             armoryButton = MenuButton(root, "ARMORY", new Vector2(124f, -16f), ToggleArmory);
             controlsButton = MenuButton(root, "CONTROLS", new Vector2(124f, -92f), ToggleControls);
-            quitButton = MenuButton(root, "QUIT", new Vector2(124f, -168f), Quit);
-            Label("Hint", root, "[ENTER] PLAY", 16, new Color(TextDim.r, TextDim.g, TextDim.b, 0.7f), new Vector2(124f, -246f), new Vector2(400f, 24f));
+            settingsButton = MenuButton(root, "SETTINGS", new Vector2(124f, -168f), ToggleSettings);
+            quitButton = MenuButton(root, "QUIT", new Vector2(124f, -244f), Quit);
+            Label("Hint", root, "[ENTER] PLAY", 16, new Color(TextDim.r, TextDim.g, TextDim.b, 0.7f), new Vector2(124f, -322f), new Vector2(400f, 24f));
 
             // Controls overlay: a clean two-column table laid out by a VerticalLayoutGroup (one row per control).
             controlsOverlay = Rect("Controls Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
@@ -323,7 +364,61 @@ namespace TheBond.Managers
             ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
             Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -334f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
             controlsOverlay.SetActive(false);
+            BuildSettings(root);
             BuildArmory(root);
+        }
+
+        // Settings: a compact card with MASTER VOLUME (slider + %) and DISPLAY MODE (fullscreen / windowed), and BACK.
+        void BuildSettings(RectTransform root)
+        {
+            settingsOverlay = Rect("Settings Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            Image(settingsOverlay, new Color(0.01f, 0.012f, 0.02f, 0.78f));
+            RectTransform card = Rect("Card", (RectTransform)settingsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 400f));
+            Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
+            Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
+            RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
+            accent.pivot = new Vector2(0.5f, 1f);
+            Image(accent.gameObject, Cyan);
+            Label("Header", card, "SETTINGS", 36, Ivory, new Vector2(0f, 148f), new Vector2(600f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
+
+            Label("Volume Title", card, "MASTER VOLUME", 22, Gold, new Vector2(-170f, 70f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            settingsVolumeValue = Label("Volume Value", card, "100%", 22, Cyan, new Vector2(250f, 70f), new Vector2(100f, 32f), TextAnchor.MiddleRight);
+            settingsVolume = SettingsSlider(card, new Vector2(0f, 26f), new Vector2(560f, 20f));
+            settingsVolume.onValueChanged.AddListener(SetSettingsVolume);
+
+            Label("Display Title", card, "DISPLAY MODE", 22, Gold, new Vector2(-170f, -36f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            Button display = MenuButton(card, "FULLSCREEN", new Vector2(160f, -36f), ToggleSettingsFullscreen, centred: true);
+            display.name = "Display Mode Button";
+            ((RectTransform)display.transform).sizeDelta = new Vector2(240f, 52f);
+            settingsDisplayLabel = display.GetComponentInChildren<Text>();
+            settingsDisplayLabel.fontSize = 24;
+
+            Button close = MenuButton(card, "BACK", new Vector2(0f, -124f), ToggleSettings, centred: true);
+            ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
+            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -170f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
+            RefreshSettings();
+            settingsOverlay.SetActive(false);
+        }
+
+        Slider SettingsSlider(RectTransform parent, Vector2 position, Vector2 size)
+        {
+            RectTransform rect = Rect("Master Volume Slider", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, size);
+            Image(rect.gameObject, new Color(0.93f, 0.91f, 0.86f, 0.12f));
+            RectTransform fillArea = Rect("Fill Area", rect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            RectTransform fill = Rect("Fill", fillArea, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image(fill.gameObject, Cyan);
+            RectTransform handleArea = Rect("Handle Area", rect, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-24f, 0f));
+            RectTransform handle = Rect("Handle", handleArea, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(24f, 16f));
+            Image handleImage = Image(handle.gameObject, Ivory);
+            var slider = rect.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImage;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.wholeNumbers = false;
+            return slider;
         }
 
         // Armory: saved CPU, one row per weapon (name, blurb, status, UNLOCK / EQUIP), and BACK.
