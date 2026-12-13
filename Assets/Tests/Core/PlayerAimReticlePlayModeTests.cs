@@ -264,6 +264,8 @@ namespace TheBond.Tests.Core
             yield return new WaitForSeconds(alt.Cooldown);
             Assert.IsTrue(RunEconomy.TryEquipWeapon(WeaponId.MeleeBlade));
             yield return Frames(1);
+            // The cooldown wait passes the 3 s idle reload; refill so the skill is not blocked by it.
+            player.GetComponent<PlayerEnergyAmmo>().Refill();
             Assert.IsTrue(alt.TryFire());
             var cyan = GameObject.Find("VFX_WhirlwindTrailCyan");
             var gold = GameObject.Find("VFX_WhirlwindTrailGold");

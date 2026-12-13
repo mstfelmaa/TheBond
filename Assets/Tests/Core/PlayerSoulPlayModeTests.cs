@@ -329,24 +329,24 @@ namespace TheBond.Tests.Core
             Assert.IsTrue(shooter.TryAttack(), "the blade works on an empty pool");
             Assert.AreEqual(0f, ammo.CurrentAmmo, 1e-3f, "the blade is free");
 
-            // Far regen: 2/s.
+            // Far regen: 0.8/s.
             ammo.SetAmmo(0f);
             float t0 = Time.time;
             yield return new WaitForSeconds(0.5f);
             float farRate = ammo.CurrentAmmo / (Time.time - t0);
-            Assert.AreEqual(2f, farRate, 0.6f, "2/s far from the Partner");
+            Assert.AreEqual(0.8f, farRate, 0.3f, "0.8/s far from the Partner");
 
-            // Near regen: 8/s within 4.5 m.
+            // Near regen: 3/s within 4.5 m.
             partner.transform.position = player.transform.position + new Vector3(3f, 0f, 0f);
             Assert.IsTrue(ammo.IsNearPartner);
             ammo.SetAmmo(0f);
             t0 = Time.time;
             yield return new WaitForSeconds(0.5f);
             float nearRate = ammo.CurrentAmmo / (Time.time - t0);
-            Assert.AreEqual(8f, nearRate, 2f, "8/s near the Partner");
+            Assert.AreEqual(3f, nearRate, 0.8f, "3/s near the Partner");
 
             ammo.SetAmmo(15.9f);
-            yield return new WaitForSeconds(0.2f);
+            yield return new WaitForSeconds(0.25f);
             Assert.AreEqual(16f, ammo.CurrentAmmo, 1e-4f, "capped at MaxAmmo");
         }
 

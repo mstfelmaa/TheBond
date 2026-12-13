@@ -140,8 +140,13 @@ namespace TheBond.Player
         public DamageDomain Domain => domain;
         /// <summary>Rail Piercer damage (base).</summary>
         public float Damage => damage;
-        public float EffectiveDamage => damage * DamageMultiplier;
+        /// <summary>Rail Piercer damage after PlayerStats.DamageMultiplier and the Handgun's weapon level.</summary>
+        public float EffectiveDamage => damage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.Handgun);
         public float BlastDamage => blastDamage;
+        /// <summary>Concussion Blast damage after PlayerStats.DamageMultiplier and the Shotgun's weapon level.</summary>
+        public float EffectiveBlastDamage => blastDamage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.Shotgun);
+        /// <summary>Whirlwind Plasma Slash damage after PlayerStats.DamageMultiplier and the blade's weapon level.</summary>
+        public float EffectiveWhirlDamage => whirlDamage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.MeleeBlade);
         public float BlastReach => blastReach;
         public float BlastConeDegrees => blastConeDegrees;
         public float KnockbackDistance => knockbackDistance;
@@ -290,7 +295,7 @@ namespace TheBond.Player
             Vector3 origin = MuzzlePosition();
             Vector3 dir = AimDirection(origin);
             Vector3 centre = new Vector3(transform.position.x, origin.y, transform.position.z);
-            float dmg = blastDamage * DamageMultiplier;
+            float dmg = EffectiveBlastDamage;
             float half = blastConeDegrees * 0.5f;
             Transform ownerRoot = transform.root;
 
@@ -390,7 +395,7 @@ namespace TheBond.Player
         {
             Vector3 centre = transform.position + Vector3.up * whirlHeight;
             bool soul = soulLink != null && soulLink.IsSoulOvercharged;
-            float dmg = whirlDamage * DamageMultiplier;
+            float dmg = EffectiveWhirlDamage;
 
             CollectTargets(centre, whirlRadius, soul, (to, dist) => true);
 
