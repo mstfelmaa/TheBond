@@ -18,6 +18,7 @@ namespace TheBond.Managers
         static readonly Color Gold = new Color(1f, 0.74f, 0.32f);
         static readonly Color TextDim = new Color(0.8f, 0.78f, 0.74f);
         static readonly Color Ivory = new Color(0.93f, 0.91f, 0.86f);
+        static readonly Color Danger = new Color(1f, 0.38f, 0.3f);
         static readonly Color ButtonIdle = new Color(0.3f, 0.93f, 1f, 0.16f);
 
         [SerializeField] string firstScene = "StartCorridor";   // the quiet Awakening Chamber before Sector 01
@@ -37,7 +38,9 @@ namespace TheBond.Managers
         GameObject controlsOverlay, armoryOverlay, settingsOverlay;
         Button playButton, armoryButton, controlsButton, quitButton, settingsButton;
         Slider settingsVolume;
-        Text settingsVolumeValue, settingsDisplayLabel;
+        Text settingsVolumeValue, settingsDisplayLabel, settingsResetLabel, settingsNotice;
+        bool resetArmed;
+        public const string ResetProgressLabel = "RESET PROGRESS", ConfirmResetLabel = "CONFIRM RESET?";
         Text armoryCpu, armoryNotice;
         Text[] weaponStatus;
         Text[] weaponActionLabels;
@@ -90,6 +93,10 @@ namespace TheBond.Managers
         public string SettingsVolumeText => settingsVolumeValue != null ? settingsVolumeValue.text : null;
         /// <summary>The settings overlay's DISPLAY MODE button label ("FULLSCREEN" / "WINDOWED").</summary>
         public string SettingsDisplayLabel => settingsDisplayLabel != null ? settingsDisplayLabel.text : null;
+        /// <summary>The SAVE DATA button label: "RESET PROGRESS", or "CONFIRM RESET?" once armed.</summary>
+        public string SettingsResetLabel => settingsResetLabel != null ? settingsResetLabel.text : null;
+        /// <summary>The settings notice line under SAVE DATA (blank by default).</summary>
+        public string SettingsNoticeText => settingsNotice != null ? settingsNotice.text : null;
 
         void Awake()
         {
@@ -144,8 +151,41 @@ namespace TheBond.Managers
         public void ToggleSettings()
         {
             bool open = !settingsOverlay.activeSelf;
+            DisarmReset();   // closing or reopening always drops a half-made reset
             if (open) RefreshSettings();
             settingsOverlay.SetActive(open);
+        }
+
+        /// <summary>Test-facing alias of the RESET PROGRESS button.</summary>
+        public void ClickSettingsReset() => ClickResetProgress();
+
+        /// <summary>RESET PROGRESS, two clicks: the first only arms ("CONFIRM RESET?"), the second wipes saved CPU, weapon
+        /// unlocks, levels and the loadout (Handgun) plus the run. Volume and display mode are kept.</summary>
+        public void ClickResetProgress()
+        {
+            if (!resetArmed)
+            {
+                resetArmed = true;
+                settingsResetLabel.text = ConfirmResetLabel;
+                settingsNotice.color = Danger;
+                settingsNotice.text = "Click again to wipe saved CPU, weapon unlocks and levels.";
+                return;
+            }
+            RunEconomy.ResetMetaForTests();
+            NarrativeRun.ResetRun();
+            RefreshArmory();
+            resetArmed = false;
+            settingsResetLabel.text = ResetProgressLabel;
+            settingsNotice.color = Cyan;
+            settingsNotice.text = "PROGRESS RESET.";
+            RefreshSettings();
+        }
+
+        void DisarmReset()
+        {
+            resetArmed = false;
+            if (settingsResetLabel != null) settingsResetLabel.text = ResetProgressLabel;
+            if (settingsNotice != null) settingsNotice.text = "";
         }
 
         public void SetSettingsVolume(float value)
@@ -376,29 +416,40 @@ namespace TheBond.Managers
         {
             settingsOverlay = Rect("Settings Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             Image(settingsOverlay, new Color(0.01f, 0.012f, 0.02f, 0.78f));
-            RectTransform card = Rect("Card", (RectTransform)settingsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 400f));
+            RectTransform card = Rect("Card", (RectTransform)settingsOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 500f));
             Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
             Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
             RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
             accent.pivot = new Vector2(0.5f, 1f);
             Image(accent.gameObject, Cyan);
-            Label("Header", card, "SETTINGS", 36, Ivory, new Vector2(0f, 148f), new Vector2(600f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
+            Label("Header", card, "SETTINGS", 36, Ivory, new Vector2(0f, 196f), new Vector2(600f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
 
-            Label("Volume Title", card, "MASTER VOLUME", 22, Gold, new Vector2(-170f, 70f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            settingsVolumeValue = Label("Volume Value", card, "100%", 22, Cyan, new Vector2(250f, 70f), new Vector2(100f, 32f), TextAnchor.MiddleRight);
-            settingsVolume = SettingsSlider(card, new Vector2(0f, 26f), new Vector2(560f, 20f));
+            Label("Volume Title", card, "MASTER VOLUME", 22, Gold, new Vector2(-170f, 128f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            settingsVolumeValue = Label("Volume Value", card, "100%", 22, Cyan, new Vector2(250f, 128f), new Vector2(100f, 32f), TextAnchor.MiddleRight);
+            settingsVolume = SettingsSlider(card, new Vector2(0f, 88f), new Vector2(560f, 20f));
             settingsVolume.onValueChanged.AddListener(SetSettingsVolume);
 
-            Label("Display Title", card, "DISPLAY MODE", 22, Gold, new Vector2(-170f, -36f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            Button display = MenuButton(card, "FULLSCREEN", new Vector2(160f, -36f), ToggleSettingsFullscreen, centred: true);
+            Label("Display Title", card, "DISPLAY MODE", 22, Gold, new Vector2(-170f, 20f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            Button display = MenuButton(card, "FULLSCREEN", new Vector2(160f, 20f), ToggleSettingsFullscreen, centred: true);
             display.name = "Display Mode Button";
             ((RectTransform)display.transform).sizeDelta = new Vector2(240f, 52f);
             settingsDisplayLabel = display.GetComponentInChildren<Text>();
             settingsDisplayLabel.fontSize = 24;
 
-            Button close = MenuButton(card, "BACK", new Vector2(0f, -124f), ToggleSettings, centred: true);
+            // Row 3: SAVE DATA, a destructive action, so the button is tinted crimson with a danger edge.
+            Label("Save Title", card, "SAVE DATA", 22, Gold, new Vector2(-170f, -56f), new Vector2(260f, 32f), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            Button reset = MenuButton(card, ResetProgressLabel, new Vector2(160f, -56f), ClickResetProgress, centred: true);
+            reset.name = "Reset Progress Button";
+            ((RectTransform)reset.transform).sizeDelta = new Vector2(240f, 52f);
+            reset.GetComponent<Image>().color = new Color(Danger.r, Danger.g, Danger.b, 0.16f);
+            reset.transform.Find("Edge").GetComponent<Image>().color = Danger;
+            settingsResetLabel = reset.GetComponentInChildren<Text>();
+            settingsResetLabel.fontSize = 22;
+            settingsNotice = Label("Notice", card, "", 20, Danger, new Vector2(0f, -110f), new Vector2(620f, 30f), TextAnchor.MiddleCenter);
+
+            Button close = MenuButton(card, "BACK", new Vector2(0f, -166f), ToggleSettings, centred: true);
             ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
-            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -170f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
+            Label("Hint", card, "[ESC] BACK", 15, TextDim, new Vector2(0f, -212f), new Vector2(300f, 22f), TextAnchor.MiddleCenter);
             RefreshSettings();
             settingsOverlay.SetActive(false);
         }
