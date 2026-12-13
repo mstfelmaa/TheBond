@@ -42,6 +42,8 @@ namespace TheBond.Player
         [SerializeField] private AudioClip reloadStartClip;
         [Tooltip("Optional; leave empty to synthesize the lock-in click + cyan ready chime.")]
         [SerializeField] private AudioClip reloadFinishClip;
+        [Tooltip("Optional; synthesized golden power-up chime when empty.")]
+        [SerializeField] private AudioClip perfectReloadClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -59,6 +61,7 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float whirlwindVolume = 0.75f;
         [SerializeField, Range(0f, 1f)] private float reloadStartVolume = 0.55f;
         [SerializeField, Range(0f, 1f)] private float reloadFinishVolume = 0.65f;
+        [SerializeField, Range(0f, 1f)] private float perfectReloadVolume = 0.8f;
         [Tooltip("Minimum real seconds between dry-fire clicks while the trigger is held on an empty pool.")]
         [SerializeField, Min(0f)] private float dryFireRepeat = 0.16f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
@@ -86,6 +89,8 @@ namespace TheBond.Player
         public int WhirlwindPlays { get; private set; }
         public AudioClip ReloadStartClip => reloadStartClip;
         public AudioClip ReloadFinishClip => reloadFinishClip;
+        public AudioClip PerfectReloadClip => perfectReloadClip;
+        public int PerfectReloadPlays { get; private set; }
         public int ReloadStartPlays { get; private set; }
         public int ReloadFinishPlays { get; private set; }
         private float nextDryFireTime = float.NegativeInfinity;
@@ -131,12 +136,13 @@ namespace TheBond.Player
             if (whirlwindClip == null) whirlwindClip = Cached("SynthWhirlwind", SynthWhirlwind);
             if (reloadStartClip == null) reloadStartClip = Cached("SynthReloadStart", SynthReloadStart);
             if (reloadFinishClip == null) reloadFinishClip = Cached("SynthReloadFinish", SynthReloadFinish);
+            if (perfectReloadClip == null) perfectReloadClip = Cached("SynthPerfectReload", SynthPerfectReload);
         }
 
         private void OnEnable()
         {
             if (shooter != null) { shooter.Fired += HandleShot; shooter.Slashed += HandleSlash; shooter.StaggerStruck += HandleStagger; }
-            if (energy != null) { energy.DryFired += HandleDryFire; energy.ReloadStarted += HandleReloadStart; energy.ReloadFinished += HandleReloadFinish; }
+            if (energy != null) { energy.DryFired += HandleDryFire; energy.ReloadStarted += HandleReloadStart; energy.ReloadFinished += HandleReloadFinish; energy.PerfectReloadTriggered += HandlePerfectReload; }
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
             if (altFire != null) { altFire.Fired += HandleRail; altFire.Concussed += HandleConcussion; altFire.Whirled += HandleWhirlwind; }
@@ -148,7 +154,7 @@ namespace TheBond.Player
         private void OnDisable()
         {
             if (shooter != null) { shooter.Fired -= HandleShot; shooter.Slashed -= HandleSlash; shooter.StaggerStruck -= HandleStagger; }
-            if (energy != null) { energy.DryFired -= HandleDryFire; energy.ReloadStarted -= HandleReloadStart; energy.ReloadFinished -= HandleReloadFinish; }
+            if (energy != null) { energy.DryFired -= HandleDryFire; energy.ReloadStarted -= HandleReloadStart; energy.ReloadFinished -= HandleReloadFinish; energy.PerfectReloadTriggered -= HandlePerfectReload; }
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
             if (altFire != null) { altFire.Fired -= HandleRail; altFire.Concussed -= HandleConcussion; altFire.Whirled -= HandleWhirlwind; }
@@ -185,6 +191,7 @@ namespace TheBond.Player
         }
         private void HandleReloadStart() { ReloadStartPlays++; Play(reloadStartClip, reloadStartVolume, pitchJitter * 0.3f); }
         private void HandleReloadFinish() { ReloadFinishPlays++; Play(reloadFinishClip, reloadFinishVolume, 0f); }
+        private void HandlePerfectReload() { PerfectReloadPlays++; Play(perfectReloadClip, perfectReloadVolume, 0f); }
         private void HandleCombo(TheBond.Shared.Health _, Vector3 __) { ComboPlays++; Play(comboClip, comboVolume, 0f); }
         private void HandleRicochet(Vector3 _) { RicochetPlays++; Play(ricochetClip, ricochetVolume, pitchJitter * 2f); }
 
@@ -605,6 +612,45 @@ namespace TheBond.Player
             });
             Room(d, 0.15f, 0.35f, 0.4f, 13f, 19f);
             return Finish("SFX_PlayerReloadFinish_Synth", d, 0.8f, 1.05f);
+        }
+
+        /// <summary>
+        /// Perfect Reload (~0.5 s): a hard metallic latch strike, then a bright golden power-up chime - a fast rising
+        /// E6 -> B6 -> E7 arpeggio of bell tones with inharmonic metallic partials (x2.76, x5.4) over a warm E5 bed,
+        /// a fizzing high shimmer and a short bright room.
+        /// </summary>
+        public static AudioClip SynthPerfectReload()
+        {
+            float hp = 0f, k1 = 0f, k2 = 0f, b = 0f, bed = 0f, sh = 0f;
+            float aHp = Lp(2600f);
+            float[] d = Render("SFX_PlayerPerfectReload", 0.5f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                hp += (n - hp) * aHp;
+                k1 += 3520f / SampleRate;
+                k2 += 5280f / SampleRate;
+                float strike = ((n - hp) * 0.7f + Sin(k1) * 0.55f + Sin(k2) * 0.3f) * Mathf.Exp(-t * 300f);
+
+                // Rising arpeggio: each note re-strikes the bell envelope.
+                float noteT; float f;
+                if (t < 0.045f) { f = 1318.5f; noteT = t; }
+                else if (t < 0.09f) { f = 1975.5f; noteT = t - 0.045f; }
+                else { f = 2637f; noteT = t - 0.09f; }
+                b += f / SampleRate;
+                float decay = t < 0.09f ? 22f : 6.5f;
+                float bellEnv = Mathf.Clamp01(noteT / 0.003f) * Mathf.Exp(-noteT * decay);
+                float bell = (Sin(b) + Sin(b * 2.76f) * 0.32f + Sin(b * 5.4f) * 0.12f * Mathf.Exp(-noteT * 25f)) * bellEnv;
+
+                bed += 659.25f / SampleRate;
+                float warm = (Sin(bed) + Sin(bed * 1.5f) * 0.4f) * Mathf.Clamp01(t / 0.03f) * Mathf.Exp(-t * 5.5f) * 0.35f;
+
+                sh += 5274f / SampleRate;
+                float shimmer = Sin(sh) * (0.55f + 0.45f * Mathf.Sin(t * 2f * Mathf.PI * 37f))
+                                * Mathf.Clamp01((t - 0.08f) / 0.03f) * Mathf.Exp(-Mathf.Max(0f, t - 0.08f) * 9f) * 0.16f;
+                return strike * 0.8f + bell * 0.6f + warm + shimmer;
+            });
+            Room(d, 0.22f, 0.48f, 0.3f, 17f, 29f, 41f);
+            return Finish("SFX_PlayerPerfectReload_Synth", d, 0.85f, 1.05f);
         }
 
         /// <summary>
