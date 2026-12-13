@@ -167,6 +167,7 @@ GameObject:
   - component: {fileID: 4817651960107955320}
   - component: {fileID: 9121223862458306237}
   - component: {fileID: 9001631670697890849}
+  - component: {fileID: 5551983272624313580}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -399,6 +400,11 @@ MonoBehaviour:
   slashCoreColor: {r: 4.2, g: 4.4, b: 4.6, a: 1}
   staggerFlareColor: {r: 7, g: 5.6, b: 2.2, a: 1}
   staggerFlareCoreColor: {r: 7.5, g: 7.2, b: 6.4, a: 1}
+  handgunFullDamageRange: 10
+  handgunMinDamageRange: 22
+  handgunMinDamageMultiplier: 0.6
+  shotgunFullDamageRange: 4
+  shotgunMinDamageMultiplier: 0.4
   pistolSparkColor: {r: 7.5, g: 5.8, b: 2.6, a: 1}
   pistolSparkCount: 5
   shotgunSparkColor: {r: 6.5, g: 3.8, b: 1.1, a: 1}
@@ -711,6 +717,12 @@ MonoBehaviour:
   hitFlash: {fileID: 3424150440203831136}
   health: {fileID: 6443333103607557257}
   speedDampTime: 0.08
+  aim: {fileID: 0}
+  moveDampTime: 0.06
+  backpedalThreshold: -0.25
+  maxHipYaw: 55
+  hipYawSpeed: 540
+  minMoveSpeed: 0.2
 --- !u!114 &3783819248823412046
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -728,6 +740,7 @@ MonoBehaviour:
   facing: {fileID: 8591176031978248021}
   gripDistance: 0.06
   gripOffset: {x: 0, y: 0, z: 0}
+  bladeAnimator: {fileID: 5551983272624313580}
 --- !u!114 &3957859338661685488
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -900,6 +913,7 @@ MonoBehaviour:
   stats: {fileID: 3957859338661685488}
   combat: {fileID: 7951739110081507658}
   motor: {fileID: 1988340406663343891}
+  health: {fileID: 0}
   domain: 0
   blastRadius: 2.6
   blastDamage: 30
@@ -907,6 +921,9 @@ MonoBehaviour:
   wakeRadius: 1.3
   wakeDamage: 20
   wakeColor: {r: 0.9, g: 4.5, b: 6, a: 1}
+  frostColor: {r: 1.2, g: 3.4, b: 6, a: 1}
+  shieldRechargeRate: 20
+  shieldColor: {r: 6, g: 4.6, b: 1.4, a: 1}
   vfxMaterial: {fileID: 2100000, guid: e47b2b44d2eab9a44bb182618e1ccd62, type: 2}
 --- !u!114 &1058570330517738645
 MonoBehaviour:
@@ -984,6 +1001,26 @@ MonoBehaviour:
       m_Flags: 0
     m_Flags: 0
     m_Priority: 0
+  scrollAction:
+    m_Name: WeaponScroll
+    m_Type: 0
+    m_ExpectedControlType: 
+    m_Id: 011fca22-997a-4fe3-9106-688ae98dc92e
+    m_Processors: 
+    m_Interactions: 
+    m_SingletonActionBindings:
+    - m_Name: 
+      m_Id: c0d077a6-2670-4da7-9957-466796838797
+      m_Path: <Mouse>/scroll/y
+      m_Interactions: 
+      m_Processors: 
+      m_Groups: 
+      m_Action: WeaponScroll
+      m_Flags: 0
+    m_Flags: 0
+    m_Priority: 0
+  scrollDebounce: 0.12
+  scrollDeadZone: 0.01
 --- !u!114 &411154206931282239
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1020,6 +1057,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerEnergyAmmo
   soulLink: {fileID: 411154206931282239}
   health: {fileID: 6443333103607557257}
+  stats: {fileID: 0}
   maxAmmo: 16
   handgunCost: 2
   shotgunCost: 5
@@ -1043,6 +1081,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerLastStand
   health: {fileID: 6443333103607557257}
   soulLink: {fileID: 411154206931282239}
+  upgradeEffects: {fileID: 0}
   healFraction: 0.5
   invulnerableSeconds: 1.5
   partnerOfflineSeconds: 12
@@ -1121,11 +1160,42 @@ MonoBehaviour:
   precisionRadius: 0.32
   lineWidth: 0.045
   coneStart: 0.9
+  hideForHandgun: 1
   cursorRadius: 0.45
   rayRadius: 0.2
   hoverComponentNames:
   - ExplosiveNode
   - LootCache
+--- !u!114 &5551983272624313580
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537001473023454541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35b429b5732a70b409beacbf3aecad99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheBond.Player::TheBond.Player.PlayerBladeAnimator
+  shooter: {fileID: 7236240541892571142}
+  altFire: {fileID: 3235053303235539907}
+  loadout: {fileID: 1058570330517738645}
+  motor: {fileID: 1988340406663343891}
+  health: {fileID: 6443333103607557257}
+  mount: {fileID: 3783819248823412046}
+  guardEuler: {x: -48, y: -22, z: -12}
+  guardOffset: {x: 0, y: 0, z: 0.02}
+  breathDegrees: 1.6
+  breathRate: 1.3
+  carrySwayDegrees: 6
+  carrySwayPerMetre: 0.65
+  slashDuration: 0.26
+  comboWindow: 0.85
+  whirlwindDuration: 0.34
+  whirlwindRecover: 0.08
+  whirlwindStanceDrop: 0.14
+  whirlwindBladeYaw: 90
 --- !u!1 &4086763984412030195
 GameObject:
   m_ObjectHideFlags: 0
@@ -1478,6 +1548,9 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   minVisibleLength: 0.05
+  beamWidth: 0.016
+  beamColor: {r: 1, g: 0.5, b: 0.28, a: 0.28}
+  tailAlpha: 0.35
 --- !u!1 &6656443818391123627
 GameObject:
   m_ObjectHideFlags: 0
@@ -2004,7 +2077,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 334a6d86b8497d84cbd6574598d51cb4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 0.04
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 334a6d86b8497d84cbd6574598d51cb4, type: 3}
       propertyPath: m_LocalRotation.w
