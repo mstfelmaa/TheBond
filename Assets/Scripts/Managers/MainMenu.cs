@@ -377,7 +377,7 @@ namespace TheBond.Managers
             Text header = Label("Header", card, "CONTROLS", 36, Ivory, new Vector2(0f, 300f), new Vector2(600f, 56f), TextAnchor.MiddleCenter);
             header.fontStyle = FontStyle.Bold;
 
-            RectTransform table = Rect("Controls Table", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(560f, 470f));
+            RectTransform table = Rect("Controls Table", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(560f, 500f));
             var layout = table.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 4f;
             layout.childAlignment = TextAnchor.UpperCenter;
@@ -389,7 +389,8 @@ namespace TheBond.Managers
             {
                 var row = new GameObject("Row " + key, typeof(RectTransform)).GetComponent<RectTransform>();
                 row.SetParent(table, false);
-                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+                // Long actions wrap onto two lines in a taller row; the rest stay compact so ten rows fit the card.
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = action.Length > 24 ? 64f : 42f;
                 Image(row.gameObject, new Color(0.93f, 0.91f, 0.86f, 0.05f));
                 var rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
                 rowLayout.padding = new RectOffset(18, 18, 0, 0);
@@ -399,9 +400,9 @@ namespace TheBond.Managers
                 rowLayout.childControlHeight = true;
                 rowLayout.childForceExpandWidth = false;
                 rowLayout.childForceExpandHeight = true;
-                Text keyCell = Cell(row, "Key", key, Gold, TextAnchor.MiddleRight, 200f);
+                Text keyCell = Cell(row, "Key", key, Gold, TextAnchor.MiddleRight, 170f);
                 keyCell.fontStyle = FontStyle.Bold;
-                Cell(row, "Action", action, Ivory, TextAnchor.MiddleLeft, 280f);
+                Cell(row, "Action", action, Ivory, TextAnchor.MiddleLeft, 320f);
             }
             Button close = MenuButton(card, "BACK", new Vector2(0f, -290f), ToggleControls, centred: true);
             ((RectTransform)close.transform).sizeDelta = new Vector2(240f, 52f);
@@ -596,7 +597,8 @@ namespace TheBond.Managers
         public static readonly (string key, string action)[] Controls =
         {
             ("WASD", "Move"), ("MOUSE", "Aim"), ("LMB", "Primary Fire"), ("RMB", "Rail Piercer"),
-            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("1 / 2 / 3", "Switch Weapon"), ("ESC", "Pause"),
+            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("1 / 2 / 3", "Switch Weapon"),
+            ("R", "Reload / Perfect Reload (gold zone: +30% DMG)"), ("LMB (Blade)", "Slash & Deflect Enemy Shots"), ("ESC", "Pause"),
         };
 
         Text Cell(RectTransform row, string name, string text, Color color, TextAnchor anchor, float width)

@@ -241,7 +241,9 @@ namespace TheBond.Managers
         void OnPartnerOnly(Vector3 at) => ShowCue(ImmuneText, Purple, at + Vector3.up * 2.2f, 26);
 
         /// <summary>Shows a rising, fading label over world point <paramref name="world"/>.</summary>
-        public void ShowCue(string text, Color color, Vector3 world, int size)
+        public void ShowCue(string text, Color color, Vector3 world, int size) => ShowCue(text, color, world, size, false);
+
+        public void ShowCue(string text, Color color, Vector3 world, int size, bool bold)
         {
             Camera cam = Camera.main;
             Vector2 local = Vector2.zero;
@@ -262,6 +264,7 @@ namespace TheBond.Managers
             }
             label.text = text;
             label.fontSize = Mathf.Max(MinFontSize, size);
+            label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             label.color = color;
             label.rectTransform.anchoredPosition = local;
             label.gameObject.SetActive(true);
@@ -547,6 +550,8 @@ namespace TheBond.Managers
             Row("SPACE / SHIFT", "Dash  ·  near partner: Soul Dash");
             Row("Q", "Bond Sync — synced partner strike");
             Row("1 / 2 / 3", "Switch weapon  ·  SCROLL cycles");
+            Row("R", "Reload / Perfect Reload (gold zone: +30% DMG)");
+            Row("LMB (Blade)", "Slash & Deflect Enemy Shots");
             Row("ESC", "Resume");
             pauseKeys.text = keys.ToString();
             pauseActions.supportRichText = true;
