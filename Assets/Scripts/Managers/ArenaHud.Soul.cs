@@ -76,6 +76,20 @@ namespace TheBond.Managers
         public float ShieldFill01 => shieldFill != null ? shieldFill.anchorMax.x : 0f;
         public bool RebirthFlashing => Time.unscaledTime < rebirthUntil;
 
+        // ---------------------------------------------------------- Perfect Reload / Katana Deflect (via BondMechanicsBridge)
+        public const string PerfectWindowText = "RELOAD [R]!";
+        public const string PerfectReloadText = "PERFECT RELOAD! +30% DMG";
+        public const string DeflectText = "DEFLECT!";
+        static readonly Color PerfectGold = new Color(1f, 0.86f, 0.3f);
+        GameObject boundPlayer;
+        bool mechanicsBound;
+
+        /// <summary>True while the Soul Energy bar shows the gold perfect reload window ("RELOAD [R]!").</summary>
+        public bool PerfectWindowShown { get; private set; }
+        /// <summary>PERFECT RELOAD cues / DEFLECT call-outs shown this sector (tests).</summary>
+        public int PerfectReloadCues { get; private set; }
+        public int DeflectCallouts { get; private set; }
+
         public float TwinFill01(int index) => index == 0 ? (twinFill0 != null ? twinFill0.anchorMax.x : 0f) : (twinFill1 != null ? twinFill1.anchorMax.x : 0f);
 
         void StartSoulHud()
@@ -94,15 +108,41 @@ namespace TheBond.Managers
                 synergy.BondComboFired += OnBondComboFired;
                 soulBound = true;
             }
+            BondMechanicsBridge.PerfectReload += OnPerfectReload;
+            BondMechanicsBridge.Deflect += OnDeflect;
+            boundPlayer = player != null ? player.gameObject : null;
+            BondMechanicsBridge.Bind(boundPlayer);
+            mechanicsBound = true;
             UpdateSoulHud();
         }
 
         void StopSoulHud()
         {
+            if (mechanicsBound)
+            {
+                BondMechanicsBridge.PerfectReload -= OnPerfectReload;
+                BondMechanicsBridge.Deflect -= OnDeflect;
+                BondMechanicsBridge.Unbind(boundPlayer);
+                mechanicsBound = false;
+            }
             if (!soulBound || synergy == null) return;
             synergy.PartnerKnockedOffline -= OnPartnerKnockedOffline;
             synergy.BondComboFired -= OnBondComboFired;
             soulBound = false;
+        }
+
+        void OnPerfectReload()
+        {
+            PerfectReloadCues++;
+            Health player = flow != null ? flow.Player : null;
+            Vector3 at = player != null ? player.transform.position + Vector3.up * 2.8f : Vector3.zero;
+            ShowCue(PerfectReloadText, PerfectGold, at, 34, bold: true);
+        }
+
+        void OnDeflect(Vector3 position, int count)
+        {
+            DeflectCallouts++;
+            FloatingDamageNumbers.ShowCallout(position + Vector3.up * 1.6f, DeflectText, PerfectGold);
         }
 
         void OnPartnerKnockedOffline(float seconds)
@@ -163,6 +203,23 @@ namespace TheBond.Managers
                 energyText.text = $"SOUL ENERGY  {Mathf.RoundToInt(ammo * 100f)}%";
                 energyText.color = near ? Cyan : IvoryDim;
             }
+
+            // Perfect reload window (CORE): the bar flashes bright gold and asks for R.
+            bool perfect = energyFill != null && BondMechanicsBridge.IsInPerfectReloadWindow(energyAmmo);
+            if (perfect)
+            {
+                bool flash = Mathf.Repeat(Time.unscaledTime, 0.24f) < 0.14f;
+                Color tint = flash ? Color.white : PerfectGold;
+                energyFillImage.color = tint;
+                energyText.text = PerfectWindowText;
+                energyText.color = PerfectGold;
+                if (reloadTag != null && reloadTag.activeSelf)
+                {
+                    reloadTagText.text = PerfectWindowText;
+                    reloadTagText.color = PerfectGold;
+                }
+            }
+            PerfectWindowShown = perfect;
 
             if (lastStandText != null)
             {
