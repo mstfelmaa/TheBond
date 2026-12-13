@@ -76,6 +76,12 @@ namespace TheBond.Managers
         // Status panel
         Text zoneText, healthText, bondText, tierText;
         RectTransform healthFill, bondFill;
+        // Overload Shield (CORE PlayerUpgradeEffects.CurrentShield / MaxShield via WeaponAndReloadBridge): thin bar over HP.
+        static readonly Color OperativeShieldFill = new Color(0.55f, 0.95f, 0.9f);
+        RectTransform operativeShieldFill;
+        GameObject operativeShieldBar;
+        public bool OperativeShieldVisible => operativeShieldBar != null && operativeShieldBar.activeSelf;
+        public float OperativeShieldFill01 => operativeShieldFill != null ? operativeShieldFill.anchorMax.x : 0f;
         Image healthFillImage, bondFillImage;
         RectTransform badgeRow;
         readonly List<string> badgeLabels = new List<string>();
@@ -582,6 +588,10 @@ namespace TheBond.Managers
                 healthFillImage.color = fraction > 0.3f ? Ivory : Danger;
                 healthText.text = $"{Mathf.CeilToInt(player.CurrentHealth)} / {Mathf.CeilToInt(player.MaxHealth)}";
             }
+            Vector2 shield = WeaponAndReloadBridge.Shield(player != null ? player.gameObject : null);
+            bool shieldOn = shield.y > 0f;
+            if (operativeShieldBar.activeSelf != shieldOn) operativeShieldBar.SetActive(shieldOn);
+            if (shieldOn) operativeShieldFill.anchorMax = new Vector2(Mathf.Clamp01(shield.x / shield.y), 1f);
             int zone = zones != null ? zones.CurrentZone : 1;
             int zoneCount = zones != null ? Mathf.Max(1, zones.ZoneCount) : 1;
             zoneText.text = $"SECTOR {Mathf.Max(1, flow.SectorNumber):00}  ·  ZONE {zone}/{zoneCount}";
@@ -829,6 +839,10 @@ namespace TheBond.Managers
             zoneText = Crisp(Label("Zone", status, "", 28, Color.white, TextAnchor.MiddleLeft, new Vector2(18f, -8f), new Vector2(444f, 36f)));
             StatusIcon(status, "HP Icon", HudIconFactory.Icon.Health, new Vector2(18f, -54f), Ivory);
             healthFill = Bar(status, "HP Bar", new Vector2(58f, -66f), 270f, 8f, Ivory, out healthFillImage);
+            operativeShieldFill = Bar(status, "Shield Bar", new Vector2(58f, -59f), 270f, 4f, OperativeShieldFill, out _);
+            operativeShieldBar = operativeShieldFill.parent.gameObject;
+            operativeShieldBar.GetComponent<Image>().color = new Color(1f, 0.82f, 0.4f, 0.28f);
+            operativeShieldBar.SetActive(false);
             healthText = Crisp(Label("HP Value", status, "", 28, Color.white, TextAnchor.MiddleRight, new Vector2(-18f, -50f), new Vector2(130f, 36f), right: true));
             StatusIcon(status, "Bond Icon", HudIconFactory.Icon.Bond, new Vector2(18f, -100f), Cyan);
             bondFill = Bar(status, "Bond Bar", new Vector2(58f, -112f), 270f, 8f, Cyan, out bondFillImage);

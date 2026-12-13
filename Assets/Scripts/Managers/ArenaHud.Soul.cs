@@ -33,6 +33,21 @@ namespace TheBond.Managers
         BossStagger bossStagger, twinStagger;
         bool soulBound;
 
+        // Reload (CORE's PlayerEnergyAmmo.IsReloading / ReloadProgress01, read through WeaponAndReloadBridge).
+        public const string ReloadingEnergyText = "RELOADING...";
+        static readonly Color ReloadAmber = new Color(1f, 0.6f, 0.15f);
+        GameObject reloadTag;
+        Text reloadTagText, weaponTitle;
+        RectTransform reloadTagFill;
+        bool wasReloading;
+
+        /// <summary>True while the Soul Energy bar shows the amber/gold reload state.</summary>
+        public bool EnergyReloading { get; private set; }
+        public bool ReloadCueVisible => reloadTag != null && reloadTag.activeSelf;
+        public string ReloadCueText => reloadTagText != null ? reloadTagText.text : null;
+        /// <summary>Weapon box title: the equipped weapon and its level, e.g. "PISTOL · LV.1".</summary>
+        public string WeaponLevelText => weaponTitle != null ? weaponTitle.text : null;
+
         public float EnergyFill01 => energyFill != null ? energyFill.anchorMax.x : 0f;
         public bool EnergyBright => energyFillImage != null && energyFillImage.color == Cyan;
         public string EnergyText => energyText != null ? energyText.text : null;
@@ -112,7 +127,34 @@ namespace TheBond.Managers
                 RecoveryToasts++;
                 ShowCue(RecoveryText, HealthGreen, flow.Player.transform.position + Vector3.up * 2.4f, 32);
             }
-            if (energyAmmo != null && energyFill != null)
+            if (weaponTitle != null)
+            {
+                string title = WeaponAndReloadBridge.LevelLabel(loadout != null ? loadout.CurrentWeapon : RunEconomy.EquippedWeapon);
+                if (weaponTitle.text != title) weaponTitle.text = title;
+            }
+            bool reloading = energyFill != null && (energyAmmo != null || WeaponAndReloadBridge.ReloadOverride.HasValue)
+                && WeaponAndReloadBridge.IsReloading(energyAmmo);
+            if (reloading)
+            {
+                // Empty mag / 3 s no-fire reload: the bar refills with the reload, pulsing amber to gold.
+                float progress = WeaponAndReloadBridge.ReloadProgress01(energyAmmo);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f);
+                Color tint = Color.Lerp(ReloadAmber, OverchargeGold, pulse);
+                energyFill.anchorMax = new Vector2(progress, 1f);
+                energyFillImage.color = tint;
+                energyText.text = ReloadingEnergyText;
+                energyText.color = tint;
+                reloadTag.SetActive(true);
+                reloadTagText.text = $"RELOADING  {Mathf.RoundToInt(progress * 100f)}%";
+                reloadTagText.color = tint;
+                reloadTagFill.anchorMax = new Vector2(progress, 1f);
+                if (!wasReloading && flow != null && flow.Player != null)
+                    ShowCue("RELOADING", ReloadAmber, flow.Player.transform.position + Vector3.up * 2.4f, 28);
+            }
+            else if (reloadTag != null && reloadTag.activeSelf) reloadTag.SetActive(false);
+            wasReloading = reloading;
+            EnergyReloading = reloading;
+            if (!reloading && energyAmmo != null && energyFill != null)
             {
                 float ammo = energyAmmo.AmmoNormalized;
                 bool near = energyAmmo.IsNearPartner;
@@ -306,6 +348,17 @@ namespace TheBond.Managers
                 energyText = Crisp(Label("Soul Energy", weapons, "SOUL ENERGY  100%", MinFontSize, IvoryDim, TextAnchor.MiddleRight,
                     new Vector2(-16f, -8f), new Vector2(260f, 28f), right: true));
                 energyFill = Bar(weapons, "Soul Energy Bar", new Vector2(16f, -80f), 424f, 6f, EnergyDim, out energyFillImage);
+                weaponTitle = weapons.Find("Title") != null ? weapons.Find("Title").GetComponent<Text>() : null;
+
+                // Reload cue: a crisp amber tag sitting on top of the weapon box, shown only while reloading.
+                RectTransform tag = Box("Reload Cue", root, new Vector2(0f, 0f), new Vector2(28f, 118f), new Vector2(260f, 40f));
+                Frame(tag, Obsidian, ReloadAmber, Border);
+                reloadTagFill = Bar(tag, "Reload Progress", new Vector2(2f, -34f), 256f, 4f, ReloadAmber, out _);
+                reloadTagText = Crisp(Label("Text", tag, "RELOADING", 22, ReloadAmber, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
+                Stretch(reloadTagText.rectTransform, tag);
+                reloadTagText.fontStyle = FontStyle.Bold;
+                reloadTag = tag.gameObject;
+                reloadTag.SetActive(false);
             }
 
             // Top-right, under the run economy: Last Stand status, then the Soul Overcharge badge (only while it lasts).
