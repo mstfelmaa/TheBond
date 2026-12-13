@@ -240,6 +240,8 @@ namespace TheBond.Tests.Core
             Assert.That(alt.AltFireCooldownNormalized, Is.InRange(0.3f, 0.7f));
             yield return new WaitForSeconds(alt.Cooldown * 0.6f);
             Assert.AreEqual(0f, alt.AltFireCooldownNormalized);
+            // 3.5 s without firing triggers the idle reload; refill so this checks the cooldown only.
+            player.GetComponent<PlayerEnergyAmmo>().Refill();
             Assert.IsTrue(alt.TryFire());
             Assert.AreEqual(100f - 90f, a.CurrentHealth, 1e-3f, "second rail: 45 + 45");
             Assert.AreEqual(100f - 90f, b.CurrentHealth, 1e-3f);

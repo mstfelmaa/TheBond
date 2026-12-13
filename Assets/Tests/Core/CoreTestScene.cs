@@ -17,6 +17,8 @@ namespace TheBond.Tests.Core
         {
             // A saved loadout (e.g. Shotgun equipped while playing) must not leak into tests that expect the Handgun.
             TheBond.Shared.RunEconomy.ResetMetaForTests();
+            // Core tests assert the weapons' full (serialized) damage, which is weapon Lv 5.
+            SetAllWeaponLevels(TheBond.Shared.RunEconomy.MaxWeaponLevel);
             Scene isolated = SceneManager.CreateScene("CoreTest_Isolated_" + (++counter));
             SceneManager.SetActiveScene(isolated);
             for (int i = SceneManager.sceneCount - 1; i >= 0; i--)
@@ -31,6 +33,13 @@ namespace TheBond.Tests.Core
             }
             yield return null;
             Physics.SyncTransforms();
+        }
+
+        /// <summary>Sets every weapon to this level (1..5) via RunEconomy.SetWeaponLevelForTests.</summary>
+        public static void SetAllWeaponLevels(int level)
+        {
+            foreach (TheBond.Shared.WeaponId w in System.Enum.GetValues(typeof(TheBond.Shared.WeaponId)))
+                TheBond.Shared.RunEconomy.SetWeaponLevelForTests(w, level);
         }
 
         /// <summary>Call after creating or moving test colliders so queries see them before the next physics step.</summary>

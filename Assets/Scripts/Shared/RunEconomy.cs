@@ -11,6 +11,8 @@ namespace TheBond.Shared
     /// RAM is run currency: plain static state, cleared by <see cref="ResetRun"/> and when Play Mode starts.
     /// CPU is meta currency, saved in PlayerPrefs, spent on permanent weapon unlocks.
     /// The equipped weapon is saved too. Handgun is always unlocked; Shotgun costs 3 CPU, MeleeBlade 4 CPU.
+    /// Each weapon also has a saved level 1..5 (CPU upgrades); <see cref="GetWeaponPowerMultiplier"/> maps it to a
+    /// damage multiplier where Lv 5 is the weapon's full serialized damage.
     /// No UI, scene or spawning logic lives here.
     /// </summary>
     public static class RunEconomy
@@ -21,6 +23,14 @@ namespace TheBond.Shared
         private const string CpuKey = "TheBond.Economy.Cpu";
         private const string UnlockKeyPrefix = "TheBond.Economy.Unlocked.";
         private const string EquippedKey = "TheBond.Economy.Equipped";
+        private const string LevelKeyPrefix = "TheBond.Economy.WeaponLevel.";
+
+        /// <summary>Highest weapon level; Lv 5 deals the weapon's full (serialized) damage.</summary>
+        public const int MaxWeaponLevel = 5;
+
+        // Index = level - 1.
+        private static readonly int[] UpgradeCosts = { 2, 3, 4, 5, 0 };
+        private static readonly float[] PowerMultipliers = { 0.52f, 0.64f, 0.76f, 0.88f, 1.00f };
 
         private static int runRam;
 
@@ -30,6 +40,8 @@ namespace TheBond.Shared
         public static event Action<int> CpuChanged;
         /// <summary>Raised with the newly equipped weapon.</summary>
         public static event Action<WeaponId> WeaponChanged;
+        /// <summary>Raised with the weapon and its new level (1..5).</summary>
+        public static event Action<WeaponId, int> WeaponLevelChanged;
 
         // ---------- Run RAM ----------
 
@@ -144,13 +156,60 @@ namespace TheBond.Shared
             return true;
         }
 
-        /// <summary>Tests: clears RAM, saved CPU, unlocks and the loadout (Handgun equipped). Raises no events.</summary>
+        // ---------- Weapon levels ----------
+
+        /// <summary>The saved level of a weapon, 1..<see cref="MaxWeaponLevel"/> (1 when never upgraded or invalid).</summary>
+        public static int GetWeaponLevel(WeaponId weapon)
+        {
+            if (!Enum.IsDefined(typeof(WeaponId), weapon)) return 1;
+            return Mathf.Clamp(PlayerPrefs.GetInt(LevelKeyPrefix + weapon, 1), 1, MaxWeaponLevel);
+        }
+
+        /// <summary>CPU cost of the next level (Lv1->2: 2, 2->3: 3, 3->4: 4, 4->5: 5); 0 at max level.</summary>
+        public static int GetWeaponUpgradeCost(WeaponId weapon) => UpgradeCosts[GetWeaponLevel(weapon) - 1];
+
+        /// <summary>
+        /// Buys the next level: fails for an invalid or locked weapon, at max level, or with too little CPU.
+        /// Otherwise spends the CPU, saves the new level, raises <see cref="WeaponLevelChanged"/> and returns true.
+        /// </summary>
+        public static bool TryUpgradeWeapon(WeaponId weapon)
+        {
+            if (!Enum.IsDefined(typeof(WeaponId), weapon) || !IsWeaponUnlocked(weapon)) return false;
+            int level = GetWeaponLevel(weapon);
+            if (level >= MaxWeaponLevel) return false;
+            if (!TrySpendCpu(GetWeaponUpgradeCost(weapon))) return false;
+            SaveWeaponLevel(weapon, level + 1);
+            return true;
+        }
+
+        /// <summary>Damage multiplier for the weapon's level: Lv1 0.52, Lv2 0.64, Lv3 0.76, Lv4 0.88, Lv5 1.00.</summary>
+        public static float GetWeaponPowerMultiplier(WeaponId weapon) => PowerMultipliers[GetWeaponLevel(weapon) - 1];
+
+        /// <summary>Tests: sets a weapon's level (clamped 1..5), saves it and raises <see cref="WeaponLevelChanged"/>.</summary>
+        public static void SetWeaponLevelForTests(WeaponId weapon, int level)
+        {
+            if (!Enum.IsDefined(typeof(WeaponId), weapon)) return;
+            SaveWeaponLevel(weapon, Mathf.Clamp(level, 1, MaxWeaponLevel));
+        }
+
+        private static void SaveWeaponLevel(WeaponId weapon, int level)
+        {
+            PlayerPrefs.SetInt(LevelKeyPrefix + weapon, level);
+            PlayerPrefs.Save();
+            WeaponLevelChanged?.Invoke(weapon, level);
+        }
+
+        /// <summary>Tests: clears RAM, saved CPU, unlocks, weapon levels (back to 1) and the loadout (Handgun equipped). Raises no events.</summary>
         public static void ResetMetaForTests()
         {
             runRam = 0;
             PlayerPrefs.DeleteKey(CpuKey);
             PlayerPrefs.DeleteKey(EquippedKey);
-            foreach (WeaponId w in Enum.GetValues(typeof(WeaponId))) PlayerPrefs.DeleteKey(UnlockKeyPrefix + w);
+            foreach (WeaponId w in Enum.GetValues(typeof(WeaponId)))
+            {
+                PlayerPrefs.DeleteKey(UnlockKeyPrefix + w);
+                PlayerPrefs.DeleteKey(LevelKeyPrefix + w);
+            }
             PlayerPrefs.Save();
         }
 
@@ -161,6 +220,7 @@ namespace TheBond.Shared
             RamChanged = null;
             CpuChanged = null;
             WeaponChanged = null;
+            WeaponLevelChanged = null;
         }
     }
 }

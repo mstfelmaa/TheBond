@@ -130,10 +130,12 @@ namespace TheBond.Player
         public float BladeReach => bladeReach;
         public float BladeArcDegrees => bladeArcDegrees;
         public float BladeDamage => bladeDamage;
-        /// <summary>Damage per Handgun shot after PlayerStats.DamageMultiplier.</summary>
-        public float EffectiveDamage => damage * DamageMultiplier;
-        public float EffectivePelletDamage => pelletDamage * DamageMultiplier;
-        public float EffectiveBladeDamage => bladeDamage * DamageMultiplier;
+        /// <summary>Damage per Handgun shot after PlayerStats.DamageMultiplier and the Handgun's weapon level.</summary>
+        public float EffectiveDamage => damage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.Handgun);
+        /// <summary>Damage per Shotgun pellet after PlayerStats.DamageMultiplier and the Shotgun's weapon level.</summary>
+        public float EffectivePelletDamage => pelletDamage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.Shotgun);
+        /// <summary>Melee Blade slash damage after PlayerStats.DamageMultiplier and the blade's weapon level.</summary>
+        public float EffectiveBladeDamage => bladeDamage * DamageMultiplier * RunEconomy.GetWeaponPowerMultiplier(WeaponId.MeleeBlade);
         /// <summary>Base seconds between attacks for a weapon.</summary>
         public float BaseInterval(WeaponId w) => w == WeaponId.Shotgun ? shotgunInterval : w == WeaponId.MeleeBlade ? bladeInterval : fireInterval;
         /// <summary>Seconds between attacks of the current weapon after PlayerStats.FireRateMultiplier (higher rate = shorter).</summary>
