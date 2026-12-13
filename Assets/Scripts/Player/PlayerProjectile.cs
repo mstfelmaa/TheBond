@@ -11,6 +11,8 @@ namespace TheBond.Player
     /// Upgrades: <c>pierce</c> extra same-domain targets (PiercingRail) and <c>bounces</c> off non-actor
     /// colliders such as walls and cover (RicochetRounds), with a spark burst. Accepted hits are reported to the
     /// owner's PlayerCombatEvents when there is one.
+    /// Optional distance falloff (<see cref="SetFalloff"/>): full damage up to a range, then a linear drop to a floor
+    /// multiplier, measured along the travelled path (ricochets included) from the spawn point.
     /// </summary>
     public class PlayerProjectile : MonoBehaviour
     {
@@ -31,6 +33,9 @@ namespace TheBond.Player
         private float age;
         private float maxRange = float.PositiveInfinity;
         private float travelled;
+        private float falloffStart = float.PositiveInfinity;
+        private float falloffEnd = float.PositiveInfinity;
+        private float falloffMin = 1f;
         private int piercesLeft;
         private int bouncesLeft;
         private PlayerCombatEvents combat;
@@ -47,6 +52,18 @@ namespace TheBond.Player
         public float MaxRange => maxRange;
         /// <summary>Distance (m) travelled so far, ricochets included.</summary>
         public float Travelled => travelled;
+        /// <summary>True when <see cref="SetFalloff"/> gave this shot a distance falloff.</summary>
+        public bool HasFalloff => falloffMin < 1f && !float.IsPositiveInfinity(falloffStart);
+        /// <summary>Distance (m) up to which the shot deals full damage.</summary>
+        public float FalloffStart => falloffStart;
+        /// <summary>Distance (m) at which the falloff reaches its floor.</summary>
+        public float FalloffEnd => falloffEnd;
+        /// <summary>Damage multiplier at and beyond <see cref="FalloffEnd"/>.</summary>
+        public float FalloffMinMultiplier => falloffMin;
+        /// <summary>Damage the last struck target was offered, after falloff.</summary>
+        public float LastHitDamage { get; private set; }
+        /// <summary>Path distance (m) from the spawn point at the last struck target.</summary>
+        public float LastHitDistance { get; private set; }
         /// <summary>Soul Overcharge: hits actors of either domain (Health.TryDamageAnyDomain).</summary>
         public bool IsSoulCharged { get; private set; }
 
@@ -77,6 +94,28 @@ namespace TheBond.Player
         /// <summary>Caps the shot's travel distance (call after Launch), e.g. short-range Shotgun pellets.</summary>
         public void SetMaxRange(float meters) => maxRange = meters > 0f ? meters : float.PositiveInfinity;
 
+        /// <summary>
+        /// Distance falloff (call after Launch): 100% damage from 0 to <paramref name="fullDamageRange"/>, then linear
+        /// down to <paramref name="minMultiplier"/> at <paramref name="minDamageRange"/>, clamped there beyond it.
+        /// </summary>
+        public void SetFalloff(float fullDamageRange, float minDamageRange, float minMultiplier)
+        {
+            falloffStart = Mathf.Max(0f, fullDamageRange);
+            falloffEnd = Mathf.Max(falloffStart, minDamageRange);
+            falloffMin = Mathf.Clamp01(minMultiplier);
+        }
+
+        /// <summary>Damage multiplier at a path distance (m) from the spawn point.</summary>
+        public float FalloffMultiplierAt(float distance)
+        {
+            if (!HasFalloff || distance <= falloffStart) return 1f;
+            if (distance >= falloffEnd || falloffEnd <= falloffStart) return falloffMin;
+            return Mathf.Lerp(1f, falloffMin, (distance - falloffStart) / (falloffEnd - falloffStart));
+        }
+
+        /// <summary>Damage this shot deals at a path distance (m) from the spawn point.</summary>
+        public float DamageAt(float distance) => damage * FalloffMultiplierAt(distance);
+
         public void Launch(Transform shooter, Vector3 worldDirection, DamageDomain shotDomain, float shotDamage)
         {
             Launch(shooter, worldDirection, shotDomain, shotDamage, 0, 0);
@@ -99,6 +138,10 @@ namespace TheBond.Player
             age = 0f;
             travelled = 0f;
             maxRange = float.PositiveInfinity;
+            falloffStart = falloffEnd = float.PositiveInfinity;
+            falloffMin = 1f;
+            LastHitDamage = 0f;
+            LastHitDistance = 0f;
         }
 
         private void Update()
@@ -125,15 +168,17 @@ namespace TheBond.Player
                 if (target != null)
                 {
                     struck.Add(target);
+                    LastHitDistance = travelled + Mathf.Max(0f, hits[i].distance);
+                    float dealt = LastHitDamage = DamageAt(LastHitDistance);
                     bool accepted;
                     if (IsSoulCharged)
                         accepted = combat != null
-                            ? combat.DealAnyDomain(target, damage, hitPoint, PlayerDamageSource.Bolt)
-                            : target.TryDamageAnyDomain(damage);
+                            ? combat.DealAnyDomain(target, dealt, hitPoint, PlayerDamageSource.Bolt)
+                            : target.TryDamageAnyDomain(dealt);
                     else
                         accepted = combat != null
-                            ? combat.Deal(target, damage, domain, hitPoint, PlayerDamageSource.Bolt)
-                            : target.TryDamage(damage, domain);
+                            ? combat.Deal(target, dealt, domain, hitPoint, PlayerDamageSource.Bolt)
+                            : target.TryDamage(dealt, domain);
                     if (accepted) TargetsHit++;
                     if (piercesLeft > 0) { piercesLeft--; continue; }
                 }

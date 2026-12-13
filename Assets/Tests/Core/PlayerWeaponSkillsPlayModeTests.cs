@@ -176,9 +176,19 @@ namespace TheBond.Tests.Core
             far.transform.position = new Vector3(x, 1f, 6.5f);  // near face 6 m: inside the punch range
             CoreTestScene.SyncPhysics();
             yield return new WaitForSeconds(0.1f);
+            int pelletHits = 0;
+            float dealt = 0f;
+            player.GetComponent<PlayerCombatEvents>().HitLanded += (h, dmg, pt, src) =>
+            {
+                if (h != far) return;
+                pelletHits++;
+                dealt += dmg;
+                Assert.That(dmg, Is.InRange(10f * 0.4f, 10f - 0.01f), "~6 m is on the 4 -> 8 m falloff slope");
+            };
             Assert.IsNotNull(shooter.TryFire());
             yield return new WaitForSeconds(0.4f);
-            Assert.AreEqual(100f - 5f * 10f, far.CurrentHealth, 1e-3f, "all 5 pellets land inside 8 m");
+            Assert.AreEqual(5, pelletHits, "all 5 pellets land inside 8 m");
+            Assert.AreEqual(100f - dealt, far.CurrentHealth, 1e-3f);
         }
 
         // ---------- Concussion Blast ----------

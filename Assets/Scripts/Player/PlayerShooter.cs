@@ -84,6 +84,16 @@ namespace TheBond.Player
         [SerializeField] private Color staggerFlareColor = new Color(7f, 5.6f, 2.2f, 1f);
         [SerializeField] private Color staggerFlareCoreColor = new Color(7.5f, 7.2f, 6.4f, 1f);
 
+        [Header("Damage falloff (path distance from the muzzle)")]
+        [Tooltip("Handgun bolts deal full damage up to this distance (m).")]
+        [SerializeField, Min(0f)] private float handgunFullDamageRange = 10f;
+        [Tooltip("Handgun bolts reach their minimum damage at this distance (m) and stay there beyond it.")]
+        [SerializeField, Min(0f)] private float handgunMinDamageRange = 22f;
+        [SerializeField, Range(0f, 1f)] private float handgunMinDamageMultiplier = 0.6f;
+        [Tooltip("Shotgun pellets deal full damage up to this distance (m); the minimum is reached at the Shotgun range.")]
+        [SerializeField, Min(0f)] private float shotgunFullDamageRange = 4f;
+        [SerializeField, Range(0f, 1f)] private float shotgunMinDamageMultiplier = 0.4f;
+
         [Header("Pistol muzzle sparks")]
         [SerializeField] private Color pistolSparkColor = new Color(7.5f, 5.8f, 2.6f, 1f);
         [SerializeField, Range(0, 16)] private int pistolSparkCount = 5;
@@ -112,6 +122,11 @@ namespace TheBond.Player
         public float PelletDamage => pelletDamage;
         /// <summary>Max travel of a Shotgun pellet (m).</summary>
         public float ShotgunRange => shotgunRange;
+        public float HandgunFullDamageRange => handgunFullDamageRange;
+        public float HandgunMinDamageRange => handgunMinDamageRange;
+        public float HandgunMinDamageMultiplier => handgunMinDamageMultiplier;
+        public float ShotgunFullDamageRange => shotgunFullDamageRange;
+        public float ShotgunMinDamageMultiplier => shotgunMinDamageMultiplier;
         public float BladeReach => bladeReach;
         public float BladeArcDegrees => bladeArcDegrees;
         public float BladeDamage => bladeDamage;
@@ -209,10 +224,15 @@ namespace TheBond.Player
                     float angle = n == 1 ? 0f : Mathf.Lerp(-spreadDegrees * 0.5f, spreadDegrees * 0.5f, i / (float)(n - 1));
                     PlayerProjectile p = Spawn(origin, Quaternion.AngleAxis(angle, Vector3.up) * dir, EffectivePelletDamage);
                     p.SetMaxRange(shotgunRange);
+                    p.SetFalloff(shotgunFullDamageRange, shotgunRange, shotgunMinDamageMultiplier);
                     if (i == n / 2) centre = p;
                 }
             }
-            else centre = Spawn(origin, dir, EffectiveDamage);
+            else
+            {
+                centre = Spawn(origin, dir, EffectiveDamage);
+                centre.SetFalloff(handgunFullDamageRange, handgunMinDamageRange, handgunMinDamageMultiplier);
+            }
 
             if (weapon == WeaponId.Shotgun && shotgunSparkCount > 0)
             {
