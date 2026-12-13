@@ -49,6 +49,10 @@ namespace TheBond.Enemies
                 c.enabled = false;
 
             DropLoot();
+            // Bosses only: grand burst + slow-mo on the last boss, a medium burst while a twin is still alive.
+            // Runs on a detached runner, so the Destroy below cannot cut it short.
+            if (GetComponent<EnemyBoss>() != null)
+                BossDeathShowcase.HandleBossDeath(gameObject);
             Destroy(gameObject, removeDelay);
         }
 

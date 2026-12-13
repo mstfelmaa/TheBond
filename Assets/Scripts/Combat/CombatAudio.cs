@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Combat
 {
     // Append new values at the end only: prefabs store these as integers.
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak, MissileLaunch }
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak, MissileLaunch, BossDeathBurst }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
@@ -88,6 +88,7 @@ namespace TheBond.Combat
                 case CombatSfx.LootChimeCpu: return Build("SFX_LootChimeCpu", 0.65f, 97, LootChimeCpu);
                 case CombatSfx.CacheBreak: return Build("SFX_CacheBreak", 0.9f, 101, CacheBreak);
                 case CombatSfx.MissileLaunch: return Build("SFX_MissileLaunch", 0.85f, 103, MissileLaunch);
+                case CombatSfx.BossDeathBurst: return Build("SFX_BossDeathBurst", 2.2f, 107, BossDeathBurst);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -292,6 +293,26 @@ namespace TheBond.Combat
             float hiss = Dark(r, s, Mathf.Lerp(0.25f, 0.7f, rise)) * 2.2f * Mathf.Clamp01(t / 0.05f) * Mathf.Exp(-t * 2.8f);
             float whine = Mathf.Sin(Step(s, Mathf.Lerp(380f, 1500f, rise * rise)) * 2f * Mathf.PI) * 0.25f * Mathf.Exp(-t * 3.5f);
             return Sat(1.5f * (0.7f * pop + 0.8f * thump + 0.6f * hiss + whine));
+        }
+
+        // Boss death: a white-hot crack, a deep bass drop (sub sweeping down to ~26 Hz with a long tail), then a
+        // crystalline shatter (inharmonic bell partials and glassy sparkle grains) blooming over a dark rumble.
+        static float BossDeathBurst(float t, float d, System.Random r, State s)
+        {
+            float crack = Noise(r) * Mathf.Exp(-t * 55f);
+            float dropF = Mathf.Lerp(26f, 120f, Mathf.Exp(-t * 2.4f));
+            float drop = Mathf.Sin(Step(s, dropF) * 2f * Mathf.PI) * Mathf.Clamp01(t / 0.01f) * Mathf.Exp(-t * 1.35f);
+            float boom = Thump(t, 170f, 40f, 4.5f);
+            float rumble = Dark(r, s, 0.03f) * 3.5f * Mathf.Exp(-t * 1.6f);
+            float ts = t - 0.06f;
+            float shatter = 0f;
+            if (ts > 0f)
+            {
+                float bell = Sin(1567f, ts) + 0.8f * Sin(2389f, ts) + 0.6f * Sin(3217f, ts) + 0.45f * Sin(4513f, ts) + 0.3f * Sin(6271f, ts);
+                float grains = r.NextDouble() < 0.05 * Mathf.Exp(-ts * 3f) ? Noise(r) * 2.2f : 0f;
+                shatter = 0.3f * bell * Mathf.Exp(-ts * 3.2f) + 0.35f * grains + 0.12f * Sin(8370f, ts) * Sin(17f, ts) * Mathf.Exp(-ts * 5f);
+            }
+            return Sat(1.9f * (0.7f * crack + 1.1f * drop + 0.6f * boom + 0.45f * rumble + shatter));
         }
     }
 }
