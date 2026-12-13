@@ -5,7 +5,7 @@ using UnityEngine;
 namespace TheBond.Combat
 {
     // Append new values at the end only: prefabs store these as integers.
-    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak, MissileLaunch, BossDeathBurst }
+    public enum CombatSfx { None, DigitalZap, MetalHit, MetalShatter, GlitchHit, GlitchDissolve, ShotgunBoom, RangedCrack, DisruptorBlink, DisruptorPulse, ResonanceSurge, Explosion, LootChimeRam, LootChimeCpu, CacheBreak, MissileLaunch, BossDeathBurst, KatanaDeflect }
 
     /// <summary>
     /// Plays short combat sounds that are synthesized in code (AudioClip.Create), so the project
@@ -89,6 +89,7 @@ namespace TheBond.Combat
                 case CombatSfx.CacheBreak: return Build("SFX_CacheBreak", 0.9f, 101, CacheBreak);
                 case CombatSfx.MissileLaunch: return Build("SFX_MissileLaunch", 0.85f, 103, MissileLaunch);
                 case CombatSfx.BossDeathBurst: return Build("SFX_BossDeathBurst", 2.2f, 107, BossDeathBurst);
+                case CombatSfx.KatanaDeflect: return Build("SFX_KatanaDeflect", 0.55f, 109, KatanaDeflect);
                 default: return Build("SFX_Silence", 0.01f, 1, (t, d, r, s) => 0f);
             }
         }
@@ -313,6 +314,19 @@ namespace TheBond.Combat
                 shatter = 0.3f * bell * Mathf.Exp(-ts * 3.2f) + 0.35f * grains + 0.12f * Sin(8370f, ts) * Sin(17f, ts) * Mathf.Exp(-ts * 5f);
             }
             return Sat(1.9f * (0.7f * crack + 1.1f * drop + 0.6f * boom + 0.45f * rumble + shatter));
+        }
+
+        // Katana parry: a bright steel "shing" - a hard click, a high inharmonic blade ring with a slight upward
+        // glint, a short scrape of filtered noise and a small low knock for weight.
+        static float KatanaDeflect(float t, float d, System.Random r, State s)
+        {
+            float click = Noise(r) * Mathf.Exp(-t * 260f);
+            float glint = 1f + 0.03f * (1f - Mathf.Exp(-t * 18f));
+            float ring = (Sin(2093f * glint, t) + 0.75f * Sin(3271f * glint, t) + 0.5f * Sin(4787f * glint, t)
+                + 0.3f * Sin(6553f * glint, t)) * Mathf.Exp(-t * 7.5f);
+            float scrape = Dark(r, s, 0.55f) * Mathf.Exp(-t * 28f);
+            float knock = Thump(t, 260f, 120f, 40f);
+            return Sat(1.5f * (0.9f * click + 0.38f * ring + 0.45f * scrape + 0.4f * knock));
         }
     }
 }
