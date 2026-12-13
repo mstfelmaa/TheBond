@@ -187,7 +187,7 @@ namespace TheBond.Tests.Core
             Assert.AreEqual(0, fx.WakeCount);
 
             player.GetComponent<PlayerStats>().AddStatus(PlayerStatusPresets.PhaseDash);
-            Assert.AreEqual(baseCd * 0.65f, motor.EffectiveDashCooldown, 1e-4f);
+            Assert.AreEqual(baseCd * 0.7f, motor.EffectiveDashCooldown, 1e-4f, "Lv 1: -30% dash cooldown");
             yield return new WaitForSeconds(baseCd);
             player.transform.position = new Vector3(1180f, 0f, 0f);
             Physics.SyncTransforms();
@@ -317,7 +317,7 @@ namespace TheBond.Tests.Core
         // ---------- Catalog upgrades ----------
 
         [Test]
-        public void Catalog_HasTenExactIds()
+        public void Catalog_HasFifteenExactIds()
         {
             var ids = new List<string>();
             foreach (var e in PlayerStatusPresets.Catalog) ids.Add(e.Id);
@@ -326,11 +326,12 @@ namespace TheBond.Tests.Core
                 "RicochetRounds", "PiercingRail", "OverclockedCadence", "VolatileImpact",
                 "PhaseDash", "KineticPlating", "AdrenalineLoop",
                 "TwinBeam", "ResonanceCapacitor", "TetherSiphon",
+                "FrostRounds", "VampiricEdge", "OverloadShield", "SoulMagnet", "HeavyCaliber",
             }, ids);
             foreach (string id in ids) Assert.IsTrue(PlayerStatusPresets.TryGet(id, out var e) && e.Id == id && !e.IsDebuff);
             Assert.IsFalse(PlayerStatusPresets.TryGet("nope", out _));
-            Assert.AreEqual(1.3f, PlayerStatusPresets.OverclockedCadence.FireRate, 1e-4f);
-            Assert.AreEqual(35f, PlayerStatusPresets.KineticPlating.MaxHealthBonus, 1e-4f);
+            Assert.AreEqual(1.25f, PlayerStatusPresets.OverclockedCadence.FireRate, 1e-4f, "Lv 1 +25%");
+            Assert.AreEqual(30f, PlayerStatusPresets.KineticPlating.MaxHealthBonus, 1e-4f, "Lv 1 +30");
 
             PlayerUpgradeRun.Add(PlayerStatusPresets.TwinBeam);
             Assert.IsTrue(PlayerUpgradeRun.Contains(PlayerUpgradeRun.TwinBeam), "partner IDs are queryable");
@@ -435,16 +436,20 @@ namespace TheBond.Tests.Core
             Assert.IsTrue(health.TryDamage(50f, DamageDomain.Physical));
 
             stats.AddStatus(PlayerStatusPresets.KineticPlating, runUpgrade: true);
-            Assert.AreEqual(135f, health.MaxHealth, 1e-4f);
-            Assert.AreEqual(85f, health.CurrentHealth, 1e-4f, "instant heal of the bonus");
+            Assert.AreEqual(130f, health.MaxHealth, 1e-4f, "Lv 1: +30");
+            Assert.AreEqual(80f, health.CurrentHealth, 1e-4f, "instant heal of the bonus");
+            stats.AddStatus(PlayerStatusPresets.KineticPlating);
+            Assert.AreEqual(130f, health.MaxHealth, 1e-4f, "a non-run refresh does not stack");
             stats.AddStatus(PlayerStatusPresets.KineticPlating, runUpgrade: true);
-            Assert.AreEqual(135f, health.MaxHealth, 1e-4f, "refresh does not stack");
+            Assert.AreEqual(2, PlayerUpgradeRun.GetLevel(PlayerUpgradeRun.KineticPlating));
+            Assert.AreEqual(165f, health.MaxHealth, 1e-4f, "Lv 2: +65 total");
+            Assert.AreEqual(115f, health.CurrentHealth, 1e-4f, "level-up heals the delta (+35)");
 
             var next = SpawnPlayer(new Vector3(1460f, 0f, 0f));
             yield return null;
             var nh = next.GetComponent<Health>();
-            Assert.AreEqual(135f, nh.MaxHealth, 1e-4f, "next sector's player keeps the plating");
-            Assert.AreEqual(135f, nh.CurrentHealth, 1e-4f);
+            Assert.AreEqual(165f, nh.MaxHealth, 1e-4f, "next sector's player keeps the plating at its level");
+            Assert.AreEqual(165f, nh.CurrentHealth, 1e-4f);
         }
 
         [UnityTest]
@@ -477,7 +482,7 @@ namespace TheBond.Tests.Core
             var shooter = player.GetComponent<PlayerShooter>();
             yield return null;
             player.GetComponent<PlayerStats>().AddStatus(PlayerStatusPresets.OverclockedCadence);
-            Assert.AreEqual(shooter.FireInterval / 1.3f, shooter.EffectiveFireInterval, 1e-4f);
+            Assert.AreEqual(shooter.FireInterval / 1.25f, shooter.EffectiveFireInterval, 1e-4f, "Lv 1: +25% fire rate");
         }
 
         // ---------- Audio ----------

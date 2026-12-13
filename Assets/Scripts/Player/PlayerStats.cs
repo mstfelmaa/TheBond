@@ -9,6 +9,8 @@ namespace TheBond.Player
     /// Player multipliers plus the active buff/debuff list for HUD badges. PlayerMotor and PlayerShooter read
     /// the multipliers when this component is present (1 otherwise). Run upgrades from PlayerUpgradeRun are
     /// applied on Awake, so they carry across sectors; timed statuses expire on their own.
+    /// Run upgrades are level-aware (<see cref="LevelOf"/>, <see cref="PlayerUpgradeLevels.Scale"/>): a level-up in
+    /// PlayerUpgradeRun rebuilds the multipliers and adds the extra max-health delta (with an equal heal).
     /// </summary>
     [DisallowMultipleComponent]
     public class PlayerStats : MonoBehaviour
@@ -25,7 +27,7 @@ namespace TheBond.Player
         [Tooltip("Receives MaxHealthBonus from statuses such as KineticPlating. Leave empty to use one on this object.")]
         [SerializeField] private Health health;
 
-        private readonly HashSet<string> maxHealthApplied = new HashSet<string>();
+        private readonly Dictionary<string, float> maxHealthApplied = new Dictionary<string, float>();
         private readonly List<Entry> entries = new List<Entry>();
         private readonly List<ActiveStatus> view = new List<ActiveStatus>();
 
@@ -53,16 +55,45 @@ namespace TheBond.Player
             Rebuild(false);
         }
 
+        private void OnEnable() => PlayerUpgradeRun.Changed += HandleRunChanged;
+        private void OnDisable() => PlayerUpgradeRun.Changed -= HandleRunChanged;
+
+        // A run upgrade was added, levelled up or set: pick it up (and its new level) without waiting for a new sector.
+        private void HandleRunChanged()
+        {
+            foreach (StatusEffect u in PlayerUpgradeRun.Upgrades)
+            {
+                int i = entries.FindIndex(x => x.Effect.Id == u.Id);
+                var entry = new Entry { Effect = u, Remaining = float.PositiveInfinity, RunUpgrade = true };
+                if (i >= 0) entries[i] = entry; else entries.Add(entry);
+                ApplyMaxHealthBonus(u);
+            }
+            Rebuild(true);
+        }
+
+        /// <summary>
+        /// Level of an active status: 0 when not active, otherwise its run level (1..MaxLevel), or 1 for a status
+        /// that is active but not a run upgrade.
+        /// </summary>
+        public int LevelOf(string id) => HasStatus(id) ? Mathf.Max(1, PlayerUpgradeRun.GetLevel(id)) : 0;
+
         /// <summary>Total max-health bonus applied by statuses to this player.</summary>
         public float MaxHealthBonusApplied { get; private set; }
 
-        // Applied once per status Id per player (refreshing does not stack). Removing the status does not shrink
-        // MaxHealth (Health has no decrease API); the next sector's player starts from the run's upgrade list.
+        // Applied per status Id per player up to its level's bonus: refreshing does not stack, a level-up adds only the
+        // difference (with an equal heal). Removing the status does not shrink MaxHealth (Health has no decrease
+        // API); the next sector's player starts from the run's upgrade list.
         private void ApplyMaxHealthBonus(StatusEffect effect)
         {
-            if (!(effect.MaxHealthBonus > 0f) || health == null || !maxHealthApplied.Add(effect.Id)) return;
-            health.IncreaseMaxHealth(effect.MaxHealthBonus, alsoHeal: true);
-            MaxHealthBonusApplied += effect.MaxHealthBonus;
+            if (health == null || string.IsNullOrEmpty(effect.Id)) return;
+            int level = Mathf.Max(1, PlayerUpgradeRun.GetLevel(effect.Id));
+            float target = PlayerUpgradeLevels.Scale(effect, level).MaxHealthBonus;
+            maxHealthApplied.TryGetValue(effect.Id, out float applied);
+            float delta = target - applied;
+            if (!(delta > 0f)) return;
+            health.IncreaseMaxHealth(delta, alsoHeal: true);
+            maxHealthApplied[effect.Id] = target;
+            MaxHealthBonusApplied += delta;
         }
 
         private void Update()
@@ -124,10 +155,11 @@ namespace TheBond.Player
             float dmg = 1f, rate = 1f, move = 1f, dash = 1f;
             foreach (Entry e in entries)
             {
-                dmg *= Positive(e.Effect.Damage);
-                rate *= Positive(e.Effect.FireRate);
-                move *= Positive(e.Effect.MoveSpeed);
-                dash *= Positive(e.Effect.DashCooldown);
+                StatusEffect fx = PlayerUpgradeLevels.Scale(e.Effect, Mathf.Max(1, PlayerUpgradeRun.GetLevel(e.Effect.Id)));
+                dmg *= Positive(fx.Damage);
+                rate *= Positive(fx.FireRate);
+                move *= Positive(fx.MoveSpeed);
+                dash *= Positive(fx.DashCooldown);
             }
             DamageMultiplier = Mathf.Max(MinMultiplier, dmg);
             FireRateMultiplier = Mathf.Max(MinMultiplier, rate);

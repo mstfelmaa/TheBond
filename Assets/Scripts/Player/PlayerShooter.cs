@@ -138,10 +138,10 @@ namespace TheBond.Player
         public float BaseInterval(WeaponId w) => w == WeaponId.Shotgun ? shotgunInterval : w == WeaponId.MeleeBlade ? bladeInterval : fireInterval;
         /// <summary>Seconds between attacks of the current weapon after PlayerStats.FireRateMultiplier (higher rate = shorter).</summary>
         public float EffectiveFireInterval => BaseInterval(weapon) / (stats != null ? stats.FireRateMultiplier : 1f);
-        /// <summary>Extra targets each bolt or pellet passes through (PiercingRail adds 1).</summary>
-        public int BoltPierce => stats != null && stats.HasStatus(PlayerUpgradeRun.PiercingRail) ? 1 : 0;
-        /// <summary>Wall/cover bounces per bolt or pellet (RicochetRounds adds 1).</summary>
-        public int BoltBounces => stats != null && stats.HasStatus(PlayerUpgradeRun.RicochetRounds) ? 1 : 0;
+        /// <summary>Extra targets each bolt or pellet passes through (PiercingRail: 1 / 2 / 3 by level).</summary>
+        public int BoltPierce => stats != null ? PlayerUpgradeLevels.PierceCount(stats.LevelOf(PlayerUpgradeRun.PiercingRail)) : 0;
+        /// <summary>Wall/cover bounces per bolt or pellet (RicochetRounds: 1 / 2 / 3 by level).</summary>
+        public int BoltBounces => stats != null ? PlayerUpgradeLevels.RicochetBounces(stats.LevelOf(PlayerUpgradeRun.RicochetRounds)) : 0;
         /// <summary>Every projectile from the last gun shot (5 pellets for the Shotgun, 1 bolt for the Handgun).</summary>
         public IReadOnlyList<PlayerProjectile> LastVolley => lastVolley;
         public int SlashCount { get; private set; }

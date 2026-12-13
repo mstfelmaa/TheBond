@@ -18,6 +18,8 @@ namespace TheBond.Player
         [SerializeField] private Health health;
         [Tooltip("Optional; the Partner is never knocked back. Leave empty to use one on this object.")]
         [SerializeField] private PlayerSoulLink soulLink;
+        [Tooltip("Optional; Overload Shield gets the first chance to absorb a lethal hit, Heavy Caliber widens the push.")]
+        [SerializeField] private PlayerUpgradeEffects upgradeEffects;
 
         [SerializeField, Range(0.01f, 1f)] private float healFraction = 0.5f;
         [SerializeField, Min(0f)] private float invulnerableSeconds = 1.5f;
@@ -52,6 +54,8 @@ namespace TheBond.Player
         public int TriggerCount { get; private set; }
         /// <summary>Enemies pushed by the last pulse.</summary>
         public int LastPulseKnockbacks { get; private set; }
+        /// <summary>Enemies in the last pulse skipped for knockback because they report IsKnockbackImmune.</summary>
+        public int LastPulseImmuneSkips { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => LastStandTriggered = null;
@@ -60,6 +64,7 @@ namespace TheBond.Player
         {
             if (health == null) health = GetComponent<Health>();
             if (soulLink == null) soulLink = GetComponent<PlayerSoulLink>();
+            if (upgradeEffects == null) upgradeEffects = GetComponent<PlayerUpgradeEffects>();
         }
 
         private void OnEnable()
@@ -86,6 +91,7 @@ namespace TheBond.Player
         private bool HandleFatal()
         {
             if (!LastStandAvailable || health == null) return false;
+            if (upgradeEffects != null && upgradeEffects.isActiveAndEnabled && upgradeEffects.TryAbsorbFatal()) return true; // shield gate first
             LastStandAvailable = false;
             TriggerCount++;
 
@@ -112,7 +118,9 @@ namespace TheBond.Player
         // away from the Operative. Static props (ExplosiveNode, LootCache), the Partner and the player stay put.
         private int Knockback(Vector3 center)
         {
+            LastPulseImmuneSkips = 0;
             if (!(pulseRadius > 0f) || !(knockbackDistance > 0f)) return 0;
+            float distance = knockbackDistance * (upgradeEffects != null ? upgradeEffects.ImpactMultiplier : 1f);
             pushed.Clear();
             Transform ownRoot = transform.root;
             int count = Physics.OverlapSphereNonAlloc(center, pulseRadius, overlap, ~0, QueryTriggerInteraction.Ignore);
@@ -128,19 +136,20 @@ namespace TheBond.Player
                 NavMeshAgent agent = h.GetComponentInParent<NavMeshAgent>();
                 bool dynamicBody = rb != null && !rb.isKinematic;
                 if (!dynamicBody && agent == null) continue;
+                if (PlayerKnockbackImmunity.IsImmune(h)) { LastPulseImmuneSkips++; pushed.Add(h.transform); continue; }
                 pushed.Add(h.transform);
 
                 Vector3 away = h.transform.position - center; away.y = 0f;
                 if (away.sqrMagnitude < 0.0001f) away = transform.forward;
                 away.y = 0f;
-                Vector3 offset = away.normalized * knockbackDistance;
+                Vector3 offset = away.normalized * distance;
 
                 if (dynamicBody) rb.linearVelocity += offset * 6f; // immediate shove, same as a VelocityChange impulse
                 else if (agent != null && agent.enabled && agent.isOnNavMesh) agent.Move(offset);
                 else h.transform.position += offset;
             }
             if (count > 0) Physics.SyncTransforms();
-            return pushed.Count;
+            return pushed.Count - LastPulseImmuneSkips;
         }
 
         private void EndInvulnerability()
