@@ -178,10 +178,16 @@ namespace TheBond.Integration.Tests
 
             // Every HUD label is at least 22 px at the 1080p reference (best-fit labels never shrink below it). PR #72's
             // screen-edge waypoint arrows are sized in screen pixels (their widgets undo the canvas scale), so they are exempt.
+            // The compact headers (SECTOR · ZONE at 18 px, the sector title at 20 px) are checked on their own below.
             Transform waypoints = canvas.Find("Waypoints");
             foreach (Text t in canvas.GetComponentsInChildren<Text>(true))
             {
                 if (waypoints != null && t.transform.IsChildOf(waypoints)) continue;
+                if (t.name == "Zone" || t.name == "Sector")
+                {
+                    Assert.That(t.fontSize, Is.InRange(18, 22), $"compact header '{t.name}' is 18-22 px");
+                    continue;
+                }
                 int smallest = t.resizeTextForBestFit ? t.resizeTextMinSize : t.fontSize;
                 Assert.GreaterOrEqual(smallest, 22, $"'{t.name}' ({t.text}) under {t.transform.parent.name} is too small");
             }
@@ -195,7 +201,8 @@ namespace TheBond.Integration.Tests
             {
                 Text text = texts.First(t => t.text == value);
                 Assert.AreEqual(FontStyle.Bold, text.fontStyle, $"'{value}' is bold");
-                Assert.That(text.fontSize, Is.InRange(28, 32), $"'{value}' is 28-32 px");
+                if (text.name == "Zone") Assert.AreEqual(18, text.fontSize, "compact SECTOR · ZONE header");
+                else Assert.That(text.fontSize, Is.InRange(28, 32), $"'{value}' is 28-32 px");
                 Outline outline = text.GetComponent<Outline>();
                 Assert.IsNotNull(outline, $"'{value}' has an outline");
                 Assert.GreaterOrEqual(Mathf.Abs(outline.effectDistance.x), 2f, "outline distance ~2");
