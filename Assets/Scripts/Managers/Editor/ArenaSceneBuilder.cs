@@ -40,8 +40,8 @@ namespace TheBond.Managers.EditorTools
             public bool Timed;
         }
 
-        /// <summary>Build Settings order: 0 MainMenu, 1-5 the sectors.</summary>
-        public static readonly string[] SceneOrder = { "MainMenu", "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
+        /// <summary>Build Settings order: 0 MainMenu, 1 StartCorridor (the quiet room before Sector 01), 2-6 the sectors.</summary>
+        public static readonly string[] SceneOrder = { "MainMenu", "StartCorridor", "FirstArena", "SecondArena", "ThirdArena", "FourthArena", "FifthArena" };
         // Ceiling light bars every 11 m along the tall north edges, with downward fill spots over every room.
         const float LightBarSpacing = 11f;
         static readonly Vector3 PlayerSpawn = new Vector3(-6f, 0f, 0f);
@@ -67,13 +67,24 @@ namespace TheBond.Managers.EditorTools
         public static void Build()
         {
             BuildMainMenu();
+            BuildStartCorridor();
             BuildFirstArena();
             BuildSecondArena();
             BuildThirdArena();
             BuildFourthArena();
             BuildFifthArena();
             RegisterBuildScenes();
-            Debug.Log("[ArenaSceneBuilder] Built MainMenu and the five sectors and registered them in Build Settings.");
+            Debug.Log("[ArenaSceneBuilder] Built MainMenu, StartCorridor and the five sectors and registered them in Build Settings.");
+        }
+
+        /// <summary>Rebuilds only MainMenu and StartCorridor and re-registers Build Settings (the sector scenes are untouched).</summary>
+        [MenuItem("TheBond/Integration/Build Main Menu + Start Corridor")]
+        public static void BuildMenuAndStartCorridor()
+        {
+            BuildMainMenu();
+            BuildStartCorridor();
+            RegisterBuildScenes();
+            Debug.Log("[ArenaSceneBuilder] Built MainMenu and StartCorridor and registered Build Settings.");
         }
 
         static void RegisterBuildScenes()
@@ -696,6 +707,52 @@ namespace TheBond.Managers.EditorTools
             EditorSceneManager.SaveScene(scene, GameSceneFolder + "MainMenu.unity");
             AssetDatabase.SaveAssets();
             Debug.Log("[ArenaSceneBuilder] Built MainMenu.");
+        }
+
+        // ---------------------------------------------------------------- Start corridor: Awakening Chamber + entry corridor
+        /// <summary>Operative spawn and partner spot in the Awakening Chamber.</summary>
+        public static readonly Vector3 CorridorSpawn = new Vector3(-4f, 0f, 0f), CorridorPartnerSpawn = new Vector3(-5.5f, 0f, -1f);
+        public const float CorridorEntryX = 25f, CorridorPortalX = 26.5f;
+
+        [MenuItem("TheBond/Integration/Build Arena/00 Start Corridor")]
+        public static void BuildStartCorridor()
+        {
+            // A calm 16 x 12 m chamber (x -10..6, z -6..6) with window bays to the north, then a corridor east to x = 28.
+            // The 2 m floor grid makes the corridor floor 8 m (z -4..4); its pillar ribs frame a 6 m lane (z -3..3).
+            var layout = new Layout { Style = "Awakening Chamber" }
+                .Room(-10, -6, 6, 6)
+                .Room(6, -4, 28, 4);
+            var arena = new ArenaBuild("AWAKENING CHAMBER", "FirstArena", false, RainyTeal, DeepTeal, SoftCyan, layout, (x, z) => x <= 4 && (x + z) % 8 == 0);
+            Transform d = arena.Dressing, l = arena.Lights, b = arena.Backdrop;
+
+            // Chamber: cyan / amber rim light only, no props in the way.
+            foreach (var (x, z, color) in new[] { (-9f, 5f, SoftCyan), (5f, 5f, Amber), (-9f, -5f, Amber), (5f, -5f, SoftCyan) })
+                PointLight(l, "Chamber Rim Glow", new Vector3(x, 0.8f, z), color, 1.6f, 5f);
+            for (float x = -8f; x <= 4f; x += 6f)
+                PointLight(l, "Window Glow", new Vector3(x, 3f, 5f), SoftCyan, 2.2f, 7f);
+
+            // Corridor ribs: data pillars on both sides of a 6 m lane, a low cyan glow at each.
+            GameObject pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+            for (float x = 9f; x <= 24f; x += 5f)
+                foreach (float z in new[] { -3.4f, 3.4f })
+                {
+                    PlaceProp(pillar, "Corridor Rib", new Vector3(x, 0f, z), d, z > 0f ? CyanPillarYaw : PurplePillarYaw);
+                    PointLight(l, "Rib Glow", new Vector3(x, 0.5f, z * 0.8f), SoftCyan, 0.9f, 3f);
+                }
+            // Floor guide lights: emissive light bars set into the floor down the middle of the corridor.
+            GameObject bar = Load(Env + "ENV_CeilingLightBar_6x1.fbx");
+            for (float x = 9.5f; x <= 21.5f; x += 6f)
+            {
+                GameObject guide = Place(bar, "Floor Guide Light", new Vector3(x, 0.02f, 0f), d);
+                guide.transform.localScale = new Vector3(0.8f, 0.3f, 0.25f);
+                foreach (Renderer r in guide.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+                PointLight(l, "Guide Glow", new Vector3(x, 0.3f, 0f), NeonCyan, 1.2f, 3.5f);
+            }
+
+            GameObject towerA = Load(Env + "ENV_CityTower_A.fbx");
+            Towers(b, towerA, 32f, 21, new[] { 26f, 38f, 52f }, -20f, 60f, 11f, 1.3f, 2.1f, 5f);
+            Overpass(b, 30f, WindowBandY(30f, 4.6f), -30f, 60f, 3.5f);
+            arena.FinishStartCorridor("StartCorridor", CorridorSpawn, CorridorPartnerSpawn, CorridorEntryX, CorridorPortalX, "FirstArena");
         }
 
         // ---------------------------------------------------------------- Shared corridor shell
@@ -1375,6 +1432,64 @@ namespace TheBond.Managers.EditorTools
                     pockets.Add(new EncounterDirector.Pocket { name = t.Name + " Guard", triggerX = t.TriggerX, enemies = new[] { guard.GetComponent<Health>() }, behaviours = behaviours.ToArray() });
                 }
                 return pockets;
+            }
+
+            /// <summary>The quiet start scene: NavMesh, Operative + partner + camera, the Sector 01 entry portal and the
+            /// StartCorridorController. No ArenaFlow, enemies, hazards, gates or terminals.</summary>
+            public void FinishStartCorridor(string sceneName, Vector3 spawn, Vector3 partnerSpawn, float entryX, float portalX, string target)
+            {
+                if (!layout.WalkableAt(spawn.x, spawn.z) || !layout.WalkableAt(partnerSpawn.x, partnerSpawn.z) || !layout.WalkableAt(entryX, 0f))
+                    throw new System.InvalidOperationException(sceneName + ": spawn or entry trigger is off the floor plan");
+                BakeNavMesh(floor, sceneName);
+
+                GameObject player = Place(Load("Assets/Prefabs/Player/Player.prefab"), "Player", spawn, null);
+                GameObject partner = Place(Load("Assets/Prefabs/Partner/DigitalPartner.prefab"), "DigitalPartner", partnerSpawn, null);
+                partner.GetComponent<PartnerFollower>().SetFollowTarget(player.transform);
+                var soulLink = player.GetComponent<PlayerSoulLink>();
+                var soulSo = new SerializedObject(soulLink);
+                soulSo.FindProperty("partner").objectReferenceValue = partner.transform;
+                soulSo.ApplyModifiedPropertiesWithoutUndo();
+                var ammoSo = new SerializedObject(player.GetComponent<PlayerEnergyAmmo>());
+                ammoSo.FindProperty("soulLink").objectReferenceValue = soulLink;
+                ammoSo.ApplyModifiedPropertiesWithoutUndo();
+
+                var cameraObject = new GameObject("Main Camera");
+                cameraObject.tag = "MainCamera";
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.orthographic = true;
+                camera.farClipPlane = 400f;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = look.Shadow;
+                cameraObject.AddComponent<AudioListener>();
+                ConfigureCameraData(camera);
+                AddVolume(look);
+                var rig = cameraObject.AddComponent<TopDownCameraRig>();
+                rig.Target = player.transform;
+                rig.SnapToTarget();
+                player.GetComponent<PlayerMotor>().CameraTransform = cameraObject.transform;
+                player.GetComponent<PlayerAim>().AimCamera = camera;
+
+                // Sector 01 entry portal: two glowing pillars, a light bar lintel, a cyan wash, a beacon and a waypoint.
+                var portal = new GameObject("Sector 01 Entry Portal").transform;
+                portal.position = new Vector3(portalX, 0f, 0f);
+                GameObject pillar = Load(Env + "ENV_DataPillar_1x1x3.fbx");
+                PlaceProp(pillar, "Portal Pillar", new Vector3(portalX, 0f, -2.6f), portal, PurplePillarYaw);
+                PlaceProp(pillar, "Portal Pillar", new Vector3(portalX, 0f, 2.6f), portal, CyanPillarYaw);
+                GameObject lintel = Place(Load(Env + "ENV_CeilingLightBar_6x1.fbx"), "Portal Lintel", new Vector3(portalX, 3.1f, 0f), portal, 90f);
+                lintel.transform.localScale = new Vector3(0.95f, 1f, 1f);
+                PointLight(portal, "Portal Glow", new Vector3(portalX, 1.6f, 0f), NeonCyan, 4f, 7f);
+                PointLight(portal, "Portal Floor Wash", new Vector3(portalX - 1.2f, 0.3f, 0f), NeonCyan, 2f, 4f);
+                var beacon = portal.gameObject.AddComponent<WorldBeaconIndicator>();
+                var beaconSo = new SerializedObject(beacon);
+                beaconSo.FindProperty("kind").enumValueIndex = (int)WaypointKind.Objective;
+                beaconSo.ApplyModifiedPropertiesWithoutUndo();
+                AddWaypoint(portal.gameObject, WaypointKind.Objective, "SECTOR 01", true);
+
+                var controller = new GameObject("Start Corridor").AddComponent<StartCorridorController>();
+                controller.Configure(player.transform, entryX, target);
+                EditorSceneManager.SaveScene(scene, GameSceneFolder + sceneName + ".unity");
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[ArenaSceneBuilder] Built {sceneName}: Awakening Chamber + entry corridor, portal at x = {portalX}, trigger at x = {entryX}.");
             }
 
             public void Finish(string sceneName, int sectorNumber, string bossName, string bossPrefabName, PocketSpec[] pockets)
