@@ -54,6 +54,7 @@ namespace TheBond.Enemies
         TrailRenderer _trail;
         TelegraphMarker _marker;
         readonly BossPauseSet _pause = new BossPauseSet();
+        readonly OffMapGuard _offMap = new OffMapGuard();
         readonly Queue<(float time, float amount)> _damage = new Queue<(float, float)>();
         float _recentDamage, _lastHealth, _nextAllowed, _stateStart;
         S _state;
@@ -68,6 +69,9 @@ namespace TheBond.Enemies
         public bool IsDashing => _state == S.Dashing;
         public float CooldownRemaining => Mathf.Max(0f, _nextAllowed - Time.time);
         public int Evades { get; private set; }
+        /// <summary>Last grounded position (off-map recovery point).</summary>
+        public Vector3 LastSafePosition => _offMap.LastSafePosition;
+        public int OffMapRecoveries => _offMap.Recoveries;
         public Vector3 LastEvadeFrom { get; private set; }
         public Vector3 LastEvadeTo { get; private set; }
         /// <summary>Why the last evade fired: "Crowded", "Damage" or "Forced".</summary>
@@ -116,6 +120,8 @@ namespace TheBond.Enemies
         {
             TrackDamage();
             if (_health.IsDead) { if (_state != S.Idle) Abort(); return; }
+            // Off-map watchdog: never let a dash, back-off or shove leave the boss over a void.
+            if (_offMap.Tick(transform, _pursuer, _brain != null && _brain.enabled && _brain.IsAirborne) && _state != S.Idle) Abort();
 
             switch (_state)
             {

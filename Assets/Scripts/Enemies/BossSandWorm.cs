@@ -90,9 +90,103 @@ namespace TheBond.Enemies
         public Transform Head => head;
         public Transform Jaws => jaws;
 
+        // ---------------------------------------------------------------- knockback immunity
+        /// <summary>The worm is rooted in the ground: no shove (Concussion Blast, explosions, collisions) moves it.</summary>
+        public bool IsKnockbackImmune => true;
+        /// <summary>XZ point the surfaced worm is anchored to (its emerge point).</summary>
+        public Vector3 EmergeAnchor => _anchor;
+        /// <summary>True in the states where the worm is locked to <see cref="EmergeAnchor"/> (everything but Chase).</summary>
+        public bool IsAnchored => _state != S.Chase || !isActiveAndEnabled;
+        /// <summary>How many times an external push was undone.</summary>
+        public int PushesCancelled { get; private set; }
+
+        Vector3 _anchor;
+        Rigidbody _body;
+        AnchorGuard _guard;
+
+        /// <summary>
+        /// Keeps the worm on its anchor while the boss script itself is paused (stagger, Phase Shield), when its
+        /// own Update/LateUpdate do not run. Runtime-only helper, never serialized.
+        /// </summary>
+        sealed class AnchorGuard : MonoBehaviour
+        {
+            public BossSandWorm Worm;
+            void LateUpdate() { if (Worm != null && !Worm.isActiveAndEnabled) Worm.HoldWhilePaused(); }
+            void FixedUpdate() { if (Worm != null && !Worm.isActiveAndEnabled) Worm.HoldWhilePaused(); }
+        }
+
+        void HoldWhilePaused()
+        {
+            if (Dead) return;
+            var shield = GetComponent<BossPhaseShield>();
+            if (shield != null && shield.IsShieldActive) { _anchor = transform.position; return; } // its brace back-off owns the body
+            EnforceAnchor();
+        }
+
+        void SetAnchor(Vector3 at) => _anchor = new Vector3(at.x, 0f, at.z);
+
+        /// <summary>Strips any external push and snaps the worm's XZ back onto the anchor.</summary>
+        void EnforceAnchor()
+        {
+            CancelExternalPush();
+            Vector3 p = transform.position;
+            float dx = p.x - _anchor.x, dz = p.z - _anchor.z;
+            if (dx * dx + dz * dz < 1e-6f) return;
+            Vector3 at = new Vector3(_anchor.x, p.y, _anchor.z);
+            if (pursuer != null && pursuer.UsingNavMesh) pursuer.Teleport(at); else transform.position = at;
+            if (_body != null) _body.position = at;
+            PushesCancelled++;
+        }
+
+        /// <summary>Removes skill knockback slides and horizontal rigidbody velocity (keeps vertical).</summary>
+        void CancelExternalPush()
+        {
+            var kb = GetComponent<TheBond.Player.PlayerKnockback>();
+            if (kb != null) Destroy(kb);
+            if (_body == null) _body = GetComponent<Rigidbody>(); // may be added at runtime
+            if (_body != null && !_body.isKinematic)
+            {
+                Vector3 v = _body.linearVelocity;
+                if (v.x != 0f || v.z != 0f) _body.linearVelocity = new Vector3(0f, v.y, 0f);
+                _body.angularVelocity = Vector3.zero;
+            }
+        }
+
+        /// <summary>
+        /// While chasing, the worm may only move as fast as its own pursuit allows; anything beyond that this
+        /// frame (an instant shove) is undone. Otherwise the anchor follows the worm.
+        /// </summary>
+        void LimitChaseDisplacement(float dt)
+        {
+            CancelExternalPush();
+            Vector3 p = transform.position;
+            Vector3 d = new Vector3(p.x - _anchor.x, 0f, p.z - _anchor.z);
+            float speed = pursuer != null ? pursuer.CurrentSpeed + 3f : 3f; // + separation slack
+            float allowed = speed * dt + 0.02f;
+            if (d.magnitude > allowed)
+            {
+                Vector3 at = new Vector3(_anchor.x, p.y, _anchor.z) + d.normalized * allowed;
+                if (pursuer != null && pursuer.UsingNavMesh) pursuer.Teleport(at); else transform.position = at;
+                PushesCancelled++;
+            }
+            SetAnchor(transform.position);
+        }
+
+        void FixedUpdate()
+        {
+            if (Dead) return;
+            if (_state != S.Chase) EnforceAnchor();
+            else CancelExternalPush();
+        }
+
         protected override void Awake()
         {
             base.Awake();
+            _body = GetComponent<Rigidbody>();
+            SetAnchor(transform.position);
+            _guard = gameObject.AddComponent<AnchorGuard>();
+            _guard.Worm = this;
+            _guard.hideFlags = HideFlags.HideInInspector | HideFlags.DontSaveInEditor;
             if (rig == null) { Transform m = transform.Find("Model"); if (m != null && m.childCount > 0) rig = m.GetChild(0); }
             if (rig != null) _rigBase = rig.localPosition;
             if (head == null && rig != null) head = FindDeep(rig, "Head");
@@ -118,6 +212,12 @@ namespace TheBond.Enemies
 
         void LateUpdate()
         {
+            // Rooted: after every other script (skill knockback, separation) has moved this frame, undo any shove.
+            if (!Dead)
+            {
+                if (_state == S.Chase) LimitChaseDisplacement(Time.deltaTime);
+                else EnforceAnchor();
+            }
             if (head == null && jaws == null) return;
             float now = Time.time;
             // Lunge: fast strike out (first 35%), slower recovery.
@@ -146,6 +246,7 @@ namespace TheBond.Enemies
         {
             _state = s;
             _stateStart = Time.time;
+            SetAnchor(transform.position); // emerge / surfaced attacks lock here (Erupt teleports first)
             SetChasing(s == S.Chase);
         }
 

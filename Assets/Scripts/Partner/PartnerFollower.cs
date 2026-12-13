@@ -10,7 +10,9 @@ namespace TheBond.Partner
     /// orbit point is pulled in front of solid scenery and every step slides along walls/cover, so the
     /// partner never clips outside the arena. While firing it briefly drifts toward its target, then
     /// resumes the orbit. With orbiting off it falls back to the old fixed rear offset.
-    /// If the partner falls too far behind it snaps back, so it always stays available in the arena.
+    /// If the partner falls too far behind (&gt; 8.5 m) or is snagged on geometry (&gt; 4 m away and moving under
+    /// 0.35 m in 1.5 s), it phase-warps to a clear orbit point beside the operative with a cyan ring/flash cue
+    /// (2 s cooldown), so it always stays available in the arena.
     /// </summary>
     [DisallowMultipleComponent]
     public class PartnerFollower : MonoBehaviour
@@ -70,6 +72,21 @@ namespace TheBond.Partner
         [Tooltip("Radius of the partner's body used when sliding along walls.")]
         [SerializeField, Min(0.01f)] float bodyRadius = 0.35f;
 
+        [Header("Phase-back (unstuck)")]
+        [Tooltip("Flat distance to the operative beyond which the partner phase-warps back beside them.")]
+        [SerializeField, Min(0f)] float phaseWarpDistance = 8.5f;
+        [Tooltip("Beyond this distance, a partner that barely moves for stuckTime is considered snagged.")]
+        [SerializeField, Min(0f)] float stuckDistance = 4f;
+        [Tooltip("Less movement than this (m) over stuckTime counts as stuck.")]
+        [SerializeField, Min(0f)] float stuckMoveThreshold = 0.35f;
+        [SerializeField, Min(0.1f)] float stuckTime = 1.5f;
+        [Tooltip("Distance from the operative of the clear point the partner phases to.")]
+        [SerializeField, Min(0.1f)] float phaseRadius = 2.2f;
+        [SerializeField, Min(0f)] float phaseWarpCooldown = 2f;
+        [SerializeField] Color phaseColor = new Color(0.2f, 0.95f, 1f, 1f);
+        [Tooltip("Ring material for the phase cue. Empty = the partner's beam (LineRenderer) material.")]
+        [SerializeField] Material phaseRingMaterial;
+
         readonly RaycastHit[] _wallHits = new RaycastHit[16];
         bool _orbitInitialised;
         PartnerAutoAttack _attack;
@@ -104,6 +121,22 @@ namespace TheBond.Partner
         public float TargetShiftWeight => _shiftWeight;
         /// <summary>Number of steps that were shortened or redirected by a wall (for tests and debugging).</summary>
         public int WallSlides { get; private set; }
+
+        /// <summary>Phase-warps back beside the operative (too far, or snagged on geometry).</summary>
+        public int PhaseWarps { get; private set; }
+        /// <summary>Why the last phase-warp fired: "Distant" or "Stuck".</summary>
+        public string LastPhaseReason { get; private set; } = "";
+        public Vector3 LastPhaseFrom { get; private set; }
+        public Vector3 LastPhaseTo { get; private set; }
+        public float LastPhaseTime { get; private set; } = -100f;
+        public float PhaseWarpDistance => phaseWarpDistance;
+        public float PhaseWarpCooldown => phaseWarpCooldown;
+        /// <summary>Raised right after a phase-warp (the partner is at its new spot).</summary>
+        public event System.Action<PartnerFollower> PhaseWarped;
+
+        readonly Collider[] _overlap = new Collider[16];
+        Vector3 _stuckRef;
+        float _stuckSince;
 
         /// <summary>
         /// Called by the auto-attack when a shot lands: the partner drifts slightly toward
@@ -190,6 +223,8 @@ namespace TheBond.Partner
         {
             _yaw = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             _orbitInitialised = false;
+            _stuckRef = transform.position;
+            _stuckSince = Time.time;
         }
 
         void InitialiseOrbit()
@@ -224,6 +259,11 @@ namespace TheBond.Partner
                 _velocity = _smoothVelocity = Vector3.zero;
                 distance = 0f;
             }
+            if (UpdatePhaseBack())
+            {
+                anchor = AnchorPosition;
+                distance = FlatMotion.FlatDistance(transform.position, anchor);
+            }
 
             Vector3 before = transform.position;
             Vector3 goal;
@@ -248,6 +288,139 @@ namespace TheBond.Partner
             if (WallSlides != slidesBefore) _smoothVelocity = _velocity; // a wall ate part of the step: drop that momentum
 
             UpdateRotation(moved, dt);
+        }
+
+        // ---------------------------------------------------------------- phase-back (unstuck)
+
+        /// <summary>
+        /// Too far from the operative (&gt; phaseWarpDistance), or more than stuckDistance away while barely moving
+        /// for stuckTime (snagged behind a pillar): phase-warp to a clear orbit point beside the operative.
+        /// Returns true when it warped this frame.
+        /// </summary>
+        bool UpdatePhaseBack()
+        {
+            Vector3 pos = transform.position;
+            float toOperative = FlatMotion.FlatDistance(pos, followTarget.position);
+            float now = Time.time;
+            if (toOperative <= stuckDistance || FlatMotion.FlatDistance(pos, _stuckRef) > stuckMoveThreshold)
+            {
+                _stuckRef = pos;
+                _stuckSince = now;
+            }
+            if (now - LastPhaseTime < phaseWarpCooldown) return false;
+            string reason = null;
+            if (phaseWarpDistance > 0f && toOperative > phaseWarpDistance) reason = "Distant";
+            else if (stuckDistance > 0f && toOperative > stuckDistance && now - _stuckSince >= stuckTime) reason = "Stuck";
+            if (reason == null) return false;
+            PhaseWarpTo(reason);
+            return true;
+        }
+
+        /// <summary>Phase-warps the partner beside the operative now (ignores the triggers, respects nothing else).</summary>
+        public void PhaseWarpTo(string reason = "Forced")
+        {
+            if (followTarget == null) return;
+            Vector3 from = transform.position;
+            Vector3 to = FindClearPhasePoint(out float angle);
+            to.y = from.y;
+            transform.position = to;
+            _orbitAngle = angle - _currentAngularSpeed * orbitSmoothTime; // land on the orbit, not behind it
+            _velocity = _smoothVelocity = Vector3.zero;
+            _stuckRef = to;
+            _stuckSince = Time.time;
+            LastPhaseTime = Time.time;
+            LastPhaseFrom = from;
+            LastPhaseTo = to;
+            LastPhaseReason = reason;
+            PhaseWarps++;
+            PhaseCue(from, to);
+            PhaseWarped?.Invoke(this);
+        }
+
+        /// <summary>
+        /// A point phaseRadius from the operative that is not inside or behind scenery (overlap test + clear line
+        /// from the operative) and, where the arena has a NavMesh / floor, over walkable ground. Tries the current
+        /// orbit angle first, then fans out both ways.
+        /// </summary>
+        Vector3 FindClearPhasePoint(out float angle)
+        {
+            Vector3 c = followTarget.position;
+            float start = _orbitAngle;
+            bool meshHere = UnityEngine.AI.NavMesh.SamplePosition(c, out _, 2f, UnityEngine.AI.NavMesh.AllAreas);
+            bool floorHere = Physics.Raycast(c + Vector3.up * 1f, Vector3.down, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < 16; i++)
+            {
+                float step = (i + 1) / 2 * (Mathf.PI / 8f) * (i % 2 == 0 ? 1f : -1f);
+                float a = start + step;
+                Vector3 p = c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * phaseRadius;
+                if (!IsClearPhasePoint(c, p, meshHere, floorHere)) continue;
+                angle = a;
+                return p;
+            }
+            // Boxed in: the wall-clamped point along the orbit direction (never past a wall), at worst the operative.
+            angle = start;
+            Vector3 dir = new Vector3(Mathf.Cos(start), 0f, Mathf.Sin(start));
+            float reach = phaseRadius;
+            if (NearestWall(c + Vector3.up * wallCheckHeight, dir, phaseRadius + wallClearance, out RaycastHit hit))
+                reach = Mathf.Max(0f, hit.distance - wallClearance);
+            return c + dir * reach;
+        }
+
+        bool IsClearPhasePoint(Vector3 operative, Vector3 p, bool meshHere, bool floorHere)
+        {
+            Vector3 dir = FlatMotion.Flatten(p - operative);
+            float len = dir.magnitude;
+            if (len > 0.001f && NearestWall(operative + Vector3.up * wallCheckHeight, dir / len, len + bodyRadius, out _))
+                return false; // behind a wall from the operative
+            Vector3 centre = new Vector3(p.x, operative.y + wallCheckHeight, p.z);
+            int n = Physics.OverlapSphereNonAlloc(centre, bodyRadius + 0.1f, _overlap, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                Collider col = _overlap[i];
+                _overlap[i] = null;
+                if (col == null || col.transform.IsChildOf(transform) || col.transform.IsChildOf(followTarget)) continue;
+                if (col.GetComponentInParent<Health>() != null) continue;
+                return false; // would spawn inside scenery
+            }
+            if (meshHere && !UnityEngine.AI.NavMesh.SamplePosition(new Vector3(p.x, operative.y, p.z), out _, 0.6f, UnityEngine.AI.NavMesh.AllAreas))
+                return false;
+            if (floorHere && !Physics.Raycast(new Vector3(p.x, operative.y + 1f, p.z), Vector3.down, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return false; // over a void
+            return true;
+        }
+
+        /// <summary>Crisp cyan phase cue: a collapsing ring where it left, an expanding ring + brief light flash where it lands.</summary>
+        void PhaseCue(Vector3 from, Vector3 to)
+        {
+            Material mat = phaseRingMaterial;
+            if (mat == null)
+            {
+                var line = GetComponentInChildren<LineRenderer>(true);
+                if (line != null) mat = line.sharedMaterial;
+            }
+            Vector3 ground = new Vector3(0f, followTarget.position.y - from.y, 0f);
+            ExpandingRing.Spawn(from + ground, 1.1f, 0.22f, phaseColor, 0.16f, mat);
+            ExpandingRing.Spawn(to + ground, 1.6f, 0.3f, phaseColor, 0.22f, mat);
+            ExpandingRing.Spawn(to + ground, 0.9f, 0.18f, Color.white, 0.1f, mat);
+            var flash = new GameObject("FX_PartnerPhaseFlash");
+            flash.transform.position = to + Vector3.up * 1f;
+            var light = flash.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = phaseColor;
+            light.range = 4f;
+            light.intensity = 6f;
+            light.shadows = LightShadows.None;
+            flash.AddComponent<PhaseFlashFade>();
+            Destroy(flash, 0.3f);
+        }
+
+        /// <summary>Fades the phase flash light out over its short life.</summary>
+        sealed class PhaseFlashFade : MonoBehaviour
+        {
+            Light _light;
+            float _start, _peak;
+            void Awake() { _light = GetComponent<Light>(); _start = Time.time; _peak = _light != null ? _light.intensity : 0f; }
+            void Update() { if (_light != null) _light.intensity = _peak * Mathf.Clamp01(1f - (Time.time - _start) / 0.25f); }
         }
 
         bool IsPartnerActive()

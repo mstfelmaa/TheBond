@@ -37,8 +37,21 @@ namespace TheBond.Enemies
         [SerializeField] Color auraColor = new Color(1f, 0.12f, 0.2f);
         [SerializeField, Min(0f)] float auraIntensity = 5f;
 
+        [Header("Arena safety")]
+        [Tooltip("Body radius used for the walkway-safe flank movement checks.")]
+        [SerializeField, Min(0.05f)] float safeMoveRadius = 0.6f;
+
         float _nextBurst, _nextShot;
         int _shotsLeft;
+        readonly OffMapGuard _offMap = new OffMapGuard();
+        Vector3 _rawGoal, _safeGoal;
+        float _nextGoalResolve;
+
+        /// <summary>Last grounded position (off-map recovery point).</summary>
+        public Vector3 LastSafePosition => _offMap.LastSafePosition;
+        public int OffMapRecoveries => _offMap.Recoveries;
+        /// <summary>True when the last flank goal was cut short to stay on the walkway.</summary>
+        public bool SafeGoalClipped { get; private set; }
         Health _twinHealth;
         float _nextCrossfire, _crossfireStart = -1f;
         int _crossfireWave;
@@ -148,9 +161,29 @@ namespace TheBond.Enemies
             Play(CombatSfx.ResonanceSurge);
         }
 
+        /// <summary>
+        /// The reachable, grounded part of the way to <paramref name="goal"/> (BossSafeMove: NavMesh-clipped with
+        /// an edge margin, ground under the end point). Re-resolved every 0.1 s; holds position when nothing is safe.
+        /// </summary>
+        Vector3 SafeGoal(Vector3 goal)
+        {
+            if (Time.time >= _nextGoalResolve || (goal - _rawGoal).sqrMagnitude > 1f)
+            {
+                _nextGoalResolve = Time.time + 0.1f;
+                _rawGoal = goal;
+                Vector3 pos = transform.position;
+                _safeGoal = FlatMotion.FlatDistance(pos, goal) < 0.05f ? pos
+                    : BossSafeMove.TryResolve(transform, pos, goal, safeMoveRadius, 0f, out Vector3 safe) ? safe : pos;
+                SafeGoalClipped = FlatMotion.FlatDistance(_safeGoal, goal) > 0.1f;
+            }
+            return new Vector3(_safeGoal.x, transform.position.y, _safeGoal.z);
+        }
+
         void Update()
         {
             if (Dead) return;
+            // Off-map watchdog: a twin that fell or was shoved off a walkway is put back on safe ground.
+            if (_offMap.Tick(transform, pursuer)) { _nextGoalResolve = 0f; _safeGoal = transform.position; }
             SetChasing(false); // the pincer drives movement; the pursuer only holds the target
             if (!IsEnraged && (twin == null || _twinHealth == null || _twinHealth.IsDead)) Enrage();
             Transform target = Target;
@@ -181,7 +214,8 @@ namespace TheBond.Enemies
             Vector3 goal = t + Quaternion.Euler(0f, orbit, 0f) * away.normalized * flankDistance;
             goal.y = transform.position.y;
             FlankGoal = goal;
-            MoveTowards(goal, CurrentMoveSpeed);
+            // The flank point may hang over a walkway edge or void (Sector 3): only walk to its arena-safe part.
+            MoveTowards(SafeGoal(goal), CurrentMoveSpeed);
             Face(target.position, 540f);
 
             if (IsEnraged && auraLight != null)

@@ -187,8 +187,18 @@ namespace TheBond.Enemies
             _nextRepath = 0f;
         }
 
+        readonly OffMapGuard _offMap = new OffMapGuard();
+
+        /// <summary>Last grounded position this enemy stood on (off-map recovery point).</summary>
+        public Vector3 LastSafePosition => _offMap.LastSafePosition;
+        /// <summary>How many times this enemy was warped back after falling / drifting off the map.</summary>
+        public int OffMapRecoveries => _offMap.Recoveries;
+
         void Update()
         {
+            // Off-map watchdog: below y -1, or off the NavMesh with no floor under it -> back to safe ground.
+            _offMap.Tick(transform, this);
+
             if (target == null || !target.gameObject.activeInHierarchy)
             {
                 if (UsingNavMesh) agent.isStopped = true;
