@@ -11,6 +11,8 @@ namespace TheBond.Player
     /// The library has no strafe/back takes, so the Base "Run" clip plays in reverse (LocoSpeed -1) while backpedalling
     /// and, after the Animator pose, the hips yaw toward the movement line while the spine counter-rotates, so the
     /// legs read the strafe and the masked UpperBody aim/shoot layer stays locked to the cursor.</para>
+    /// <para>With the Melee Blade, PlayerBladeAnimator's torso twist (slashes), whole-body spin and stance drop (Whirlwind)
+    /// are layered on the bones here too.</para>
     /// </summary>
     public class PlayerAnimatorDriver : MonoBehaviour
     {
@@ -47,6 +49,8 @@ namespace TheBond.Player
 
         private Transform hips;
         private Transform spine;
+        private Transform chest;
+        private PlayerBladeAnimator blade;
         private Vector2 rawLocalMove;
 
         public Animator Animator => animator;
@@ -59,6 +63,10 @@ namespace TheBond.Player
         public float HipYaw { get; private set; }
         /// <summary>The hips yaw the driver is turning toward this frame (degrees).</summary>
         public float TargetHipYaw { get; private set; }
+        /// <summary>Katana slash torso twist applied this frame (degrees, from PlayerBladeAnimator).</summary>
+        public float BladeTorsoTwist { get; private set; }
+        /// <summary>Whirlwind whole-body spin applied this frame (degrees, from PlayerBladeAnimator).</summary>
+        public float BladeBodySpin { get; private set; }
 
         private void Awake()
         {
@@ -69,6 +77,7 @@ namespace TheBond.Player
             if (hitFlash == null) hitFlash = GetComponentInParent<PlayerHitFlash>();
             if (health == null) health = GetComponentInParent<Health>();
             if (aim == null) aim = GetComponentInParent<PlayerAim>();
+            blade = GetComponentInParent<PlayerBladeAnimator>();
             if (animator != null)
             {
                 animator.applyRootMotion = false;
@@ -76,6 +85,7 @@ namespace TheBond.Player
                 {
                     hips = animator.GetBoneTransform(HumanBodyBones.Hips);
                     spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+                    chest = animator.GetBoneTransform(HumanBodyBones.Chest);
                 }
             }
         }
@@ -137,15 +147,42 @@ namespace TheBond.Player
         // yaw the hips and cancel it on the spine so the upper body keeps its aimed pose.
         private void LateUpdate()
         {
-            if (hips == null || Mathf.Abs(HipYaw) < 0.01f) return;
-            Quaternion yaw = Quaternion.AngleAxis(HipYaw, Vector3.up);
-            if (spine != null && spine != hips)
+            if (hips == null) return;
+            if (Mathf.Abs(HipYaw) >= 0.01f)
             {
-                Quaternion spineWorld = spine.rotation;
-                hips.rotation = yaw * hips.rotation;
-                spine.rotation = spineWorld;
+                Quaternion yaw = Quaternion.AngleAxis(HipYaw, Vector3.up);
+                if (spine != null && spine != hips)
+                {
+                    Quaternion spineWorld = spine.rotation;
+                    hips.rotation = yaw * hips.rotation;
+                    spine.rotation = spineWorld;
+                }
+                else hips.rotation = yaw * hips.rotation;
             }
-            else hips.rotation = yaw * hips.rotation;
+            ApplyBladeBody();
+        }
+
+        // Katana moves (PlayerBladeAnimator): the torso twists into each slash, and the Whirlwind spins the whole body
+        // (hips, so legs and arms go round) in a lowered stance. Applied after the strafe yaw, before the mount reads the hand.
+        private void ApplyBladeBody()
+        {
+            if (blade == null || IsDead || !blade.DrivesSocket) { BladeTorsoTwist = 0f; BladeBodySpin = 0f; return; }
+            BladeTorsoTwist = blade.TorsoTwistDegrees;
+            BladeBodySpin = blade.BodySpinDegrees;
+            if (Mathf.Abs(BladeBodySpin) > 0.01f) hips.rotation = Quaternion.AngleAxis(BladeBodySpin, Vector3.up) * hips.rotation;
+            if (blade.StanceDrop > 0.0001f) hips.position += Vector3.down * blade.StanceDrop;
+            Transform twistBone = chest != null ? chest : spine;
+            if (twistBone != null && Mathf.Abs(BladeTorsoTwist) > 0.01f)
+            {
+                // Split the twist between spine and chest so it reads as a body turn, not a broken neck.
+                if (spine != null && chest != null && spine != chest)
+                {
+                    Quaternion half = Quaternion.AngleAxis(BladeTorsoTwist * 0.5f, Vector3.up);
+                    spine.rotation = half * spine.rotation;
+                    chest.rotation = half * chest.rotation;
+                }
+                else twistBone.rotation = Quaternion.AngleAxis(BladeTorsoTwist, Vector3.up) * twistBone.rotation;
+            }
         }
 
         private void HandleSkill(AltSkill _) => HandleFired(null);
