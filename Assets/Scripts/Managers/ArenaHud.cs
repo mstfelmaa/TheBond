@@ -249,6 +249,7 @@ namespace TheBond.Managers
             ReleasePauses();
             StopRunHud();
             StopSoulHud();
+            StopOnboarding();
             if (stats != null) stats.StatusesChanged -= RefreshBadges;
             if (synergy != null) synergy.Changed -= OnSynergyChanged;
             if (zones != null)
@@ -287,6 +288,7 @@ namespace TheBond.Managers
             OnSynergyChanged();
             StartRunHud();
             StartSoulHud();
+            StartOnboarding();
             arrival = flow.ArrivalLines;
             arrivalTexts = new string[arrival.Count];
             for (int i = 0; i < arrival.Count; i++) arrivalTexts[i] = arrival[i].Text;
@@ -604,6 +606,7 @@ namespace TheBond.Managers
             physicalText.text = $"PHYSICAL  {flow.RemainingEnemies(DamageDomain.Physical)}";
             digitalText.text = $"DIGITAL  {flow.RemainingEnemies(DamageDomain.Digital)}";
             UpdateBoss();
+            UpdateOnboarding();
             UpdateMemoryPrompt();
             if (TerminalPickerVisible && hudRoot.rect.size != cardLayoutSize) LayoutCards(cardLayoutCount);
             UpdateAbilities();
@@ -666,6 +669,7 @@ namespace TheBond.Managers
         {
             bool active = zones != null && zones.BossActive;
             if (bossGroup.activeSelf != active) bossGroup.SetActive(active);
+            UpdateBossIntro(active);
             if (active && !bossAnnounced && zones.CurrentZone >= zones.ZoneCount)
             {
                 bossAnnounced = true;
@@ -919,6 +923,8 @@ namespace TheBond.Managers
 
             BuildRunHud(root);
             BuildSoulHud(root);
+            BuildOnboarding(root);
+            BuildBossIntro(root);
             BuildPicker(root);
             BuildEndCard(root);
             BuildPauseMenu(root);
