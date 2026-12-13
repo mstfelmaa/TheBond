@@ -54,6 +54,7 @@ namespace TheBond.Enemies
         public BossTwinVanguard Twin => twin;
         public Vector3 FlankGoal { get; private set; }
         public bool IsCrossfiring => _crossfireStart >= 0f;
+        public override bool CanEvade => !IsCrossfiring && _shotsLeft == 0;
         public int CrossfireBarrages { get; private set; }
         public int CrossfireWavesFired { get; private set; }
         public float LastCrossfireStart { get; private set; } = -1f;

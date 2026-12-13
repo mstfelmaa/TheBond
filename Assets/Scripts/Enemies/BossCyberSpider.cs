@@ -68,6 +68,7 @@ namespace TheBond.Enemies
         Vector3 _lastPos;
 
         public override string State => _state.ToString();
+        public override bool CanEvade => _state == S.Strafe || _state == S.Recover;
         public int WebShots { get; private set; }
         public int WebPoolsSpawned { get; private set; }
         public int TripleWebs { get; private set; }

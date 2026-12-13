@@ -218,6 +218,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3962539670970775134, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8091277862581293902}
+    - targetCorrespondingSourceObject: {fileID: 3962539670970775134, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5779416186349258176}
   m_SourcePrefab: {fileID: 100100000, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}
 --- !u!1 &5751058357717035619 stripped
 GameObject:
@@ -299,6 +302,34 @@ MonoBehaviour:
   auraLight: {fileID: 1336849634642305239}
   auraColor: {r: 0.6, g: 0.15, b: 1, a: 1}
   auraIntensity: 5
+--- !u!114 &5779416186349258176
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5751058357717035619}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fc98f23997092f4c86cf701ad13abd9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TheBond.Enemies.BossEvade
+  cooldown: 8.5
+  initialDelay: 2
+  crowdDistance: 3.5
+  sustainedDamageFraction: 0.08
+  sustainedWindow: 2.5
+  threat: {fileID: 0}
+  dashDistance: 3.2
+  telegraphTime: 0.22
+  dashDuration: 0.2
+  minDashFraction: 0.6
+  bodyRadius: 1.2
+  trailMaterial: {fileID: 2100000, guid: c453c7f13caafdd4fbc543b5997c6872, type: 2}
+  trailColor: {r: 0.72, g: 0.3, b: 1, a: 1}
+  trailTime: 0.3
+  combatAudio: {fileID: 0}
+  evadeSound: 8
 --- !u!4 &6026895313250421258 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3067457765868492343, guid: 5f5c8437fcaf76b48b0fead1d25ae4af, type: 3}

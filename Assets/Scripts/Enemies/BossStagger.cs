@@ -93,6 +93,28 @@ namespace TheBond.Enemies
             if (Stagger01 >= 1f) BeginStagger();
         }
 
+        /// <summary>
+        /// Staggers the boss right away, ignoring the meter and the post-stagger immunity (e.g. its Phase Shield was
+        /// shattered). Returns false when it is dead or already staggered.
+        /// </summary>
+        public bool ForceStagger()
+        {
+            if (_health.IsDead || IsStaggered) return false;
+            BeginStagger();
+            return true;
+        }
+
+        /// <summary>
+        /// Re-enables <paramref name="behaviour"/>, or, while STAGGERED, keeps it paused and re-enables it when the
+        /// stagger ends (for scripts that paused it themselves, such as the evade dash or the Phase Shield).
+        /// </summary>
+        public void ResumeOrHold(Behaviour behaviour)
+        {
+            if (behaviour == null) return;
+            if (IsStaggered) { if (!_paused.Contains(behaviour)) _paused.Add(behaviour); }
+            else behaviour.enabled = true;
+        }
+
         /// <summary>Moves to <paramref name="phase"/> if it is later than the current one (raises PhaseChanged).</summary>
         public void EnterPhase(int phase)
         {

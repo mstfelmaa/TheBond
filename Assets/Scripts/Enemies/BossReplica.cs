@@ -49,6 +49,20 @@ namespace TheBond.Enemies
         [SerializeField, Min(0f)] float comboSlashRange = 2.3f;
         [SerializeField, Range(10f, 360f)] float comboSlashArc = 120f;
         [SerializeField, Min(0f)] float comboSlashDamage = 21f;
+        [Header("Phase-2 Rebirth (once per fight)")]
+        [Tooltip("Share of MaxHealth restored when the first fatal hit is cancelled.")]
+        [SerializeField, Range(0.05f, 1f)] float rebirthHealFraction = 0.6f;
+        [SerializeField, Min(0f)] float rebirthInvulnerability = 1.2f;
+        [SerializeField, Min(0f)] float shockwaveRadius = 5.5f;
+        [Tooltip("Metres the player is pushed back (through her own CharacterController, so walls still stop her).")]
+        [SerializeField, Min(0f)] float shockwavePush = 2.6f;
+        [SerializeField, Min(0.02f)] float shockwavePushTime = 0.28f;
+        [SerializeField] Renderer rebirthAura;
+        [SerializeField] Light rebirthAuraLight;
+        [Tooltip("After the rebirth: decide interval and recover time are scaled by this.")]
+        [SerializeField, Range(0.2f, 1f)] float rebirthTempo = 0.62f;
+        [Tooltip("After the rebirth: dash -> rail chains this many times, and the combo gains one slash.")]
+        [SerializeField, Range(1, 5)] int rebirthDashChain = 3;
         [Header("Animation")]
         [SerializeField] Animator animator;
 
@@ -81,9 +95,33 @@ namespace TheBond.Enemies
         public int ComboHits { get; private set; }
         public bool IsComboing => _state == S.ComboTelegraph || _state == S.ComboLunge;
 
+        /// <summary>The once-per-fight rebirth has happened (first health bar emptied).</summary>
+        public bool HasRebirthed { get; private set; }
+        /// <summary>Rebirth i-frames are running (the Phase Shield goes up when they end).</summary>
+        public bool IsRebirthing => _rebirthUntil >= 0f;
+        /// <summary>Dash -> Rail chains that went straight into a combo slash (post-rebirth tempo).</summary>
+        public int RebirthChains { get; private set; }
+        public float RebirthHealFraction => rebirthHealFraction;
+        public float RebirthInvulnerability => rebirthInvulnerability;
+        /// <summary>Raised when the first fatal hit is cancelled and the replica is reborn.</summary>
+        public event System.Action<BossReplica> RebirthTriggered;
+
+        public override bool CanEvade => !IsRebirthing && (_state == S.Reposition || _state == S.Recover);
+
+        float _rebirthUntil = -1f;
+        BossPhaseShield _phaseShield;
+        float _auraLightBase;
+        float DecideInterval => HasRebirthed ? decideInterval * rebirthTempo : decideInterval;
+        float RecoverTime => HasRebirthed ? recoverTime * rebirthTempo : recoverTime;
+        int PhaseTwoDashChain => HasRebirthed ? rebirthDashChain : 2;
+
         protected override void Awake()
         {
             base.Awake();
+            _phaseShield = GetComponent<BossPhaseShield>();
+            health.BeforeFatalDamage += OnBeforeFatalDamage;
+            if (rebirthAuraLight != null) { _auraLightBase = rebirthAuraLight.intensity; rebirthAuraLight.enabled = false; }
+            if (rebirthAura != null) rebirthAura.enabled = false;
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (animator != null) animator.applyRootMotion = false;
             var go = new GameObject("RailBeam");
@@ -97,6 +135,54 @@ namespace TheBond.Enemies
             _rail.enabled = false;
             _lastPos = transform.position;
             health.Died += _ => { if (animator != null && HasParam(DeadId)) animator.SetBool(DeadId, true); };
+        }
+
+        void OnDestroy() { if (health != null) health.BeforeFatalDamage -= OnBeforeFatalDamage; }
+
+        /// <summary>
+        /// Mirrors the operative's Last Stand: the first hit that would empty its health is cancelled once. The replica
+        /// heals to <see cref="RebirthHealFraction"/> of MaxHealth, blasts a crimson shockwave that pushes the player
+        /// back, gets <see cref="RebirthInvulnerability"/> s of i-frames, lights its crimson aura, enters Phase 2 with
+        /// a faster tempo and raises its Phase Shield when the i-frames end.
+        /// </summary>
+        bool OnBeforeFatalDamage()
+        {
+            if (HasRebirthed || health == null) return false;
+            HasRebirthed = true;
+            health.TryHeal(health.MaxHealth * rebirthHealFraction);
+            health.IsInvulnerable = true;
+            _rebirthUntil = Time.time + rebirthInvulnerability;
+
+            OnPaused(); // cancel whatever move was running
+            Enter(S.Recover);
+            if (stagger != null) stagger.EnterPhase(2);
+            if (rebirthAura != null) rebirthAura.enabled = true;
+            if (rebirthAuraLight != null) rebirthAuraLight.enabled = true;
+
+            ExpandingRing.Spawn(transform.position, shockwaveRadius, 0.5f, railColor, 0.45f, telegraphMaterial);
+            ExpandingRing.Spawn(transform.position, shockwaveRadius * 0.6f, 0.35f, new Color(1f, 0.55f, 0.6f, 1f), 0.25f, telegraphMaterial);
+            Play(CombatSfx.Explosion);
+            Transform t = Target;
+            if (t != null && FlatMotion.FlatDistance(transform.position, t.position) <= shockwaveRadius)
+            {
+                var motor = t.GetComponentInParent<TheBond.Player.PlayerMotor>();
+                if (motor != null) motor.Lunge(t.position - transform.position, shockwavePush, shockwavePushTime);
+            }
+            RebirthTriggered?.Invoke(this);
+            return true;
+        }
+
+        void TickRebirth()
+        {
+            if (rebirthAuraLight != null && rebirthAuraLight.enabled)
+                rebirthAuraLight.intensity = _auraLightBase * (1f + 0.25f * Mathf.Sin(Time.time * 7f));
+            if (_rebirthUntil < 0f || Time.time < _rebirthUntil) return;
+            _rebirthUntil = -1f;
+            if (health != null && !health.IsDead)
+            {
+                health.IsInvulnerable = false;
+                if (_phaseShield != null) _phaseShield.Raise();
+            }
         }
 
         bool HasParam(int id)
@@ -113,6 +199,7 @@ namespace TheBond.Enemies
         {
             if (_rail.enabled && Time.time >= _railOff) _rail.enabled = false;
             if (Dead) return;
+            TickRebirth();
             SetChasing(false);
             Transform target = Target;
             if (target != null)
@@ -135,7 +222,7 @@ namespace TheBond.Enemies
                         ComboLungeStep(target);
                         break;
                     case S.Recover:
-                        if (Elapsed >= recoverTime) Enter(S.Reposition);
+                        if (Elapsed >= RecoverTime) Enter(S.Reposition);
                         break;
                 }
             }
@@ -161,15 +248,15 @@ namespace TheBond.Enemies
             goal.y = transform.position.y;
             MoveTowards(goal, moveSpeed, 0.3f);
             Face(target.position, 600f);
-            if (Elapsed < decideInterval) return;
+            if (Elapsed < DecideInterval) return;
 
             float dist = FlatMotion.FlatDistance(transform.position, target.position);
             if (dist <= slashRange + 0.4f) { StartSlash(); return; }
             switch (_choice++ % 4)
             {
-                case 0: StartDash(target, Phase >= 2 ? 2 : 0); break;
+                case 0: StartDash(target, Phase >= 2 ? PhaseTwoDashChain : 0); break;
                 case 1: StartRail(target); break;
-                case 3: ComboSequences++; _comboLeft = comboSlashes; StartComboStep(target); break;
+                case 3: ComboSequences++; _comboLeft = comboSlashes + (HasRebirthed ? 1 : 0); StartComboStep(target); break;
                 default:
                     FireSpread(target.position - transform.position, shotgunPellets, shotgunArc);
                     ShotgunVolleys++;
@@ -233,6 +320,15 @@ namespace TheBond.Enemies
                 _chainLeft--;
                 ChainedDashRails++;
                 if (_chainLeft > 0 && Target != null) { StartDash(Target, _chainLeft); return; }
+                if (HasRebirthed && Target != null)
+                {
+                    // Reborn: the last rail of a chain flows straight into a two-slash lunge.
+                    RebirthChains++;
+                    ComboSequences++;
+                    _comboLeft = 2;
+                    StartComboStep(Target);
+                    return;
+                }
             }
             Enter(S.Recover);
         }
