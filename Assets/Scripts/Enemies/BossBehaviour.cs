@@ -46,6 +46,9 @@ namespace TheBond.Enemies
         /// </summary>
         public virtual bool CanEvade => true;
 
+        /// <summary>True during a scripted airborne move (leap) that may pass over a gap: off-map ground checks wait.</summary>
+        public virtual bool IsAirborne => false;
+
         protected virtual void Awake()
         {
             health = GetComponent<Health>();
@@ -100,11 +103,27 @@ namespace TheBond.Enemies
             FlatMotion.FaceDirection(transform, point - transform.position, degreesPerSecond, Time.deltaTime);
         }
 
-        /// <summary>Moves on XZ (no pursuer), stopping at <paramref name="stop"/>.</summary>
+        /// <summary>
+        /// Moves on XZ (no pursuer), stopping at <paramref name="stop"/>. Ledge-safe: a step whose leading edge
+        /// (<see cref="BossSafeMove.EdgeMargin"/> ahead) would leave solid ground is not taken, so walking bosses
+        /// never stroll off a walkway or into a void gap.
+        /// </summary>
         protected void MoveTowards(Vector3 point, float speed, float stop = 0f)
         {
+            Vector3 before = transform.position;
             FlatMotion.StepTowards(transform, point, speed, stop, Time.deltaTime);
+            Vector3 step = Flat(transform.position - before);
+            if (step.sqrMagnitude < 1e-8f) return;
+            Vector3 lead = transform.position + step.normalized * BossSafeMove.EdgeMargin;
+            if (!BossSafeMove.HasGround(transform, lead) && BossSafeMove.HasGround(transform, before))
+            {
+                transform.position = before;
+                LedgeStops++;
+            }
         }
+
+        /// <summary>Steps refused by <see cref="MoveTowards"/> because they would have walked off solid ground.</summary>
+        public int LedgeStops { get; private set; }
 
         protected void SetChasing(bool on)
         {

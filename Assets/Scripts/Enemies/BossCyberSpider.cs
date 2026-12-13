@@ -143,6 +143,8 @@ namespace TheBond.Enemies
         void OnEnable() { Enter(S.Strafe); SetChasing(false); }
 
         void Enter(S s) { _state = s; _stateStart = Time.time; }
+
+        public override bool IsAirborne => _state == S.Leaping;
         float Elapsed => Time.time - _stateStart;
 
         void Update()

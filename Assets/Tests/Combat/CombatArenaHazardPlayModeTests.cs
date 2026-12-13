@@ -272,12 +272,15 @@ namespace TheBond.Combat.Tests
             float minX = float.MaxValue, maxX = float.MinValue;
             float end = Time.time + 4f;
             bool hit = false;
+            float hitTime = -1f;
             Vector3 hitPos = Vector3.zero;
             while (Time.time < end)
             {
                 float x = ((Vector3)Get(c, "BlockPosition")).x;
                 minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
-                if (!hit && GetInt(c, "Hits") >= 1) { hit = true; hitPos = player.transform.position; }
+                if (!hit && GetInt(c, "Hits") >= 1) { hit = true; hitTime = Time.time; }
+                // The knockback is a 0.22 s slide: measure where it left the player once it has finished.
+                if (hit && hitPos == Vector3.zero && Time.time >= hitTime + 0.3f) hitPos = player.transform.position;
                 yield return null;
             }
             Assert.Less(minX, 398.5f, "travels to one end");
@@ -322,6 +325,7 @@ namespace TheBond.Combat.Tests
             crush.Invoke(c, new object[] { to + centreOffset - Vector3.right * 4f });
             Assert.AreEqual(1, GetInt(c, "Hits"), "the crush lands");
             Assert.Less(h.CurrentHealth, before);
+            yield return WaitUntil(() => !(bool)Get(c, "IsPushing"), 1f, "the knockback slide to end");
             float moved = (float)Get(c, "LastKnockbackDistance");
             Assert.GreaterOrEqual(GetInt(c, "EdgeStops"), 1, "the shove stopped at the edge");
             Assert.Less(moved, 2.2f - 0.25f, "the full 2.2 m was not applied");
@@ -346,6 +350,7 @@ namespace TheBond.Combat.Tests
             block.position = to + centreOffset;
             crush.Invoke(c, new object[] { to + centreOffset - railDirZ * 4f });
             Assert.AreEqual(2, GetInt(c, "Hits"));
+            yield return WaitUntil(() => !(bool)Get(c, "IsPushing"), 1f, "the knockback slide to end");
             Assert.AreEqual(2.2f, (float)Get(c, "LastKnockbackDistance"), 0.15f, "full stepped knockback on open floor");
             Assert.Greater(player.transform.position.y, 49.5f);
         }

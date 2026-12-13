@@ -1,3 +1,4 @@
+using System.Collections;
 using TheBond.Shared;
 using UnityEngine;
 using UnityEngine.AI;
@@ -9,9 +10,10 @@ namespace TheBond.Combat.Hazards
     /// <see cref="PointB"/> (local offsets along the rail). The moving block is kinematic. When it runs into
     /// the player it deals <see cref="Damage"/> Physical damage (Health.TryDamage, so Dash i-frames are safe) and
     /// shoves them out along the travel direction, at most once per <see cref="HitCooldown"/>.
-    /// The shove is stepped in <see cref="KnockbackStep"/> increments and stops before any step that would
-    /// leave solid walkable ground (ground ray + NavMesh sample), so it can never throw the player off a
-    /// floor edge or bridge. The crush footprint uses the player's real CharacterController radius plus skin,
+    /// The shove is a smooth <see cref="KnockbackDuration"/> (0.22 s) EaseOutQuad slide across frames, applied in
+    /// <see cref="KnockbackStep"/> sub-steps that each must stay on solid walkable ground (ground ray + NavMesh
+    /// sample); it clamps right before an edge or wall and stops, so it can never throw the player off a floor
+    /// edge or bridge. Only one slide runs per target at a time. The crush footprint uses the player's real CharacterController radius plus skin,
     /// so contact is found before the solid gate collider depenetrates the player away.
     /// </summary>
     public class SlidingHazardBarrier : MonoBehaviour
@@ -29,6 +31,8 @@ namespace TheBond.Combat.Hazards
         [SerializeField, Min(0.05f)] float hitCooldown = 0.8f;
         [Tooltip("Knockback is applied in steps of this length; each step must land on walkable ground.")]
         [SerializeField, Min(0.05f)] float knockbackStep = 0.25f;
+        [Tooltip("The shove is a smooth slide over this many seconds (EaseOutQuad), not a one-frame snap.")]
+        [SerializeField, Min(0.02f)] float knockbackDuration = 0.22f;
         [Tooltip("Ground probe: ray cast down from 1 m above the step, this long (finds ground within ~0.6 m below the feet).")]
         [SerializeField, Min(1.05f)] float groundProbeLength = 1.6f;
         [Tooltip("NavMesh.SamplePosition radius each step must pass.")]
@@ -59,6 +63,19 @@ namespace TheBond.Combat.Hazards
         public float LastKnockbackDistance { get; private set; }
         /// <summary>How many shoves were stopped early because the next step left walkable ground.</summary>
         public int EdgeStops { get; private set; }
+        /// <summary>How many shoves were stopped early by a wall.</summary>
+        public int WallStops { get; private set; }
+        public float KnockbackDuration => knockbackDuration;
+        /// <summary>True while a knockback slide is in progress (no second push starts on the same target).</summary>
+        public bool IsPushing { get; private set; }
+        /// <summary>Knockback slides started.</summary>
+        public int Pushes { get; private set; }
+        /// <summary>Frames over which the last slide moved the target.</summary>
+        public int PushFrames { get; private set; }
+        /// <summary>Seconds the last finished slide lasted.</summary>
+        public float LastPushDuration { get; private set; }
+        Coroutine _push;
+        Transform _pushTarget;
 
         void Awake()
         {
@@ -145,29 +162,108 @@ namespace TheBond.Combat.Hazards
 
         void Shove(Transform player)
         {
+            // One push at a time: a target already sliding is not pushed again on top (pushCooldown).
+            if (IsPushing && _pushTarget == player) return;
             LastKnockbackDistance = 0f;
             Vector3 dir = Velocity; dir.y = 0f;
             if (dir.sqrMagnitude < 0.0001f) { dir = player.position - block.position; dir.y = 0f; }
             if (dir.sqrMagnitude < 0.0001f || knockback <= 0f) return;
             dir.Normalize();
+            if (_push != null) StopCoroutine(_push);
+            _pushTarget = player;
+            _push = StartCoroutine(SlidePush(player, dir));
+        }
+
+        /// <summary>
+        /// Smooth knockback: the target slides <see cref="Knockback"/> metres over <see cref="KnockbackDuration"/>
+        /// (EaseOutQuad), frame by frame. Each frame's share is applied in sub-steps of at most
+        /// <see cref="KnockbackStep"/>, and every sub-step must keep the feet (and the capsule's leading edge) over
+        /// solid NavMesh ground, so the slide stops cleanly right before a ledge or a wall instead of throwing the
+        /// player off a bridge.
+        /// </summary>
+        IEnumerator SlidePush(Transform player, Vector3 dir)
+        {
+            IsPushing = true;
+            Pushes++;
+            PushFrames = 0;
+            float started = Time.time;
+            float target = 0f, moved = 0f;
+            bool stopped = false;
+            while (!stopped && player != null)
+            {
+                float t = Mathf.Clamp01((Time.time - started) / knockbackDuration);
+                float eased = 1f - (1f - t) * (1f - t); // EaseOutQuad
+                target = knockback * eased;
+                if (target > moved + 0.0001f)
+                {
+                    PushFrames++;
+                    stopped = StepPush(player, dir, target - moved, ref moved);
+                }
+                if (t >= 1f) break;
+                yield return null;
+            }
+            LastPushDuration = Time.time - started;
+            IsPushing = false;
+            _pushTarget = null;
+            _push = null;
+        }
+
+        /// <summary>Moves <paramref name="player"/> up to <paramref name="amount"/> in safe sub-steps. Returns true when the slide must stop.</summary>
+        bool StepPush(Transform player, Vector3 dir, float amount, ref float moved)
+        {
             var cc = player.GetComponent<CharacterController>();
             bool useCc = cc != null && cc.enabled;
             // The capsule's leading edge must stay over ground too, not just its centre.
             float lead = cc != null ? cc.radius * Mathf.Max(Mathf.Abs(player.lossyScale.x), Mathf.Abs(player.lossyScale.z)) : PlayerRadius;
-            float moved = 0f;
-            while (moved < knockback - 0.0001f)
+            float done = 0f;
+            while (done < amount - 0.0001f)
             {
-                float len = Mathf.Min(knockbackStep, knockback - moved);
+                float len = Mathf.Min(knockbackStep, amount - done);
                 Vector3 candidate = player.position + dir * len;
-                if (!IsWalkable(candidate, player) || !HasGround(candidate + dir * lead, player)) { EdgeStops++; break; }
+                if (!IsWalkable(candidate, player) || !HasGround(candidate + dir * lead, player))
+                {
+                    // Clamp right before the edge: try the largest safe fraction of this sub-step, then stop.
+                    float safe = SafeFraction(player, dir, len, lead);
+                    if (safe > 0.01f) { Move(player, cc, useCc, dir * safe); LastKnockbackDistance += safe; moved += safe; }
+                    EdgeStops++;
+                    return true;
+                }
                 Vector3 from = player.position;
-                if (useCc) cc.Move(dir * len);
-                else player.position = candidate;
+                Move(player, cc, useCc, dir * len);
                 float step = FlatDistance(from, player.position);
+                done += len;
                 moved += len;
                 LastKnockbackDistance += step;
-                if (step < len * 0.2f) break; // blocked by a wall: stop pushing
+                if (step < len * 0.2f) { WallStops++; return true; } // blocked by a wall: stop pushing
             }
+            return false;
+        }
+
+        float SafeFraction(Transform player, Vector3 dir, float len, float lead)
+        {
+            float best = 0f;
+            for (int i = 1; i <= 4; i++)
+            {
+                float l = len * i / 5f;
+                Vector3 c = player.position + dir * l;
+                if (IsWalkable(c, player) && HasGround(c + dir * (lead + 0.1f), player)) best = l; else break; // conservative: stop short of the lip
+            }
+            return best;
+        }
+
+        static void Move(Transform player, CharacterController cc, bool useCc, Vector3 delta)
+        {
+            if (useCc) cc.Move(delta);
+            else player.position += delta;
+        }
+
+        void OnDisable()
+        {
+            // The slide coroutine survives the component being disabled, but not the object being deactivated.
+            if (gameObject.activeInHierarchy) return;
+            IsPushing = false;
+            _pushTarget = null;
+            _push = null;
         }
 
         static float FlatDistance(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
