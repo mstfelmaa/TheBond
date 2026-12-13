@@ -103,7 +103,7 @@ namespace TheBond.Managers
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(overlay.gameObject, gameObject.scene);
             overlay.renderMode = RenderMode.ScreenSpaceOverlay;
             overlay.sortingOrder = 11;
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = UiFont.Load();
             for (int i = 0; i < Capacity; i++)
             {
                 var node = new GameObject("Number", typeof(RectTransform));

@@ -291,14 +291,15 @@ namespace TheBond.Managers
         // ------------------------------------------------------------------ Layout
         void BuildRunHud(RectTransform root)
         {
-            // Top-right, under the threats panel: run RAM and saved CPU.
-            RectTransform economy = Box("Run Economy", root, new Vector2(1f, 1f), new Vector2(-28f, -140f), new Vector2(300f, 100f));
+            // Top-right, under the threats panel: run RAM and saved CPU. Tight 140 px box: icon at the left edge,
+            // number right-aligned beside it.
+            RectTransform economy = Box("Run Economy", root, new Vector2(1f, 1f), new Vector2(-28f, -140f), new Vector2(140f, 100f));
             Frame(economy, Obsidian, Hairline, Border);
             // Icon + number only: [chip] 12 and [processor] 4.
             ramIcon = EconomyIcon(economy, "RAM Icon", HudIconFactory.Icon.Ram, -10f, RamCyan);
             cpuIcon = EconomyIcon(economy, "CPU Icon", HudIconFactory.Icon.Cpu, -54f, CpuGold);
-            ramText = Crisp(Label("RAM", economy, "0", 30, RamCyan, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(150f, 36f), right: true));
-            cpuText = Crisp(Label("CPU", economy, "0", 30, CpuGold, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(150f, 36f), right: true));
+            ramText = EconomyValue(Crisp(Label("RAM", economy, "0", 30, RamCyan, TextAnchor.MiddleRight, new Vector2(-16f, -10f), new Vector2(68f, 36f), right: true)));
+            cpuText = EconomyValue(Crisp(Label("CPU", economy, "0", 30, CpuGold, TextAnchor.MiddleRight, new Vector2(-16f, -54f), new Vector2(68f, 36f), right: true)));
 
             // Bottom-left, clear of the ability bar: weapon slots.
             RectTransform weapons = Box("Weapon Slots", root, new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(456f, 90f));
@@ -315,7 +316,7 @@ namespace TheBond.Managers
             onboardingGroup = strip.gameObject.AddComponent<CanvasGroup>();
             onboardingGroup.blocksRaycasts = false;
             onboardingGroup.interactable = false;
-            onboardingText = Crisp(Label("Controls", strip, "WASD MOVE  ·  MOUSE AIM  ·  LMB FIRE\nRMB RAIL  ·  SPACE DASH  ·  Q BOND SYNC\n1 / 2 / 3 WEAPON  ·  E TERMINAL  ·  ESC PAUSE",
+            onboardingText = Crisp(Label("Controls", strip, "WASD MOVE  ·  MOUSE AIM  ·  LMB FIRE\nRMB SKILL  ·  SHIFT / SPACE DASH  ·  Q BOND SYNC\n1/2/3 / SCROLL WEAPON  ·  ESC PAUSE",
                 22, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true));
             Stretch(onboardingText.rectTransform, strip);
             onboardingText.lineSpacing = 1.1f;
@@ -326,9 +327,18 @@ namespace TheBond.Managers
             cueRoot = Stretch(new GameObject("World Cues", typeof(RectTransform)).GetComponent<RectTransform>(), root);
         }
 
+        /// <summary>Big counts (4+ digits) shrink instead of running into the icon.</summary>
+        static Text EconomyValue(Text text)
+        {
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = MinFontSize;
+            text.resizeTextMaxSize = 30;
+            return text;
+        }
+
         Image EconomyIcon(RectTransform parent, string name, HudIconFactory.Icon icon, float y, Color color)
         {
-            RectTransform rect = Box(name, parent, new Vector2(1f, 1f), new Vector2(-176f, y), new Vector2(36f, 36f));
+            RectTransform rect = Box(name, parent, new Vector2(0f, 1f), new Vector2(16f, y), new Vector2(36f, 36f));
             Image image = AddImage(rect.gameObject, color);
             image.sprite = HudIconFactory.Get(icon);
             image.preserveAspect = true;
@@ -435,7 +445,7 @@ namespace TheBond.Managers
 
         void BuildPauseMenu(RectTransform root)
         {
-            const float w = 1280f, h = 800f, col = 660f, colRight = 500f;
+            const float w = 1360f, h = 800f, col = 700f, colRight = 500f;   // Electrolize: the widest briefing line needs ~520 px
             pauseMenu = Stretch(new GameObject("Pause Menu", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
             AddImage(pauseMenu, new Color(0.01f, 0.012f, 0.02f, 0.78f));
             RectTransform card = Box("Card", (RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
@@ -454,7 +464,7 @@ namespace TheBond.Managers
             Button display = MakeButton(card, "Pause Display Button", new Vector2(430f, -88f), new Vector2(300f, 44f), 22, top: true, out pauseDisplayLabel);
             display.onClick.AddListener(TogglePauseFullscreen);
             RefreshPauseDisplayLabel();
-            RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(80f, -140f), new Vector2(2f, 520f));
+            RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(100f, -140f), new Vector2(2f, 520f));
             divider.pivot = new Vector2(0.5f, 1f);
             AddImage(divider.gameObject, new Color(Hairline.r, Hairline.g, Hairline.b, 0.35f)).raycastTarget = false;
 
@@ -537,7 +547,6 @@ namespace TheBond.Managers
             Row("SPACE / SHIFT", "Dash  ·  near partner: Soul Dash");
             Row("Q", "Bond Sync — synced partner strike");
             Row("1 / 2 / 3", "Switch weapon  ·  SCROLL cycles");
-            Row("E", "Buff terminal / memory fragment");
             Row("ESC", "Resume");
             pauseKeys.text = keys.ToString();
             pauseActions.supportRichText = true;

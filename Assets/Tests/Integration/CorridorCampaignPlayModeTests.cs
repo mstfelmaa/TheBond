@@ -610,7 +610,7 @@ namespace TheBond.Integration.Tests
             Assert.IsTrue((bool)Get(menu, "ControlsVisible"));
             string overlayText = string.Join(" ", GameObject.Find("Controls Overlay").GetComponentsInChildren<UnityEngine.UI.Text>().Select(t => t.text));
             foreach (string key in new[] { "WASD", "Move", "MOUSE", "Aim", "LMB", "Primary Fire", "RMB", "Rail Piercer",
-                         "SPACE / SHIFT", "Dash", "Q", "Bond Sync", "1 / 2 / 3", "Switch Weapon", "E", "Terminal", "ESC", "Pause" })
+                         "SPACE / SHIFT", "Dash", "Q", "Bond Sync", "1 / 2 / 3", "Switch Weapon", "ESC", "Pause" })
                 StringAssert.Contains(key, overlayText);
 
             // The table is laid out by layout groups: rows never overlap and key / action cells sit side by side.
@@ -619,7 +619,7 @@ namespace TheBond.Integration.Tests
             Assert.IsNotNull(table.GetComponent<UnityEngine.UI.VerticalLayoutGroup>());
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(table);
             Rect[] rows = table.Cast<RectTransform>().Select(WorldRect).ToArray();
-            Assert.AreEqual(9, rows.Length, "one row per control");
+            Assert.AreEqual(8, rows.Length, "one row per control");
             for (int i = 0; i < rows.Length; i++)
             {
                 for (int j = i + 1; j < rows.Length; j++)

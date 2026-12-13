@@ -34,7 +34,7 @@ namespace TheBond.Managers
             overlay.anchorMin = Vector2.zero;
             overlay.anchorMax = Vector2.one;
             overlay.sizeDelta = Vector2.zero;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UiFont.Load();
         }
 
         void OnDisable() => HideAfter(0);

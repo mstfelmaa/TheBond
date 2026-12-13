@@ -227,7 +227,7 @@ namespace TheBond.Managers
         void Awake()
         {
             Time.timeScale = 1f;   // a fresh arena never starts frozen, whatever the last scene left behind
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UiFont.Load();
             BuildCanvas();
             EnsureEventSystem();
         }
@@ -855,7 +855,7 @@ namespace TheBond.Managers
             operativeShieldBar = operativeShieldFill.parent.gameObject;
             operativeShieldBar.GetComponent<Image>().color = new Color(1f, 0.82f, 0.4f, 0.28f);
             operativeShieldBar.SetActive(false);
-            healthText = Crisp(Label("HP Value", status, "", 28, Color.white, TextAnchor.MiddleRight, new Vector2(-18f, -50f), new Vector2(130f, 36f), right: true));
+            healthText = Crisp(Label("HP Value", status, "", 26, Color.white, TextAnchor.MiddleRight, new Vector2(-18f, -50f), new Vector2(156f, 36f), right: true));   // 26 px: "205 / 205" clears the HP bar
             StatusIcon(status, "Bond Icon", HudIconFactory.Icon.Bond, new Vector2(18f, -100f), Cyan);
             bondFill = Bar(status, "Bond Bar", new Vector2(58f, -112f), 270f, 8f, Cyan, out bondFillImage);
             foreach (float tick in new[] { 0.35f, 0.65f })
@@ -877,12 +877,13 @@ namespace TheBond.Managers
             bossGroup = boss.gameObject;
             bossGroup.SetActive(false);
 
-            RectTransform comms = Box("Comms Banner", root, new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(720f, 80f));
+            // 900 px wide: the longest Electrolize comms line still fits on one line at 22 px.
+            RectTransform comms = Box("Comms Banner", root, new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(900f, 80f));
             Frame(comms, Obsidian, Hairline, Border);
             RectTransform commsAccent = Box("Accent", comms, new Vector2(0f, 1f), Vector2.zero, new Vector2(6f, 80f));
             AddImage(commsAccent.gameObject, Cyan).raycastTarget = false;
-            commsChannel = Crisp(Label("Channel", comms, "", 22, Cyan, TextAnchor.MiddleLeft, new Vector2(22f, -6f), new Vector2(680f, 28f)));
-            commsText = Crisp(Label("Line", comms, "", 28, OperativeText, TextAnchor.MiddleLeft, new Vector2(22f, -36f), new Vector2(686f, 38f)));
+            commsChannel = Crisp(Label("Channel", comms, "", 22, Cyan, TextAnchor.MiddleLeft, new Vector2(22f, -6f), new Vector2(860f, 28f)));
+            commsText = Crisp(Label("Line", comms, "", 28, OperativeText, TextAnchor.MiddleLeft, new Vector2(22f, -36f), new Vector2(866f, 38f)));
             commsText.resizeTextForBestFit = true;
             commsText.resizeTextMinSize = 22;
             commsText.resizeTextMaxSize = 28;
@@ -891,10 +892,11 @@ namespace TheBond.Managers
             commsGroup.SetActive(false);
 
             // Top-right: threats.
-            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(300f, 100f));
+            // Tight 215 px box with 16 px padding: "PHYSICAL  9" / "DIGITAL  7" fill it without dead space.
+            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(215f, 100f));
             Frame(threats, Obsidian, Hairline, Border);
-            physicalText = Crisp(Label("Physical", threats, "", 28, Amber, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(270f, 36f), right: true));
-            digitalText = Crisp(Label("Digital", threats, "", 28, Purple, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(270f, 36f), right: true));
+            physicalText = Crisp(Label("Physical", threats, "", 28, Amber, TextAnchor.MiddleRight, new Vector2(-16f, -10f), new Vector2(183f, 36f), right: true));
+            digitalText = Crisp(Label("Digital", threats, "", 28, Purple, TextAnchor.MiddleRight, new Vector2(-16f, -54f), new Vector2(183f, 36f), right: true));
 
             // Bottom-centre: ability bar.
             RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(3f * SlotWidth + 2f * SlotGap, SlotHeight));
