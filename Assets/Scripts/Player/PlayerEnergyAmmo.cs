@@ -15,6 +15,8 @@ namespace TheBond.Player
     {
         [SerializeField] private PlayerSoulLink soulLink;
         [SerializeField] private Health health;
+        [Tooltip("Optional; Soul Magnet speeds up regen. Leave empty to use one on this object.")]
+        [SerializeField] private PlayerStats stats;
 
         [SerializeField, Min(1f)] private float maxAmmo = 16f;
         [SerializeField, Min(0f)] private float handgunCost = 2f;
@@ -45,7 +47,9 @@ namespace TheBond.Player
         public float RegenNear => regenNear;
         public float RegenFar => regenFar;
         /// <summary>Current regeneration rate per second.</summary>
-        public float CurrentRegenRate => IsNearPartner ? regenNear : regenFar;
+        public float CurrentRegenRate => (IsNearPartner ? regenNear : regenFar) * RegenMultiplier;
+        /// <summary>Regen multiplier from Soul Magnet (+25% / +45% / +70%), 1 without it.</summary>
+        public float RegenMultiplier => stats != null ? PlayerUpgradeLevels.SoulMagnetRegen(stats.LevelOf(PlayerUpgradeRun.SoulMagnet)) : 1f;
         public int DryFireCount { get; private set; }
 
         /// <summary>Raised when the ammo value changes (HUD).</summary>
@@ -57,6 +61,7 @@ namespace TheBond.Player
         {
             if (soulLink == null) soulLink = GetComponent<PlayerSoulLink>();
             if (health == null) health = GetComponent<Health>();
+            if (stats == null) stats = GetComponent<PlayerStats>();
             EnsureInitialized();
         }
 

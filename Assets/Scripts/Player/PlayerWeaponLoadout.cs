@@ -11,6 +11,8 @@ namespace TheBond.Player
     /// Switching sets PlayerShooter's weapon, shows that weapon's model in the hand socket (one model active at a
     /// time), moves the muzzle to the model's barrel and hides the aim laser for the blade. The weapon also picks the
     /// right-click skill (PlayerAltFire): Handgun Rail Piercer, Shotgun Concussion Blast, Blade Whirlwind Plasma Slash.
+    /// The mouse wheel cycles the unlocked weapons (up = next, down = previous, wrapping, locked ones skipped) with a
+    /// short debounce so one notch moves exactly one weapon; it is ignored while paused (timeScale 0) or dead.
     /// </summary>
     [DefaultExecutionOrder(-10)] // before PlayerShooter/HUD read the weapon
     public class PlayerWeaponLoadout : MonoBehaviour
@@ -36,11 +38,22 @@ namespace TheBond.Player
         [SerializeField] private InputAction handgunAction = new InputAction("Weapon1", InputActionType.Button, "<Keyboard>/1");
         [SerializeField] private InputAction shotgunAction = new InputAction("Weapon2", InputActionType.Button, "<Keyboard>/2");
         [SerializeField] private InputAction bladeAction = new InputAction("Weapon3", InputActionType.Button, "<Keyboard>/3");
+        [Tooltip("Mouse wheel (value, y): > 0 = next weapon, < 0 = previous.")]
+        [SerializeField] private InputAction scrollAction = new InputAction("WeaponScroll", InputActionType.Value, "<Mouse>/scroll/y");
+        [Tooltip("Minimum seconds (unscaled) between two wheel switches.")]
+        [SerializeField, Min(0f)] private float scrollDebounce = 0.12f;
+        [Tooltip("Wheel values smaller than this are ignored (trackpad jitter).")]
+        [SerializeField, Min(0f)] private float scrollDeadZone = 0.01f;
+
+        private static readonly WeaponId[] Order = { WeaponId.Handgun, WeaponId.Shotgun, WeaponId.MeleeBlade };
+        private float nextScrollTime = float.NegativeInfinity;
 
         public WeaponId CurrentWeapon { get; private set; } = WeaponId.Handgun;
         /// <summary>The hand model shown for the current weapon (may be null if unassigned).</summary>
         public GameObject ActiveModel => ModelFor(CurrentWeapon);
         public int SwitchCount { get; private set; }
+        /// <summary>Seconds (unscaled) between two wheel switches.</summary>
+        public float ScrollDebounce => scrollDebounce;
         /// <summary>Right-click skill of the current weapon (Rail Piercer / Concussion Blast / Whirlwind Plasma Slash).</summary>
         public AltSkill CurrentAltSkill => PlayerAltFire.SkillFor(CurrentWeapon);
         /// <summary>HUD label for a weapon's right-click skill.</summary>
@@ -59,18 +72,19 @@ namespace TheBond.Player
             if (handgunAction.bindings.Count == 0) handgunAction.AddBinding("<Keyboard>/1");
             if (shotgunAction.bindings.Count == 0) shotgunAction.AddBinding("<Keyboard>/2");
             if (bladeAction.bindings.Count == 0) bladeAction.AddBinding("<Keyboard>/3");
+            if (scrollAction.bindings.Count == 0) scrollAction.AddBinding("<Mouse>/scroll/y");
         }
 
         private void OnEnable()
         {
-            handgunAction.Enable(); shotgunAction.Enable(); bladeAction.Enable();
+            handgunAction.Enable(); shotgunAction.Enable(); bladeAction.Enable(); scrollAction.Enable();
             RunEconomy.WeaponChanged += HandleEconomyWeapon;
             Apply(RunEconomy.EquippedWeapon, force: true);
         }
 
         private void OnDisable()
         {
-            handgunAction.Disable(); shotgunAction.Disable(); bladeAction.Disable();
+            handgunAction.Disable(); shotgunAction.Disable(); bladeAction.Disable(); scrollAction.Disable();
             RunEconomy.WeaponChanged -= HandleEconomyWeapon;
         }
 
@@ -79,7 +93,40 @@ namespace TheBond.Player
             if (handgunAction.WasPressedThisFrame()) TrySelect(WeaponId.Handgun);
             else if (shotgunAction.WasPressedThisFrame()) TrySelect(WeaponId.Shotgun);
             else if (bladeAction.WasPressedThisFrame()) TrySelect(WeaponId.MeleeBlade);
+            else
+            {
+                float wheel = scrollAction.ReadValue<float>();
+                if (Mathf.Abs(wheel) > scrollDeadZone) TryCycleWeapon(wheel > 0f ? 1 : -1);
+            }
         }
+
+        /// <summary>
+        /// Mouse-wheel step: moves <paramref name="step"/>'s sign one unlocked weapon forward (+) or back (-) in
+        /// Handgun -> Shotgun -> Melee Blade order, wrapping and skipping locked weapons. False while paused
+        /// (timeScale 0), dead, inside the debounce window, for step 0, or when no other weapon is unlocked.
+        /// </summary>
+        public bool TryCycleWeapon(int step)
+        {
+            if (step == 0 || Time.timeScale <= 0f) return false;
+            if (health != null && health.IsDead) return false;
+            float now = Time.unscaledTime;
+            if (now < nextScrollTime) return false;
+            int dir = step > 0 ? 1 : -1;
+            int start = Array.IndexOf(Order, CurrentWeapon);
+            if (start < 0) start = 0;
+            for (int i = 1; i < Order.Length; i++)
+            {
+                WeaponId candidate = Order[((start + dir * i) % Order.Length + Order.Length) % Order.Length];
+                if (!RunEconomy.IsWeaponUnlocked(candidate)) continue;
+                if (!TrySelect(candidate)) return false;
+                nextScrollTime = now + scrollDebounce;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Clears the wheel debounce (tests / tools).</summary>
+        public void ResetScrollDebounce() => nextScrollTime = float.NegativeInfinity;
 
         /// <summary>Quick switch (keys 1/2/3). Equips through RunEconomy; false if locked or the player is dead.</summary>
         public bool TrySelect(WeaponId weapon)

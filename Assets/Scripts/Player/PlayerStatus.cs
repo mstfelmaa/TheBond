@@ -73,31 +73,46 @@ namespace TheBond.Player
         // Offense
         public static StatusEffect RicochetRounds => new StatusEffect(PlayerUpgradeRun.RicochetRounds, "RICOCHET ROUNDS", false, Gold);
         public static StatusEffect PiercingRail => new StatusEffect(PlayerUpgradeRun.PiercingRail, "PIERCING RAIL", false, Gold);
-        public static StatusEffect OverclockedCadence => new StatusEffect(PlayerUpgradeRun.OverclockedCadence, "OVERCLOCKED CADENCE", false, Gold, fireRate: 1.3f);
+        public static StatusEffect OverclockedCadence => new StatusEffect(PlayerUpgradeRun.OverclockedCadence, "OVERCLOCKED CADENCE", false, Gold, fireRate: 1.25f);
         public static StatusEffect VolatileImpact => new StatusEffect(PlayerUpgradeRun.VolatileImpact, "VOLATILE IMPACT", false, Amber);
         // Mobility / defense
-        public static StatusEffect PhaseDash => new StatusEffect(PlayerUpgradeRun.PhaseDash, "PHASE DASH", false, Cyan, dashCooldown: 0.65f);
-        public static StatusEffect KineticPlating => new StatusEffect(PlayerUpgradeRun.KineticPlating, "KINETIC PLATING", false, Gold, maxHealthBonus: 35f);
+        public static StatusEffect PhaseDash => new StatusEffect(PlayerUpgradeRun.PhaseDash, "PHASE DASH", false, Cyan, dashCooldown: 0.7f);
+        public static StatusEffect KineticPlating => new StatusEffect(PlayerUpgradeRun.KineticPlating, "KINETIC PLATING", false, Gold, maxHealthBonus: 30f);
         public static StatusEffect AdrenalineLoop => new StatusEffect(PlayerUpgradeRun.AdrenalineLoop, "ADRENALINE LOOP", false, Amber);
         // Partner / Bond (registered for COMBAT/Integration queries; no player multipliers)
         public static StatusEffect TwinBeam => new StatusEffect(PlayerUpgradeRun.TwinBeam, "TWIN BEAM", false, Cyan);
         public static StatusEffect ResonanceCapacitor => new StatusEffect(PlayerUpgradeRun.ResonanceCapacitor, "RESONANCE CAPACITOR", false, Cyan);
         public static StatusEffect TetherSiphon => new StatusEffect(PlayerUpgradeRun.TetherSiphon, "TETHER SIPHON", false, Cyan);
+        // Build-defining (level values in PlayerUpgradeLevels; multipliers here are Lv 1)
+        public static readonly Color Frost = new Color(0.55f, 0.85f, 1f);
+        public static StatusEffect FrostRounds => new StatusEffect(PlayerUpgradeRun.FrostRounds, "FROST ROUNDS", false, Frost);
+        public static StatusEffect VampiricEdge => new StatusEffect(PlayerUpgradeRun.VampiricEdge, "VAMPIRIC EDGE", false, new Color(1f, 0.25f, 0.3f));
+        public static StatusEffect OverloadShield => new StatusEffect(PlayerUpgradeRun.OverloadShield, "OVERLOAD SHIELD", false, Gold);
+        public static StatusEffect SoulMagnet => new StatusEffect(PlayerUpgradeRun.SoulMagnet, "SOUL MAGNET", false, Cyan);
+        public static StatusEffect HeavyCaliber => new StatusEffect(PlayerUpgradeRun.HeavyCaliber, "HEAVY CALIBER", false, Amber, damage: 1.18f);
 
         // ---------- timed statuses raised by player systems ----------
         /// <summary>Brief move-speed surge granted on a kill while AdrenalineLoop is active.</summary>
-        public static StatusEffect AdrenalineSurge => new StatusEffect("adrenaline_surge", "ADRENALINE", false, Amber, moveSpeed: 1.35f, duration: 2f);
+        public static StatusEffect AdrenalineSurge => AdrenalineSurgeAt(1);
+        /// <summary>The kill surge at an AdrenalineLoop level (2 / 3 / 4 s, stronger speed bonus).</summary>
+        public static StatusEffect AdrenalineSurgeAt(int level)
+        {
+            level = Mathf.Clamp(level, 1, PlayerUpgradeRun.MaxLevel);
+            return new StatusEffect("adrenaline_surge", "ADRENALINE", false, Amber,
+                moveSpeed: PlayerUpgradeLevels.AdrenalineSpeed(level), duration: PlayerUpgradeLevels.AdrenalineDuration(level));
+        }
         /// <summary>Bond Sync overdrive at Mid/High Bond.</summary>
         public static StatusEffect SyncOverdrive => new StatusEffect("sync_overdrive", "SYNC OVERDRIVE", false, Cyan, damage: 1.3f, fireRate: 1.3f, moveSpeed: 1.15f, duration: 6f);
         /// <summary>Bond Sync overdrive at Low Bond: the Operative fights alone, harder.</summary>
         public static StatusEffect ColdProtocol => new StatusEffect("cold_protocol", "COLD PROTOCOL", false, Amber, damage: 1.6f, fireRate: 1.3f, moveSpeed: 1.15f, duration: 6f);
 
-        /// <summary>All ten catalog upgrades, in catalog order (offense, mobility/defense, partner/Bond).</summary>
+        /// <summary>All fifteen catalog upgrades, in catalog order (offense, mobility/defense, partner/Bond, builds).</summary>
         public static IReadOnlyList<StatusEffect> Catalog => new[]
         {
             RicochetRounds, PiercingRail, OverclockedCadence, VolatileImpact,
             PhaseDash, KineticPlating, AdrenalineLoop,
             TwinBeam, ResonanceCapacitor, TetherSiphon,
+            FrostRounds, VampiricEdge, OverloadShield, SoulMagnet, HeavyCaliber,
         };
 
         /// <summary>Catalog upgrade by Id; false if the Id is not in the catalog.</summary>

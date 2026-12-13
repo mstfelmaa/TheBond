@@ -102,6 +102,7 @@ namespace TheBond.Player
         public bool Deal(Health target, float damage, DamageDomain domain, Vector3 point, PlayerDamageSource source)
         {
             if (target == null) return false;
+            damage *= OutgoingMultiplierFor(target, source);
             bool wasAlive = !target.IsDead;
             if (!target.TryDamage(damage, domain)) return false;
             ReportHit(target, damage, point, source, wasAlive && target.IsDead);
@@ -115,10 +116,24 @@ namespace TheBond.Player
         public bool DealAnyDomain(Health target, float damage, Vector3 point, PlayerDamageSource source)
         {
             if (target == null) return false;
+            damage *= OutgoingMultiplierFor(target, source);
             bool wasAlive = !target.IsDead;
             if (!target.TryDamageAnyDomain(damage)) return false;
             ReportHit(target, damage, point, source, wasAlive && target.IsDead);
             return true;
+        }
+
+        /// <summary>
+        /// Optional per-target damage multiplier applied by <see cref="Deal"/> / <see cref="DealAnyDomain"/> before the
+        /// hit (e.g. Frost Rounds Lv 3 against chilled targets). Non-positive or invalid results count as 1.
+        /// </summary>
+        public Func<Health, PlayerDamageSource, float> OutgoingDamageMultiplier { get; set; }
+
+        private float OutgoingMultiplierFor(Health target, PlayerDamageSource source)
+        {
+            if (OutgoingDamageMultiplier == null) return 1f;
+            float m = OutgoingDamageMultiplier(target, source);
+            return m > 0f && !float.IsInfinity(m) ? m : 1f;
         }
 
         /// <summary>Reports a hit that was already applied (killed = this hit killed the target).</summary>

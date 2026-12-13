@@ -209,7 +209,7 @@ namespace TheBond.Tests.Core
 
             Assert.AreEqual(WeaponId.Shotgun, shooter.CurrentWeapon, "loadout equips RunEconomy.EquippedWeapon");
             Assert.AreEqual(10f, shooter.EffectivePelletDamage, 1e-4f);
-            Assert.AreEqual(0.62f / 1.3f, shooter.EffectiveFireInterval, 1e-4f, "OverclockedCadence shortens the shotgun cooldown");
+            Assert.AreEqual(0.62f / 1.25f, shooter.EffectiveFireInterval, 1e-4f, "OverclockedCadence shortens the shotgun cooldown");
 
             PlayerProjectile centre = shooter.TryFire();
             Assert.IsNotNull(centre);

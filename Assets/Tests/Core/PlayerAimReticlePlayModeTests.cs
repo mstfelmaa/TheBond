@@ -270,10 +270,16 @@ namespace TheBond.Tests.Core
             Assert.IsNotNull(cyan, "cyan spinning trail");
             Assert.IsNotNull(gold, "gold spinning trail");
             Assert.IsNotNull(GameObject.Find("VFX_WhirlwindRing"));
-            float cyan0 = cyan.transform.eulerAngles.y, gold0 = gold.transform.eulerAngles.y;
-            yield return Frames(3);
-            float dc = Mathf.DeltaAngle(cyan0, cyan.transform.eulerAngles.y);
-            float dg = Mathf.DeltaAngle(gold0, gold.transform.eulerAngles.y);
+            // Sum per-frame deltas: at 1080 deg/s a slow frame can pass 180 deg, which a single wrap-around delta misreads.
+            float dc = 0f, dg = 0f;
+            for (int f = 0; f < 3; f++)
+            {
+                float c0 = cyan.transform.eulerAngles.y, g0 = gold.transform.eulerAngles.y;
+                yield return null;
+                if (cyan == null || gold == null) break;
+                dc += Mathf.DeltaAngle(c0, cyan.transform.eulerAngles.y);
+                dg += Mathf.DeltaAngle(g0, gold.transform.eulerAngles.y);
+            }
             Assert.Greater(Mathf.Abs(dc), 1f, "the cyan trail spins");
             Assert.Greater(Mathf.Abs(dg), 1f, "the gold trail spins");
             Assert.Less(Mathf.Sign(dc) * Mathf.Sign(dg), 0f, "in opposite directions");

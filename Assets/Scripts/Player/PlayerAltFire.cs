@@ -167,6 +167,12 @@ namespace TheBond.Player
         public WhirlwindSlash LastWhirlwind { get; private set; }
 
         private float DamageMultiplier => stats != null ? stats.DamageMultiplier : 1f;
+        // Heavy Caliber: longer knockback and a bigger stagger impulse.
+        private float ImpactMultiplier => stats != null ? PlayerUpgradeLevels.HeavyCaliberImpact(stats.LevelOf(PlayerUpgradeRun.HeavyCaliber)) : 1f;
+        /// <summary>Concussion knockback distance after Heavy Caliber.</summary>
+        public float EffectiveKnockbackDistance => knockbackDistance * ImpactMultiplier;
+        /// <summary>Concussion targets skipped for knockback because they report IsKnockbackImmune.</summary>
+        public int KnockbackImmuneSkips { get; private set; }
 
         /// <summary>Raised after each rail shot.</summary>
         public event Action<RailShot> Fired;
@@ -302,7 +308,7 @@ namespace TheBond.Player
                 hitCount++;
                 if (target.IsDead) continue;
 
-                float extra = dmg * (staggerImpulseMultiplier - 1f) / staggerReferenceDamage;
+                float extra = dmg * (staggerImpulseMultiplier * ImpactMultiplier - 1f) / staggerReferenceDamage;
                 if (extra > 0f)
                 {
                     // BossStagger (Combat) exposes AddStagger(float); a message keeps Player free of a Combat dependency.
@@ -313,6 +319,8 @@ namespace TheBond.Player
 
                 Vector3 push = target.transform.position - centre; push.y = 0f;
                 if (push.sqrMagnitude < 0.0001f) push = dir;
+                // Damage and VFX still land; an IsKnockbackImmune target just is not moved.
+                if (PlayerKnockbackImmunity.IsImmune(target)) { KnockbackImmuneSkips++; continue; }
                 if (knockbackDistance > 0f && TryKnockBack(target, push.normalized)) knocked++;
             }
 
@@ -342,11 +350,11 @@ namespace TheBond.Player
             Rigidbody body = target.GetComponent<Rigidbody>();
             if (body != null && !body.isKinematic)
             {
-                body.AddForce(direction * (knockbackDistance / knockbackDuration), ForceMode.VelocityChange);
+                body.AddForce(direction * (EffectiveKnockbackDistance / knockbackDuration), ForceMode.VelocityChange);
                 return true;
             }
             if (!IsMobile(go)) return false;
-            PlayerKnockback.Apply(target.transform, direction, knockbackDistance, knockbackDuration);
+            PlayerKnockback.Apply(target.transform, direction, EffectiveKnockbackDistance, knockbackDuration);
             return true;
         }
 

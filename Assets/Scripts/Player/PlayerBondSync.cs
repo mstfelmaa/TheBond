@@ -89,11 +89,17 @@ namespace TheBond.Player
             Tier = BondValue < LowBelow ? BondSyncTier.Low : BondValue < HighFrom ? BondSyncTier.Mid : BondSyncTier.High;
         }
 
-        /// <summary>Adds charge (0..1 scale), e.g. from partner kills. Clamped to 1.</summary>
+        /// <summary>Resonance Capacitor level scaling for charge gain (Lv 2 x1.25, Lv 3 x1.5; Lv 1 and none = 1).</summary>
+        public float ChargeRateMultiplier => PlayerUpgradeLevels.ResonanceSyncRateMultiplier(ResonanceLevel);
+        /// <summary>Resonance Capacitor level scaling for the Q pulse radius (Lv 2 x1.2, Lv 3 x1.4).</summary>
+        public float PulseRadius => pulseRadius * PlayerUpgradeLevels.ResonanceRadiusMultiplier(ResonanceLevel);
+        private int ResonanceLevel => stats != null ? stats.LevelOf(PlayerUpgradeRun.ResonanceCapacitor) : PlayerUpgradeRun.GetLevel(PlayerUpgradeRun.ResonanceCapacitor);
+
+        /// <summary>Adds charge (0..1 scale), e.g. from partner kills, times <see cref="ChargeRateMultiplier"/>. Clamped to 1.</summary>
         public void AddCharge(float amount)
         {
             if (!(amount > 0f) || charge >= 1f) return;
-            charge = Mathf.Min(1f, charge + amount);
+            charge = Mathf.Min(1f, charge + amount * ChargeRateMultiplier);
             ChargeChanged?.Invoke(charge);
         }
 
@@ -112,7 +118,7 @@ namespace TheBond.Player
             bool high = Tier == BondSyncTier.High;
             if (high && health != null) health.TryHeal(highBondHeal);
             PlayerVfx.Ring("VFX_BondSyncPulse", pulseMaterial, Tier == BondSyncTier.Low ? coldColor : pulseColor,
-                transform.position, pulseRadius, high ? 0.22f : 0.14f, 0.45f);
+                transform.position, PulseRadius, high ? 0.22f : 0.14f, 0.45f);
 
             SyncTriggered?.Invoke(Tier);
             return true;
