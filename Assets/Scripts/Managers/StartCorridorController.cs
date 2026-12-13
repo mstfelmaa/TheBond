@@ -16,7 +16,7 @@ namespace TheBond.Managers
     public class StartCorridorController : MonoBehaviour
     {
         public const string HeaderTitle = "AWAKENING CHAMBER";
-        public const string HeaderHint = "PROCEED THROUGH THE CORRIDOR → SECTOR 01";
+        public const string HeaderHint = "PROCEED THROUGH THE CORRIDOR -> SECTOR 01";
         public const string MenuHint = "[ESC] MAIN MENU";
         public const float FallLimit = -1.5f;
         const float FadeSeconds = 0.3f;
@@ -149,7 +149,7 @@ namespace TheBond.Managers
 
         void BuildHud()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = UiFont.Load();
             var canvasObject = new GameObject("Corridor HUD", typeof(RectTransform));
             canvasObject.transform.SetParent(transform, false);
             var canvas = canvasObject.AddComponent<Canvas>();

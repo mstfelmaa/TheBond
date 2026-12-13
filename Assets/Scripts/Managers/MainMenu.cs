@@ -95,7 +95,7 @@ namespace TheBond.Managers
         {
             Time.timeScale = 1f;
             GameDisplaySettings.ApplySaved();
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UiFont.Load();
             BuildCanvas();
             if (FindAnyObjectByType<EventSystem>() == null)
             {

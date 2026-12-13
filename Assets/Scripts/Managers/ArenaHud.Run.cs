@@ -435,7 +435,7 @@ namespace TheBond.Managers
 
         void BuildPauseMenu(RectTransform root)
         {
-            const float w = 1280f, h = 800f, col = 660f, colRight = 500f;
+            const float w = 1360f, h = 800f, col = 700f, colRight = 500f;   // Electrolize: the widest briefing line needs ~520 px
             pauseMenu = Stretch(new GameObject("Pause Menu", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
             AddImage(pauseMenu, new Color(0.01f, 0.012f, 0.02f, 0.78f));
             RectTransform card = Box("Card", (RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
@@ -454,7 +454,7 @@ namespace TheBond.Managers
             Button display = MakeButton(card, "Pause Display Button", new Vector2(430f, -88f), new Vector2(300f, 44f), 22, top: true, out pauseDisplayLabel);
             display.onClick.AddListener(TogglePauseFullscreen);
             RefreshPauseDisplayLabel();
-            RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(80f, -140f), new Vector2(2f, 520f));
+            RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(100f, -140f), new Vector2(2f, 520f));
             divider.pivot = new Vector2(0.5f, 1f);
             AddImage(divider.gameObject, new Color(Hairline.r, Hairline.g, Hairline.b, 0.35f)).raycastTarget = false;
 
