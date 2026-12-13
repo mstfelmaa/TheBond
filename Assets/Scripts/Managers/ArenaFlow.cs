@@ -139,6 +139,8 @@ namespace TheBond.Managers
             // Every sector starts with Last Stand available again (CORE: PlayerLastStand.ResetLastStand).
             if (player != null && player.TryGetComponent(out PlayerLastStand lastStand)) lastStand.ResetLastStand();
             ApplyCarriedHealth();
+            // The buffs this sector was entered with: dying or restarting rolls back to them.
+            if (!NarrativeRun.HasSectorBuffCheckpoint) NarrativeRun.SaveSectorBuffCheckpoint();
             hud = GetComponent<ArenaHud>();
             if (player != null)
             {
@@ -286,6 +288,8 @@ namespace TheBond.Managers
             if (player == null || player.IsDead)
             {
                 gameOver = true;
+                // Death strips only what this sector gave (picks and level-ups); earlier sectors' buffs stay.
+                NarrativeRun.RestoreSectorBuffCheckpoint();
                 GameOver?.Invoke();
                 return;
             }
@@ -304,8 +308,13 @@ namespace TheBond.Managers
         {
             if (string.IsNullOrEmpty(nextScene)) return;
             if (finalSector) NarrativeRun.ResetRun();
-            else if (player != null && !player.IsDead)
-                NarrativeRun.SavedOperativeHealth = Mathf.Min(player.MaxHealth, player.CurrentHealth + SectorRecovery);
+            else
+            {
+                if (player != null && !player.IsDead)
+                    NarrativeRun.SavedOperativeHealth = Mathf.Min(player.MaxHealth, player.CurrentHealth + SectorRecovery);
+                // Bank this cleared sector's buffs for the rest of the run.
+                NarrativeRun.SaveSectorBuffCheckpoint();
+            }
             Time.timeScale = 1f;
             SceneManager.LoadScene(nextScene);
         }
@@ -338,6 +347,7 @@ namespace TheBond.Managers
         public void Restart()
         {
             if (gameOver && sectorNumber == 1) NarrativeRun.BeginRetry();
+            else NarrativeRun.RestoreSectorBuffCheckpoint();   // replay the sector with the buffs it was entered with
             Time.timeScale = 1f;
             Scene active = SceneManager.GetActiveScene();
 #if UNITY_EDITOR

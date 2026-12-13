@@ -637,7 +637,7 @@ namespace TheBond.Integration.Tests
             ModifyBond(20);
             PlayerUpgradeRun.Add(PlayerStatusPresets.DamageUp25);
             ((UnityEngine.UI.Button)Get(menu, "PlayButton")).onClick.Invoke();
-            yield return WaitForScene("FirstArena");
+            yield return WaitForScene("StartCorridor");   // PLAY enters the Awakening Chamber before Sector 01
             Assert.AreEqual(50, BondValue());
             Assert.AreEqual(0, PlayerUpgradeRun.Count);
             Assert.IsFalse(Stats().HasStatus(PlayerStatusPresets.DamageUp25.Id));

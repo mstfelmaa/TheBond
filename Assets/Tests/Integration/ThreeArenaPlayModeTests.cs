@@ -50,10 +50,11 @@ namespace TheBond.Integration.Tests
         [Test]
         public void BuildSettings_ListMainMenuThenArenasInOrder()
         {
-            string[] expected = new[] { "MainMenu" }.Concat(Arenas).Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray();
+            // MainMenu, then the StartCorridor (Awakening Chamber) PLAY enters first, then the five sectors.
+            string[] expected = new[] { "MainMenu", "StartCorridor" }.Concat(Arenas).Select(a => $"Assets/Scenes/Game/{a}.unity").ToArray();
             var enabled = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-            CollectionAssert.AreEqual(expected, enabled.Take(6).ToArray());
-            for (int i = 0; i < 6; i++)
+            CollectionAssert.AreEqual(expected, enabled.Take(7).ToArray());
+            for (int i = 0; i < 7; i++)
                 Assert.AreEqual(expected[i], EditorBuildSettings.scenes[i].path, $"Build Settings index {i}");
         }
 

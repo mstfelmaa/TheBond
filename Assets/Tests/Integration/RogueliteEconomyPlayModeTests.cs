@@ -342,7 +342,7 @@ namespace TheBond.Integration.Tests
 
             Call(menu, "ToggleArmory");
             ((UnityEngine.UI.Button)Get(menu, "PlayButton")).onClick.Invoke();
-            yield return WaitForScene("FirstArena");
+            yield return WaitForScene("StartCorridor");   // the Awakening Chamber before Sector 01
             Assert.AreEqual(WeaponId.Shotgun, Player().GetComponent<PlayerWeaponLoadout>().CurrentWeapon, "the run starts with the equipped weapon");
             Assert.AreEqual(WeaponId.Shotgun, Player().GetComponent<PlayerShooter>().CurrentWeapon);
         }

@@ -20,7 +20,7 @@ namespace TheBond.Managers
         static readonly Color Ivory = new Color(0.93f, 0.91f, 0.86f);
         static readonly Color ButtonIdle = new Color(0.3f, 0.93f, 1f, 0.16f);
 
-        [SerializeField] string firstScene = "FirstArena";
+        [SerializeField] string firstScene = "StartCorridor";   // the quiet Awakening Chamber before Sector 01
 
         /// <summary>Set before loading the menu (end card "ARMORY / MAIN MENU") to open the armory straight away.</summary>
         public static bool OpenArmoryOnLoad;
