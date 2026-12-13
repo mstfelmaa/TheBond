@@ -49,8 +49,11 @@ namespace TheBond.Managers
         static readonly Color ShieldCyan = new Color(0.3f, 0.95f, 1f);
         RectTransform shieldBack, shieldFill;
         Health shieldOwner;
-        Component shieldSource, rebirthSource;
-        System.Reflection.PropertyInfo shieldActiveProp, shieldFractionProp, shieldCurProp, shieldMaxProp, rebirthProp;
+        readonly System.Collections.Generic.List<(Component source, System.Reflection.PropertyInfo active, System.Reflection.PropertyInfo fraction,
+            System.Reflection.PropertyInfo current, System.Reflection.PropertyInfo max)> shieldSources =
+            new System.Collections.Generic.List<(Component, System.Reflection.PropertyInfo, System.Reflection.PropertyInfo, System.Reflection.PropertyInfo, System.Reflection.PropertyInfo)>();
+        readonly System.Collections.Generic.List<(Component source, System.Reflection.PropertyInfo prop)> rebirthSources =
+            new System.Collections.Generic.List<(Component, System.Reflection.PropertyInfo)>();
         bool rebirthSeen;
         float rebirthUntil = -1f, nextShieldScan;
 
@@ -199,46 +202,50 @@ namespace TheBond.Managers
         void UpdateBossShield()
         {
             Health boss = zones.BossHealth;
-            // Re-scan when the boss changes, and twice a second while nothing was found (COMBAT may add the parts late).
-            if (boss != shieldOwner || ((shieldSource == null || rebirthSource == null) && Time.unscaledTime >= nextShieldScan))
+            // Re-scan when the boss changes and every half second (COMBAT may add or swap the parts at runtime).
+            if (boss != shieldOwner || Time.unscaledTime >= nextShieldScan)
             {
-                if (boss != shieldOwner) rebirthSeen = false;
+                bool newBoss = boss != shieldOwner;
                 shieldOwner = boss;
                 nextShieldScan = Time.unscaledTime + 0.5f;
-                shieldSource = rebirthSource = null;
+                shieldSources.Clear();
+                rebirthSources.Clear();
                 if (boss != null)
                     foreach (Component c in boss.GetComponents<MonoBehaviour>())
                     {
                         if (c == null) continue;
                         System.Type t = c.GetType();
                         var active = t.GetProperty("IsShieldActive");
-                        if (shieldSource == null && active != null && active.PropertyType == typeof(bool))
-                        {
-                            shieldSource = c;
-                            shieldActiveProp = active;
-                            shieldFractionProp = FloatProp(t, "ShieldNormalized", "Shield01", "ShieldFraction", "ShieldPercent");
-                            shieldCurProp = FloatProp(t, "CurrentShield", "ShieldHealth", "Shield");
-                            shieldMaxProp = FloatProp(t, "MaxShield", "MaxShieldHealth", "ShieldMax");
-                        }
+                        if (active != null && active.PropertyType == typeof(bool))
+                            shieldSources.Add((c, active, FloatProp(t, "ShieldNormalized", "Shield01", "ShieldFraction"),
+                                FloatProp(t, "ShieldCurrent", "CurrentShield"), FloatProp(t, "ShieldMaxHealth", "MaxShield")));
                         var rebirth = t.GetProperty("HasRebirthed");
-                        if (rebirthSource == null && rebirth != null && rebirth.PropertyType == typeof(bool))
-                        {
-                            rebirthSource = c;
-                            rebirthProp = rebirth;
-                        }
+                        if (rebirth != null && rebirth.PropertyType == typeof(bool)) rebirthSources.Add((c, rebirth));
                     }
+                // Only a rebirth seen happening flashes the banner: a boss already reborn when found does not.
+                if (newBoss)
+                {
+                    rebirthSeen = false;
+                    foreach (var (source, prop) in rebirthSources) if ((bool)prop.GetValue(source)) rebirthSeen = true;
+                }
             }
 
-            bool shielded = shieldSource != null && boss != null && !boss.IsDead && (bool)shieldActiveProp.GetValue(shieldSource);
+            // The first shield that is up drives the bar.
+            int up = -1;
+            if (boss != null && !boss.IsDead)
+                for (int i = 0; i < shieldSources.Count; i++)
+                    if (shieldSources[i].source != null && (bool)shieldSources[i].active.GetValue(shieldSources[i].source)) { up = i; break; }
+            bool shielded = up >= 0;
             if (shieldBack.gameObject.activeSelf != shielded) shieldBack.gameObject.SetActive(shielded);
             if (shielded)
             {
+                var (source, _, fraction, current, max) = shieldSources[up];
                 float fill = 1f;
-                if (shieldFractionProp != null) fill = System.Convert.ToSingle(shieldFractionProp.GetValue(shieldSource));
-                else if (shieldCurProp != null && shieldMaxProp != null)
+                if (fraction != null) fill = System.Convert.ToSingle(fraction.GetValue(source));
+                else if (current != null && max != null)
                 {
-                    float max = System.Convert.ToSingle(shieldMaxProp.GetValue(shieldSource));
-                    fill = max > 0f ? System.Convert.ToSingle(shieldCurProp.GetValue(shieldSource)) / max : 1f;
+                    float m = System.Convert.ToSingle(max.GetValue(source));
+                    fill = m > 0f ? System.Convert.ToSingle(current.GetValue(source)) / m : 1f;
                 }
                 shieldFill.anchorMax = new Vector2(Mathf.Clamp01(fill), 1f);
                 bool staggeredNow = bossStagger != null && bossStagger.IsStaggered;
@@ -249,11 +256,14 @@ namespace TheBond.Managers
                 }
             }
 
-            if (rebirthSource != null && !rebirthSeen && (bool)rebirthProp.GetValue(rebirthSource))
-            {
-                rebirthSeen = true;
-                rebirthUntil = Time.unscaledTime + RebirthFlashSeconds;
-            }
+            if (!rebirthSeen)
+                foreach (var (source, prop) in rebirthSources)
+                    if (source != null && (bool)prop.GetValue(source))
+                    {
+                        rebirthSeen = true;
+                        rebirthUntil = Time.unscaledTime + RebirthFlashSeconds;
+                        break;
+                    }
             if (RebirthFlashing)
             {
                 bool flash = Mathf.Repeat(Time.unscaledTime, 0.4f) < 0.25f;

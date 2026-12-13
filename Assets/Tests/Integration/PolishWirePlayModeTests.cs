@@ -38,6 +38,7 @@ namespace TheBond.Integration.Tests
         static IEnumerator Load(string scene)
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode($"Assets/Scenes/Game/{scene}.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            ReplicaRebirth.Skip();   // before the HUD's first frame
             yield return null;
             yield return null;
         }

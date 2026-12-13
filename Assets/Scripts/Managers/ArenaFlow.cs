@@ -5,6 +5,7 @@ using TheBond.Narrative;
 using TheBond.Player;
 using TheBond.Shared;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 namespace TheBond.Managers
@@ -43,6 +44,25 @@ namespace TheBond.Managers
         /// <summary>Set when carried HP was applied; the HUD shows "+28 HP RECOVERY" and clears it.</summary>
         public bool RecoveryToastPending { get; set; }
         public Health Player => player;
+
+        /// <summary>Below this height (m) the live operative has left the arena: she is snapped back onto the NavMesh.</summary>
+        public const float FallLimit = -1.5f;
+        /// <summary>True while a dialogue / choice card or the buff picker is up and her movement is held still.</summary>
+        public bool OperativeMotionFrozen { get; private set; }
+        /// <summary>Times the fall safety net put her back on the floor this visit.</summary>
+        public int SafetySnaps { get; private set; }
+        /// <summary>The last grounded spot on the NavMesh she stood on (fallback for the safety net).</summary>
+        public Vector3 LastSafePosition => lastSafe;
+        /// <summary>The fade that keeps her visible behind columns (on Camera.main).</summary>
+        public CameraOccluderFade OccluderFade => occluderFade;
+        /// <summary>Raised after the safety net moves her: the spot she was put on.</summary>
+        public event Action<Vector3> SafetySnapped;
+
+        ArenaHud hud;
+        PlayerMotor frozenMotor;
+        CameraOccluderFade occluderFade;
+        Vector3 lastSafe;
+        bool hasSafe;
         public string SectorTitle => sectorTitle;
         public string NextScene => nextScene;
         public bool IsFinalSector => finalSector;
@@ -119,6 +139,92 @@ namespace TheBond.Managers
             // Every sector starts with Last Stand available again (CORE: PlayerLastStand.ResetLastStand).
             if (player != null && player.TryGetComponent(out PlayerLastStand lastStand)) lastStand.ResetLastStand();
             ApplyCarriedHealth();
+            hud = GetComponent<ArenaHud>();
+            if (player != null)
+            {
+                lastSafe = player.transform.position;
+                hasSafe = true;
+            }
+            WireOccluderFade();
+        }
+
+        /// <summary>Puts the occluder fade on the active camera, aimed at the operative.</summary>
+        void WireOccluderFade()
+        {
+            Camera cam = Camera.main;
+            if (cam == null || player == null) return;
+            occluderFade = cam.GetComponent<CameraOccluderFade>();
+            if (occluderFade == null) occluderFade = cam.gameObject.AddComponent<CameraOccluderFade>();
+            occluderFade.Configure(player.transform);
+        }
+
+        void LateUpdate()
+        {
+            if (player == null) return;
+            bool dialogue = hud != null && (hud.TerminalPickerVisible || hud.OverlayVisible);
+            SetMotionFrozen(dialogue && !player.IsDead);
+            if (player.IsDead) return;
+            if (player.transform.position.y < FallLimit) SnapToSafeGround();
+            else if (Time.frameCount % 6 == 0) RecordSafeGround();
+        }
+
+        /// <summary>Holds the operative still (PlayerMotor off, so no input, dash momentum or gravity moves her) while a
+        /// dialogue card or the picker is up; hands control back once it closes. Controls the HUD's own pause holds are
+        /// left to the HUD.</summary>
+        void SetMotionFrozen(bool frozen)
+        {
+            if (frozen == OperativeMotionFrozen) return;
+            OperativeMotionFrozen = frozen;
+            if (frozen)
+            {
+                var motor = player.GetComponent<PlayerMotor>();
+                if (motor != null && motor.enabled) { motor.enabled = false; frozenMotor = motor; }
+                if (player.TryGetComponent(out Rigidbody body) && !body.isKinematic)
+                {
+                    body.linearVelocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                }
+            }
+            else
+            {
+                if (frozenMotor != null && !frozenMotor.enabled && !(hud != null && hud.HoldsControl(frozenMotor))) frozenMotor.enabled = true;
+                frozenMotor = null;
+            }
+        }
+
+        void RecordSafeGround()
+        {
+            Vector3 p = player.transform.position;
+            var controller = player.GetComponent<CharacterController>();
+            if (controller != null && !controller.isGrounded) return;
+            if (Mathf.Abs(p.y) > 0.5f) return;
+            if (NavMesh.SamplePosition(p, out NavMeshHit hit, 0.6f, NavMesh.AllAreas))
+            {
+                lastSafe = hit.position;
+                hasSafe = true;
+            }
+        }
+
+        /// <summary>Puts a fallen operative back on the nearest NavMesh floor (or her last safe spot) with no motion left.</summary>
+        public bool SnapToSafeGround()
+        {
+            if (player == null || player.IsDead) return false;
+            Vector3 p = player.transform.position;
+            Vector3 destination;
+            if (NavMesh.SamplePosition(new Vector3(p.x, 0f, p.z), out NavMeshHit hit, 8f, NavMesh.AllAreas)) destination = hit.position;
+            else if (hasSafe) destination = lastSafe;
+            else return false;
+            destination.y = Mathf.Max(destination.y, 0f) + 0.05f;
+            var controller = player.GetComponent<CharacterController>();
+            if (controller != null) controller.enabled = false;
+            player.transform.position = destination;
+            if (controller != null) controller.enabled = true;
+            if (player.TryGetComponent(out Rigidbody body) && !body.isKinematic) body.linearVelocity = Vector3.zero;
+            lastSafe = destination;
+            hasSafe = true;
+            SafetySnaps++;
+            SafetySnapped?.Invoke(destination);
+            return true;
         }
 
         /// <summary>Brings the operative down to the HP she carried out of the previous sector (+ the recovery).

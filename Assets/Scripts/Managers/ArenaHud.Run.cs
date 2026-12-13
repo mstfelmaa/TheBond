@@ -27,6 +27,7 @@ namespace TheBond.Managers
 
         // Economy readout and weapon slots
         Text ramText, cpuText, weaponText;
+        Image ramIcon, cpuIcon;
         PlayerWeaponLoadout loadout;
         RunLoot runLoot;
         // Onboarding
@@ -51,10 +52,36 @@ namespace TheBond.Managers
         bool pausedForMenu;
         Slider volumeSlider;
         Text volumeValue;
+        Text pauseEquipped, pauseKeys, pauseActions, pauseNoBuffs, pauseBuffOverflow;
+        sealed class PauseBuffRow
+        {
+            public GameObject Root;
+            public Image Accent, BadgeBack;
+            public Text Badge, Text;
+        }
+        readonly List<PauseBuffRow> pauseBuffRows = new List<PauseBuffRow>();
+        const int PauseBuffRowsMax = 7;
+        const float PauseBuffRowStep = 62f;
 
         // ------------------------------------------------------------------ Test-facing state
+        /// <summary>Top-right economy numbers (icon + number only, e.g. "12").</summary>
         public string RamReadout => ramText != null ? ramText.text : null;
         public string CpuReadout => cpuText != null ? cpuText.text : null;
+        public bool EconomyUsesIcons => ramIcon != null && ramIcon.sprite != null && cpuIcon != null && cpuIcon.sprite != null;
+        /// <summary>Pause menu right column: one line per active buff, e.g. "LV.1  Ricochet Rounds — Bolts bounce once off cover".</summary>
+        public string[] PauseBuffLines
+        {
+            get
+            {
+                var lines = new List<string>();
+                foreach (PauseBuffRow row in pauseBuffRows)
+                    if (row.Root.activeSelf) lines.Add(row.Badge.text + "  " + row.Text.text);
+                return lines.ToArray();
+            }
+        }
+        public string PauseEmptyBuffText => pauseNoBuffs != null && pauseNoBuffs.gameObject.activeSelf ? pauseNoBuffs.text : null;
+        public string PauseEquippedText => pauseEquipped != null ? pauseEquipped.text : null;
+        public string PauseControlsText => pauseActions != null ? pauseKeys.text + "\n" + pauseActions.text : null;
         /// <summary>Weapon slot line without rich-text tags, e.g. "1 PISTOL · 2 SHOTGUN · 3 BLADE".</summary>
         public string WeaponReadout => weaponText != null ? StripTags(weaponText.text) : null;
         public string WeaponReadoutRich => weaponText != null ? weaponText.text : null;
@@ -152,11 +179,11 @@ namespace TheBond.Managers
 
         void OnRamChanged(int ram)
         {
-            ramText.text = $"RAM  {ram}";
+            ramText.text = ram.ToString();
             if (TerminalPickerVisible) RefreshPickerEconomy();
         }
 
-        void OnCpuChanged(int cpu) => cpuText.text = $"CPU  {cpu}";
+        void OnCpuChanged(int cpu) => cpuText.text = cpu.ToString();
         void OnWeaponSwitched(WeaponId _) => RefreshWeapons();
 
         /// <summary>"1 PISTOL · 2 SHOTGUN · 3 BLADE": the active weapon bright cyan, owned ones ivory, locked ones grey.</summary>
@@ -264,8 +291,11 @@ namespace TheBond.Managers
             // Top-right, under the threats panel: run RAM and saved CPU.
             RectTransform economy = Box("Run Economy", root, new Vector2(1f, 1f), new Vector2(-28f, -140f), new Vector2(300f, 100f));
             Frame(economy, Obsidian, Hairline, Border);
-            ramText = Crisp(Label("RAM", economy, "RAM  0", 28, RamCyan, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(270f, 36f), right: true));
-            cpuText = Crisp(Label("CPU", economy, "CPU  0", 28, CpuGold, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(270f, 36f), right: true));
+            // Icon + number only: [chip] 12 and [processor] 4.
+            ramIcon = EconomyIcon(economy, "RAM Icon", HudIconFactory.Icon.Ram, -10f, RamCyan);
+            cpuIcon = EconomyIcon(economy, "CPU Icon", HudIconFactory.Icon.Cpu, -54f, CpuGold);
+            ramText = Crisp(Label("RAM", economy, "0", 30, RamCyan, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(150f, 36f), right: true));
+            cpuText = Crisp(Label("CPU", economy, "0", 30, CpuGold, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(150f, 36f), right: true));
 
             // Bottom-left, clear of the ability bar: weapon slots.
             RectTransform weapons = Box("Weapon Slots", root, new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(456f, 90f));
@@ -290,6 +320,16 @@ namespace TheBond.Managers
 
             // Floating cues layer (under the overlays).
             cueRoot = Stretch(new GameObject("World Cues", typeof(RectTransform)).GetComponent<RectTransform>(), root);
+        }
+
+        Image EconomyIcon(RectTransform parent, string name, HudIconFactory.Icon icon, float y, Color color)
+        {
+            RectTransform rect = Box(name, parent, new Vector2(1f, 1f), new Vector2(-176f, y), new Vector2(36f, 36f));
+            Image image = AddImage(rect.gameObject, color);
+            image.sprite = HudIconFactory.Get(icon);
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            return image;
         }
 
         void BuildPickerEconomy(RectTransform pickerRect)
@@ -346,6 +386,7 @@ namespace TheBond.Managers
             pausedForMenu = true;
             volumeSlider.SetValueWithoutNotify(MasterVolume);
             volumeValue.text = $"{Mathf.RoundToInt(MasterVolume * 100f)}%";
+            RefreshPauseBriefing();
             pauseMenu.SetActive(true);
             Freeze();
             return true;
@@ -367,44 +408,82 @@ namespace TheBond.Managers
             if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(MasterVolume);
         }
 
+        /// <summary>Weapon skill lines for the briefing (RMB per weapon).</summary>
+        public static readonly (WeaponId weapon, string name, string skill, string line)[] WeaponSkills =
+        {
+            (WeaponId.Handgun, "PISTOL", "RAIL PIERCER", "pierces a line"),
+            (WeaponId.Shotgun, "SHOTGUN", "CONCUSSION BLAST", "knockback"),
+            (WeaponId.MeleeBlade, "BLADE", "WHIRLWIND PLASMA SLASH", "all-round spin"),
+        };
+
         void BuildPauseMenu(RectTransform root)
         {
-            const float w = 760f, h = 720f;
+            const float w = 1280f, h = 800f, col = 660f, colRight = 500f;
             pauseMenu = Stretch(new GameObject("Pause Menu", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
-            AddImage(pauseMenu, new Color(0.01f, 0.012f, 0.02f, 0.72f));
+            AddImage(pauseMenu, new Color(0.01f, 0.012f, 0.02f, 0.78f));
             RectTransform card = Box("Card", (RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
             card.pivot = new Vector2(0.5f, 0.5f);
             Frame(card, ObsidianSolid, Hairline, 1f);
             RectTransform accent = Box("Accent", card, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(w, 3f));
             AddImage(accent.gameObject, Cyan).raycastTarget = false;
-            Text title = Label("Title", card, "PAUSED", 52, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -26f), new Vector2(w, 68f), centre: true);
+            Text title = Label("Title", card, "PAUSED  //  TACTICAL BRIEFING", 44, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -22f), new Vector2(w, 60f), centre: true);
             title.fontStyle = FontStyle.Bold;
 
-            Crisp(Label("Volume Title", card, "MASTER VOLUME", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(-140f, -112f), new Vector2(300f, 30f), centre: true));
-            volumeValue = Crisp(Label("Volume Value", card, "100%", 22, Cyan, TextAnchor.MiddleRight, new Vector2(230f, -112f), new Vector2(120f, 30f), centre: true));
-            volumeSlider = BuildSlider(card, new Vector2(0f, -152f), new Vector2(580f, 22f));
+            // Volume row.
+            Crisp(Label("Volume Title", card, "MASTER VOLUME", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(-380f, -96f), new Vector2(240f, 30f), centre: true));
+            volumeSlider = BuildSlider(card, new Vector2(40f, -96f), new Vector2(520f, 20f));
             volumeSlider.onValueChanged.AddListener(SetMasterVolume);
+            volumeValue = Crisp(Label("Volume Value", card, "100%", 22, Cyan, TextAnchor.MiddleRight, new Vector2(380f, -96f), new Vector2(120f, 30f), centre: true));
+            RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(80f, -140f), new Vector2(2f, 520f));
+            divider.pivot = new Vector2(0.5f, 1f);
+            AddImage(divider.gameObject, new Color(Hairline.r, Hairline.g, Hairline.b, 0.35f)).raycastTarget = false;
 
-            Crisp(Label("Controls Title", card, "CONTROLS", 22, IvoryDim, TextAnchor.MiddleCenter, new Vector2(0f, -196f), new Vector2(w, 30f), centre: true));
-            var keys = new StringBuilder();
-            var actions = new StringBuilder();
-            foreach (var (key, action) in MainMenu.Controls)
+            // Left column: controls and weapon skills.
+            RectTransform left = Box("Controls Column", card, new Vector2(0f, 1f), new Vector2(40f, -140f), new Vector2(col, 520f));
+            Crisp(Label("Controls Title", left, "CONTROLS  &  WEAPON SKILLS", 24, IvoryDim, TextAnchor.MiddleLeft, Vector2.zero, new Vector2(col, 32f)));
+            pauseEquipped = Crisp(Label("Equipped", left, "", 24, Cyan, TextAnchor.MiddleLeft, new Vector2(0f, -40f), new Vector2(col, 32f)));
+            pauseKeys = Label("Keys", left, "", 22, CpuGold, TextAnchor.UpperLeft, new Vector2(0f, -86f), new Vector2(160f, 420f));
+            pauseKeys.fontStyle = FontStyle.Bold;
+            pauseKeys.lineSpacing = 1.15f;
+            pauseActions = Label("Actions", left, "", 22, OperativeText, TextAnchor.UpperLeft, new Vector2(166f, -86f), new Vector2(col - 166f, 420f));
+            pauseActions.lineSpacing = 1.15f;
+
+            // Right column: the run's active buffs with tier badges.
+            RectTransform right = Box("Buffs Column", card, new Vector2(1f, 1f), new Vector2(-40f, -140f), new Vector2(colRight, 520f));
+            Crisp(Label("Buffs Title", right, "ACTIVE RUN BUFFS", 24, IvoryDim, TextAnchor.MiddleLeft, Vector2.zero, new Vector2(colRight, 32f), right: true));
+            for (int i = 0; i < PauseBuffRowsMax; i++)
             {
-                if (keys.Length > 0) { keys.Append('\n'); actions.Append('\n'); }
-                keys.Append(key);
-                actions.Append(action);
+                RectTransform row = Box($"Buff Row {i + 1}", right, new Vector2(1f, 1f), new Vector2(0f, -44f - i * PauseBuffRowStep), new Vector2(colRight, 56f));
+                AddImage(row.gameObject, new Color(1f, 1f, 1f, 0.04f)).raycastTarget = false;
+                var entry = new PauseBuffRow { Root = row.gameObject };
+                entry.Accent = AddImage(Box("Accent", row, new Vector2(0f, 1f), Vector2.zero, new Vector2(4f, 56f)).gameObject, Cyan);
+                entry.Accent.raycastTarget = false;
+                RectTransform badge = Box("Tier Badge", row, new Vector2(0f, 1f), new Vector2(12f, -13f), new Vector2(76f, 30f));
+                entry.BadgeBack = AddImage(badge.gameObject, Cyan);
+                entry.BadgeBack.raycastTarget = false;
+                entry.Badge = Label("Tier", badge, "LV.1", 22, new Color(0.02f, 0.02f, 0.03f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
+                Stretch(entry.Badge.rectTransform, badge);
+                entry.Badge.fontStyle = FontStyle.Bold;
+                entry.Text = Label("Buff", row, "", 22, OperativeText, TextAnchor.MiddleLeft, new Vector2(100f, -2f), new Vector2(colRight - 110f, 52f));
+                entry.Text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                entry.Text.verticalOverflow = VerticalWrapMode.Truncate;
+                entry.Text.resizeTextForBestFit = true;
+                entry.Text.resizeTextMinSize = 22;
+                entry.Text.resizeTextMaxSize = 22;
+                entry.Text.supportRichText = true;
+                row.gameObject.SetActive(false);
+                pauseBuffRows.Add(entry);
             }
-            Text keyColumn = Label("Keys", card, keys.ToString(), 22, CpuGold, TextAnchor.UpperRight, new Vector2(-150f, -234f), new Vector2(300f, 290f), centre: true);
-            keyColumn.fontStyle = FontStyle.Bold;
-            Label("Actions", card, actions.ToString(), 22, OperativeText, TextAnchor.UpperLeft, new Vector2(180f, -234f), new Vector2(300f, 290f), centre: true);
+            pauseNoBuffs = Label("No Buffs", right, "No buffs acquired yet", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(0f, -48f), new Vector2(colRight, 32f), right: true);
+            pauseBuffOverflow = Label("More Buffs", right, "", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(0f, -44f - PauseBuffRowsMax * PauseBuffRowStep), new Vector2(colRight, 30f), right: true);
 
-            Button resume = MakeButton(card, "Pause Resume Button", new Vector2(-250f, 70f), new Vector2(220f, 52f), 24, top: false, out Text resumeLabel);
+            Button resume = MakeButton(card, "Pause Resume Button", new Vector2(-270f, 74f), new Vector2(240f, 52f), 24, top: false, out Text resumeLabel);
             resumeLabel.text = "RESUME";
             resume.onClick.AddListener(ResumeFromPauseMenu);
-            Button restart = MakeButton(card, "Pause Restart Button", new Vector2(0f, 70f), new Vector2(220f, 52f), 24, top: false, out Text restartLabel);
-            restartLabel.text = "RESTART";
+            Button restart = MakeButton(card, "Pause Restart Button", new Vector2(0f, 74f), new Vector2(260f, 52f), 24, top: false, out Text restartLabel);
+            restartLabel.text = "RESTART SECTOR";
             restart.onClick.AddListener(() => { pausedForMenu = false; flow?.Restart(); });
-            Button menu = MakeButton(card, "Pause Main Menu Button", new Vector2(250f, 70f), new Vector2(220f, 52f), 24, top: false, out Text menuLabel);
+            Button menu = MakeButton(card, "Pause Main Menu Button", new Vector2(270f, 74f), new Vector2(240f, 52f), 24, top: false, out Text menuLabel);
             menuLabel.text = "MAIN MENU";
             menu.onClick.AddListener(() => { pausedForMenu = false; flow?.LoadMainMenu(); });
             RectTransform hint = Box("Hint", card, new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(w, 30f));
@@ -412,6 +491,57 @@ namespace TheBond.Managers
             Text hintLabel = Label("Text", hint, "[ESC] RESUME", MinFontSize, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, centre: true);
             Stretch(hintLabel.rectTransform, hint);
             pauseMenu.SetActive(false);
+        }
+
+        /// <summary>Fills the briefing: equipped weapon, control lines with every RMB weapon skill, and the run's buffs.</summary>
+        void RefreshPauseBriefing()
+        {
+            WeaponId equipped = RunEconomy.EquippedWeapon;
+            var keys = new StringBuilder();
+            var lines = new StringBuilder();
+            void Row(string key, string line)
+            {
+                if (keys.Length > 0) { keys.Append('\n'); lines.Append('\n'); }
+                keys.Append(key);
+                lines.Append(line);
+            }
+            Row("WASD", "Move  ·  MOUSE aim");
+            Row("LMB", "Fire the equipped weapon");
+            foreach (var (weapon, name, skill, line) in WeaponSkills)
+            {
+                bool active = weapon == equipped;
+                string text = $"{name}: {skill} — {line}";
+                Row(weapon == WeaponId.Handgun ? "RMB" : "", active ? $"<color=#{ColorUtility.ToHtmlStringRGB(Cyan)}>{text}</color>" : text);
+                if (active) pauseEquipped.text = $"EQUIPPED: {name}  ·  RMB {skill}";
+            }
+            Row("SPACE / SHIFT", "Dash  ·  near partner: Soul Dash");
+            Row("Q", "Bond Sync — synced partner strike");
+            Row("1 / 2 / 3", "Switch weapon  ·  SCROLL cycles");
+            Row("E", "Buff terminal / memory fragment");
+            Row("ESC", "Resume");
+            pauseKeys.text = keys.ToString();
+            pauseActions.supportRichText = true;
+            pauseActions.text = lines.ToString();
+
+            IReadOnlyList<StatusEffect> buffs = PlayerUpgradeRun.Upgrades;
+            for (int i = 0; i < pauseBuffRows.Count; i++)
+            {
+                PauseBuffRow row = pauseBuffRows[i];
+                bool shown = i < buffs.Count;
+                row.Root.SetActive(shown);
+                if (!shown) continue;
+                StatusEffect buff = buffs[i];
+                int level = Mathf.Max(1, UpgradeLevels.LevelOf(buff.Id));
+                Color rim = UpgradeCardText.Rim(buff.Id);
+                row.Accent.color = rim;
+                row.BadgeBack.color = rim;
+                row.Badge.text = $"LV.{level}";
+                string effect = UpgradeCardText.Effect(buff.Id, level);
+                row.Text.text = effect.Length > 0 ? $"<b>{buff.Label}</b>\n<color=#{ColorUtility.ToHtmlStringRGB(IvoryDim)}>{effect}</color>" : $"<b>{buff.Label}</b>";
+            }
+            pauseNoBuffs.gameObject.SetActive(buffs.Count == 0);
+            int more = buffs.Count - pauseBuffRows.Count;
+            pauseBuffOverflow.text = more > 0 ? $"+{more} MORE" : "";
         }
 
         Slider BuildSlider(RectTransform parent, Vector2 position, Vector2 size)
