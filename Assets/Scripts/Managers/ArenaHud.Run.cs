@@ -305,11 +305,14 @@ namespace TheBond.Managers
             cpuText = EconomyValue(Crisp(Label("CPU", economy, "0", 30, CpuGold, TextAnchor.MiddleRight, new Vector2(-16f, -54f), new Vector2(68f, 36f), right: true)));
 
             // Bottom-left, clear of the ability bar: weapon slots.
-            RectTransform weapons = Box("Weapon Slots", root, new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(456f, 90f));
+            RectTransform weapons = Box("Weapon Slots", root, new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(416f, 90f));
             Frame(weapons, Obsidian, Hairline, Border);
             // Title row: the equipped weapon and its level ("PISTOL · LV.1"), Soul Energy readout on the right.
-            Crisp(Label("Title", weapons, "WEAPON", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -8f), new Vector2(200f, 28f))).fontStyle = FontStyle.Bold;
-            weaponText = Crisp(Label("Slots", weapons, "", MinFontSize, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -42f), new Vector2(424f, 36f)));
+            Crisp(Label("Title", weapons, "WEAPON", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -8f), new Vector2(176f, 28f))).fontStyle = FontStyle.Bold;
+            weaponText = Crisp(Label("Slots", weapons, "", MinFontSize, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -42f), new Vector2(384f, 36f)));
+            weaponText.resizeTextForBestFit = true;
+            weaponText.resizeTextMinSize = 16;
+            weaponText.resizeTextMaxSize = MinFontSize;
             weaponText.supportRichText = true;
 
             // Top-centre, between the status block and the threats panel (the boss bar's slot, empty at the start of

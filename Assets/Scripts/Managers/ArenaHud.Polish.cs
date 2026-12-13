@@ -217,7 +217,13 @@ namespace TheBond.Managers
             card.Badge.gameObject.AddComponent<Outline>().effectColor = new Color(0.93f, 0.91f, 0.86f, 0.4f);
             card.Badge.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0f);
             title = Crisp(Label("Skill", slot, name, 24, Color.white, TextAnchor.MiddleLeft, new Vector2(98f, -8f), new Vector2(SlotWidth - 110f, 30f)));
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 18;
+            title.resizeTextMaxSize = 24;
             state = Crisp(Label("State", slot, "", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(98f, -40f), new Vector2(SlotWidth - 110f, 26f)));
+            state.resizeTextForBestFit = true;
+            state.resizeTextMinSize = 16;
+            state.resizeTextMaxSize = 22;
             return Bar(slot, "Charge", new Vector2(98f, -74f), SlotWidth - 112f, 6f, accent, out _);
         }
 

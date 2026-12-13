@@ -49,7 +49,7 @@ namespace TheBond.Managers
         static readonly Color DebuffRed = new Color(1f, 0.25f, 0.42f);
         static readonly Color MemoryText = new Color(1f, 0.86f, 0.62f);
         /// <summary>Panel border thickness (px at 1080p), ability slot size and the badge row width.</summary>
-        const float Border = 2f, SlotWidth = 300f, SlotHeight = 90f, SlotGap = 16f, BadgeRowWidth = 640f;
+        const float Border = 2f, SlotWidth = 250f, SlotHeight = 90f, SlotGap = 14f, BadgeRowWidth = 640f;
         /// <summary>Smallest font any HUD label uses at the 1920x1080 reference (secondary labels).</summary>
         public const int MinFontSize = 22;
         /// <summary>Compact header labels (top-left SECTOR · ZONE, top-centre sector title) sit under MinFontSize.</summary>

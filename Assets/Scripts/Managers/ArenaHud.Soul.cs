@@ -403,8 +403,11 @@ namespace TheBond.Managers
             if (weapons != null)
             {
                 energyText = Crisp(Label("Soul Energy", weapons, "SOUL ENERGY  100%", MinFontSize, IvoryDim, TextAnchor.MiddleRight,
-                    new Vector2(-16f, -8f), new Vector2(260f, 28f), right: true));
-                energyFill = Bar(weapons, "Soul Energy Bar", new Vector2(16f, -80f), 424f, 6f, EnergyDim, out energyFillImage);
+                    new Vector2(-16f, -8f), new Vector2(224f, 28f), right: true));
+                energyText.resizeTextForBestFit = true;
+                energyText.resizeTextMinSize = 16;
+                energyText.resizeTextMaxSize = MinFontSize;
+                energyFill = Bar(weapons, "Soul Energy Bar", new Vector2(16f, -80f), 384f, 6f, EnergyDim, out energyFillImage);
                 weaponTitle = weapons.Find("Title") != null ? weapons.Find("Title").GetComponent<Text>() : null;
 
                 // Reload cue: a crisp amber tag sitting on top of the weapon box, shown only while reloading.
