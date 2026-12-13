@@ -2,7 +2,13 @@
 
 > *"Two halves of one mind. One way out of the tower that split you."*
 
-**STILL ME** is a 3D isometric neo-noir action roguelite developed for **Kingdom Jam 2026** around the theme **"The Bond"**.
+**STILL ME** is a 3D isometric neo-noir action roguelite developed for **Kingdom Jam 2026** ([itch.io Jam Page](https://itch.io/jam/gdnd-x-emu-acm-kingdom-jam)) around the theme **"The Bond"** by **No Knights Yet**.
+
+### Submission Documents
+- [Game Design Document (GDD)](Docs/STILL_ME_GDD.pdf)
+- [AI Usage & Transparency Report](Docs/STILL_ME_AI_REPORT.pdf)
+- [Ready / External Asset & License Report](Docs/STILL_ME_READY_ASSET_REPORT.pdf)
+- [Narrative & Dialogue Specification](Docs/NARRATIVE.md)
 
 ---
 
@@ -24,7 +30,7 @@ A glowing neural tether still links them. Neither half can clear the tower alone
 - **Perfect Reload (`R`):** Time `R` inside the gold sweet-spot window on the world-space bar above the Operative to reload instantly with **+30% DMG for 3 s** (zero penalty on miss).
 - **Katana Deflect (`LMB` / `RMB`):** Slash (`140°`) or Whirlwind (`360°`, `4.2 m`) with the Melee Blade to parry incoming enemy projectiles back at **2.2× damage**, earning **+0.10 Bond Sync**.
 - **3 Weapons × 5 Armory Levels:** Switch mid-combat via `1 / 2 / 3` or Mouse Scroll Wheel (**Handgun** / **Shotgun** / **Katana**), permanently unlocking and upgrading (`Lv.1`–`Lv.5`) using persistent **CPU**.
-- **15 Tarot Build Cards (3 Tiers):** Draft from custom-illustrated Offense, Mobility, and Partner cards up to `Lv.3 MAX`. Dying in a sector rolls back only buffs earned in that sector, preserving prior sector builds.
+- **15 Tarot Build Cards (3 Tiers):** Draft from custom-illustrated Offense, Mobility, and Partner cards up to `Lv.3 MAX` over a URP Gaussian-blurred terminal backdrop with missclick protection. Dying in a sector rolls back only buffs earned in that sector, preserving prior sector builds.
 - **5 Sectors, 5 Bosses & 3 Endings:** Ascend through `StartCorridor` and Sectors `01`–`05` (*Sand Worm*, *Cyber Spider*, *Twin Vanguard*, *Iron Warden Mecha*, *Replica*), uncover 8 Memory Fragments, and shape one of **3 Bond endings** (High / Mid / Low).
 
 ---
