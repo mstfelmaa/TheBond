@@ -41,6 +41,13 @@ namespace TheBond.Managers
         Text[] weaponActionLabels;
         Button[] weaponActions;
         Image[] weaponRows;
+        Text[] weaponLevels, weaponPower, weaponUpgradeLabels;
+        Image[][] weaponPips;
+        Button[] weaponUpgrades;
+
+        /// <summary>Pips in each armory row's level bar (the weapon max level).</summary>
+        public const int ArmoryPipCount = 5;
+        static readonly Color PipOff = new Color(0.93f, 0.91f, 0.86f, 0.14f);
 
         public string FirstScene => firstScene;
         public bool ControlsVisible => controlsOverlay != null && controlsOverlay.activeSelf;
@@ -50,6 +57,27 @@ namespace TheBond.Managers
         public string ArmoryStatus(int i) => weaponStatus[i].text;
         public string ArmoryAction(int i) => weaponActions[i].gameObject.activeSelf ? weaponActionLabels[i].text : null;
         public Button ArmoryButton => armoryButton;
+        /// <summary>Armory row <paramref name="i"/>: "LV.1 / 5" or "LV.5 MAX".</summary>
+        public string ArmoryLevelText(int i) => weaponLevels[i].text;
+        /// <summary>Armory row <paramref name="i"/>: "POWER 52%" .. "POWER 100%".</summary>
+        public string ArmoryPowerText(int i) => weaponPower[i].text;
+        /// <summary>Lit pips in armory row <paramref name="i"/>'s level bar.</summary>
+        public int ArmoryPipsFilled(int i)
+        {
+            int lit = 0;
+            foreach (Image pip in weaponPips[i]) if (pip.gameObject.activeSelf && pip.color != PipOff) lit++;
+            return lit;
+        }
+        public int ArmoryPipsShown(int i)
+        {
+            int shown = 0;
+            foreach (Image pip in weaponPips[i]) if (pip.gameObject.activeSelf) shown++;
+            return shown;
+        }
+        /// <summary>Upgrade button label of row <paramref name="i"/> ("UPGRADE · 3 CPU" / "MAXED"), null when hidden.</summary>
+        public string ArmoryUpgradeLabel(int i) => weaponUpgrades[i].gameObject.activeSelf ? weaponUpgradeLabels[i].text : null;
+        public bool ArmoryUpgradeInteractable(int i) => weaponUpgrades[i].gameObject.activeSelf && weaponUpgrades[i].interactable;
+        public string ArmoryNoticeText => armoryNotice != null ? armoryNotice.text : null;
         public Button PlayButton => playButton;
         public Button ControlsButton => controlsButton;
         public Button QuitButton => quitButton;
@@ -132,6 +160,41 @@ namespace TheBond.Managers
             return done;
         }
 
+        /// <summary>Armory row's UPGRADE: spends saved CPU through RunEconomy (CORE) for the next weapon level.</summary>
+        public bool ArmoryUpgrade(int index)
+        {
+            if (index < 0 || index >= ArmoryWeapons.Length) return false;
+            var (weapon, name, _) = ArmoryWeapons[index];
+            bool done = false;
+            Color bad = new Color(1f, 0.45f, 0.4f);
+            if (!RunEconomy.IsWeaponUnlocked(weapon))
+            {
+                armoryNotice.text = $"UNLOCK {name} FIRST";
+                armoryNotice.color = bad;
+            }
+            else if (WeaponAndReloadBridge.IsWeaponMaxed(weapon))
+            {
+                armoryNotice.text = $"{name} IS MAXED";
+                armoryNotice.color = Gold;
+            }
+            else if (!WeaponAndReloadBridge.HasWeaponLevels)
+            {
+                armoryNotice.text = "WEAPON UPGRADES OFFLINE";
+                armoryNotice.color = bad;
+            }
+            else
+            {
+                int cost = WeaponAndReloadBridge.GetWeaponUpgradeCost(weapon);
+                done = WeaponAndReloadBridge.TryUpgradeWeapon(weapon);
+                armoryNotice.text = done
+                    ? $"{name} UPGRADED TO LV.{WeaponAndReloadBridge.GetWeaponLevel(weapon)}"
+                    : $"NEED {cost} CPU · YOU HAVE {RunEconomy.SavedCpu}";
+                armoryNotice.color = done ? Cyan : bad;
+            }
+            RefreshArmory();
+            return done;
+        }
+
         void RefreshArmory()
         {
             if (armoryCpu == null) return;
@@ -151,6 +214,27 @@ namespace TheBond.Managers
                 weaponActions[i].interactable = affordable;
                 weaponActionLabels[i].color = affordable ? Color.white : new Color(1f, 1f, 1f, 0.4f);
                 weaponRows[i].color = isEquipped ? new Color(0.3f, 0.93f, 1f, 0.12f) : new Color(0.93f, 0.91f, 0.86f, 0.05f);
+
+                // Level: "LV.2 / 5" + lit pips + power, then UPGRADE · X CPU (or MAXED) for unlocked weapons.
+                int max = WeaponAndReloadBridge.MaxWeaponLevel;
+                int level = WeaponAndReloadBridge.GetWeaponLevel(weapon);
+                bool maxed = level >= max;
+                weaponLevels[i].text = maxed ? $"LV.{level} MAX" : $"LV.{level} / {max}";
+                weaponLevels[i].color = !unlocked ? TextDim : maxed ? Gold : Ivory;
+                weaponPower[i].text = $"POWER {WeaponAndReloadBridge.PowerPercent(level)}%";
+                weaponPower[i].color = unlocked ? Cyan : TextDim;
+                Color lit = !unlocked ? new Color(0.93f, 0.91f, 0.86f, 0.4f) : maxed ? Gold : Cyan;
+                for (int p = 0; p < weaponPips[i].Length; p++)
+                {
+                    weaponPips[i][p].gameObject.SetActive(p < max);
+                    weaponPips[i][p].color = p < level ? lit : PipOff;
+                }
+                int upgradeCost = WeaponAndReloadBridge.GetWeaponUpgradeCost(weapon);
+                bool canUpgrade = unlocked && !maxed && WeaponAndReloadBridge.HasWeaponLevels && RunEconomy.SavedCpu >= upgradeCost;
+                weaponUpgrades[i].gameObject.SetActive(unlocked);
+                weaponUpgradeLabels[i].text = maxed ? "MAXED" : !WeaponAndReloadBridge.HasWeaponLevels ? "UPGRADES OFFLINE" : $"UPGRADE · {upgradeCost} CPU";
+                weaponUpgrades[i].interactable = canUpgrade;
+                weaponUpgradeLabels[i].color = maxed ? Gold : canUpgrade ? Color.white : new Color(1f, 1f, 1f, 0.4f);
             }
         }
 
@@ -247,48 +331,75 @@ namespace TheBond.Managers
         {
             armoryOverlay = Rect("Armory Overlay", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             Image(armoryOverlay, new Color(0.01f, 0.012f, 0.02f, 0.82f));
-            RectTransform card = Rect("Card", (RectTransform)armoryOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 640f));
+            RectTransform card = Rect("Card", (RectTransform)armoryOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 680f));
             Image(card.gameObject, new Color(0.025f, 0.03f, 0.04f, 0.96f));
             Hairlines(card, new Color(0.93f, 0.91f, 0.86f, 0.5f));
             RectTransform accent = Rect("Accent", card, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f));
             accent.pivot = new Vector2(0.5f, 1f);
             Image(accent.gameObject, Gold);
-            Label("Header", card, "ARMORY", 40, Ivory, new Vector2(0f, 262f), new Vector2(760f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
-            armoryCpu = Label("Saved CPU", card, "", 28, Gold, new Vector2(0f, 214f), new Vector2(760f, 40f), TextAnchor.MiddleCenter);
+            Label("Header", card, "ARMORY", 40, Ivory, new Vector2(0f, 290f), new Vector2(760f, 56f), TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
+            armoryCpu = Label("Saved CPU", card, "", 28, Gold, new Vector2(0f, 246f), new Vector2(760f, 40f), TextAnchor.MiddleCenter);
             armoryCpu.fontStyle = FontStyle.Bold;
             Label("Note", card, "CPU survives death. Your equipped weapon starts every run.", 20, TextDim,
-                new Vector2(0f, 176f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
+                new Vector2(0f, 210f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
 
             int n = ArmoryWeapons.Length;
             weaponStatus = new Text[n];
             weaponActions = new Button[n];
             weaponActionLabels = new Text[n];
             weaponRows = new Image[n];
+            weaponLevels = new Text[n];
+            weaponPower = new Text[n];
+            weaponUpgradeLabels = new Text[n];
+            weaponUpgrades = new Button[n];
+            weaponPips = new Image[n][];
             for (int i = 0; i < n; i++)
             {
                 int index = i;
                 var (_, name, blurb) = ArmoryWeapons[i];
-                RectTransform row = Rect("Weapon " + name, card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 96f - i * 104f), new Vector2(780f, 92f));
+                RectTransform row = Rect("Weapon " + name, card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 128f - i * 120f), new Vector2(900f, 108f));
                 weaponRows[i] = Image(row.gameObject, new Color(0.93f, 0.91f, 0.86f, 0.05f));
-                Text label = RowLabel(row, "Name", $"[{i + 1}]  {name}", 28, Color.white, new Vector2(22f, 18f), new Vector2(420f, 36f));
+                Text label = RowLabel(row, "Name", $"[{i + 1}]  {name}", 28, Color.white, new Vector2(22f, 26f), new Vector2(300f, 36f));
                 label.fontStyle = FontStyle.Bold;
-                RowLabel(row, "Blurb", blurb, 20, TextDim, new Vector2(22f, -20f), new Vector2(480f, 30f));
-                weaponStatus[i] = RowLabel(row, "Status", "", 22, Ivory, new Vector2(330f, 18f), new Vector2(200f, 32f));
+                weaponStatus[i] = RowLabel(row, "Status", "", 20, Ivory, new Vector2(22f, -4f), new Vector2(300f, 28f));
                 weaponStatus[i].fontStyle = FontStyle.Bold;
-                Button action = MenuButton(row, "Action", Vector2.zero, () => ArmoryActivate(index), centred: true);
-                var actionRect = (RectTransform)action.transform;
-                actionRect.anchorMin = actionRect.anchorMax = new Vector2(1f, 0.5f);
-                actionRect.pivot = new Vector2(1f, 0.5f);
-                actionRect.anchoredPosition = new Vector2(-18f, 0f);
-                actionRect.sizeDelta = new Vector2(220f, 52f);
-                weaponActions[i] = action;
-                weaponActionLabels[i] = action.GetComponentInChildren<Text>();
-                weaponActionLabels[i].fontSize = 22;
+                RowLabel(row, "Blurb", blurb, 18, TextDim, new Vector2(22f, -32f), new Vector2(380f, 26f));
+
+                // Level column: LV.1 / 5, five crisp pips, power %.
+                weaponLevels[i] = RowLabel(row, "Level", "", 22, Ivory, new Vector2(420f, 26f), new Vector2(200f, 30f));
+                weaponLevels[i].fontStyle = FontStyle.Bold;
+                weaponPips[i] = new Image[ArmoryPipCount];
+                for (int p = 0; p < ArmoryPipCount; p++)
+                {
+                    RectTransform pip = Rect("Pip " + (p + 1), row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(420f + p * 40f, -2f), new Vector2(34f, 8f));
+                    pip.pivot = new Vector2(0f, 0.5f);
+                    weaponPips[i][p] = Image(pip.gameObject, PipOff);
+                    weaponPips[i][p].raycastTarget = false;
+                }
+                weaponPower[i] = RowLabel(row, "Power", "", 18, Cyan, new Vector2(420f, -30f), new Vector2(200f, 26f));
+                weaponPower[i].fontStyle = FontStyle.Bold;
+
+                // Buttons, stacked on the right: EQUIP / UNLOCK on top, UPGRADE · X CPU under it.
+                weaponActions[i] = RowButton(row, "Action", () => ArmoryActivate(index), 24f, out weaponActionLabels[i]);
+                weaponUpgrades[i] = RowButton(row, "Upgrade", () => ArmoryUpgrade(index), -26f, out weaponUpgradeLabels[i]);
             }
-            armoryNotice = Label("Notice", card, "", 22, Cyan, new Vector2(0f, -224f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
-            Button back = MenuButton(card, "BACK", new Vector2(0f, -272f), ToggleArmory, centred: true);
+            armoryNotice = Label("Notice", card, "", 22, Cyan, new Vector2(0f, -236f), new Vector2(760f, 30f), TextAnchor.MiddleCenter);
+            Button back = MenuButton(card, "BACK", new Vector2(0f, -288f), ToggleArmory, centred: true);
             ((RectTransform)back.transform).sizeDelta = new Vector2(240f, 52f);
             armoryOverlay.SetActive(false);
+        }
+
+        Button RowButton(RectTransform row, string name, UnityEngine.Events.UnityAction action, float y, out Text label)
+        {
+            Button button = MenuButton(row, name, Vector2.zero, action, centred: true);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-16f, y);
+            rect.sizeDelta = new Vector2(230f, 44f);
+            label = button.GetComponentInChildren<Text>();
+            label.fontSize = 20;
+            return button;
         }
 
         Text RowLabel(RectTransform row, string name, string text, int size, Color color, Vector2 position, Vector2 box)

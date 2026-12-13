@@ -335,7 +335,9 @@ namespace TheBond.Integration.Tests
         [UnityTest]
         public IEnumerator Terminal_OffersThreeUnownedCardsWithSpriteArtAndInstallsOne()
         {
-            PlayerUpgradeRun.Add(PlayerStatusPresets.Catalog.First());   // already owned: never offered
+            // Already owned at the max tier: never offered (owned cards below the max come back as upgrades).
+            PlayerUpgradeRun.Add(PlayerStatusPresets.Catalog.First());
+            PlayerUpgradeRun.SetLevel(PlayerStatusPresets.Catalog.First().Id, PlayerUpgradeRun.MaxLevel);
             yield return Load("FirstArena");
             yield return null;
             Component hud = OnFlow("ArenaHud");
@@ -352,7 +354,7 @@ namespace TheBond.Integration.Tests
             var offer = ((IEnumerable)Get(terminal, "Offer")).Cast<StatusEffect>().ToArray();
             Assert.AreEqual(3, offer.Length);
             Assert.AreEqual(3, offer.Select(o => o.Id).Distinct().Count());
-            Assert.IsFalse(offer.Any(o => o.Id == PlayerStatusPresets.Catalog.First().Id), "owned cards are not offered");
+            Assert.IsFalse(offer.Any(o => o.Id == PlayerStatusPresets.Catalog.First().Id), "maxed cards are not offered");
             Assert.IsTrue(offer.All(o => PlayerStatusPresets.Catalog.Any(c => c.Id == o.Id)), "cards come from CORE's catalog");
             CollectionAssert.AreEqual(offer.Select(o => o.Label).ToArray(), (string[])Get(hud, "TerminalCardTitles"));
 
@@ -376,12 +378,12 @@ namespace TheBond.Integration.Tests
             Call(terminal, "RequestOpen");
             Assert.IsFalse((bool)Get(hud, "TerminalPickerVisible"), "one pick per terminal");
 
-            // The second terminal never offers what the run already owns.
+            // The second terminal never offers a card the run already has at the max tier.
             yield return KillZone(1);
             Component second = Field<Component>(Zones()[1], "terminal");
             var secondOffer = ((IEnumerable)Get(second, "Offer")).Cast<StatusEffect>().ToArray();
             Assert.AreEqual(3, secondOffer.Length);
-            Assert.IsFalse(secondOffer.Any(o => PlayerUpgradeRun.Contains(o.Id)));
+            Assert.IsFalse(secondOffer.Any(o => PlayerUpgradeRun.IsMaxed(o.Id)));
         }
 
         [UnityTest]

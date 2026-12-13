@@ -300,7 +300,8 @@ namespace TheBond.Managers
             // Bottom-left, clear of the ability bar: weapon slots.
             RectTransform weapons = Box("Weapon Slots", root, new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(456f, 90f));
             Frame(weapons, Obsidian, Hairline, Border);
-            Crisp(Label("Title", weapons, "WEAPON", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(16f, -8f), new Vector2(400f, 28f)));
+            // Title row: the equipped weapon and its level ("PISTOL · LV.1"), Soul Energy readout on the right.
+            Crisp(Label("Title", weapons, "WEAPON", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -8f), new Vector2(200f, 28f))).fontStyle = FontStyle.Bold;
             weaponText = Crisp(Label("Slots", weapons, "", MinFontSize, Ivory, TextAnchor.MiddleLeft, new Vector2(16f, -42f), new Vector2(424f, 36f)));
             weaponText.supportRichText = true;
 
@@ -512,7 +513,7 @@ namespace TheBond.Managers
                 bool active = weapon == equipped;
                 string text = $"{name}: {skill} — {line}";
                 Row(weapon == WeaponId.Handgun ? "RMB" : "", active ? $"<color=#{ColorUtility.ToHtmlStringRGB(Cyan)}>{text}</color>" : text);
-                if (active) pauseEquipped.text = $"EQUIPPED: {name}  ·  RMB {skill}";
+                if (active) pauseEquipped.text = $"EQUIPPED: {WeaponAndReloadBridge.LevelLabel(weapon)}  ·  RMB {skill}";
             }
             Row("SPACE / SHIFT", "Dash  ·  near partner: Soul Dash");
             Row("Q", "Bond Sync — synced partner strike");
