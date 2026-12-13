@@ -309,8 +309,11 @@ namespace TheBond.Managers
 
             Text title = Label("Title", root, "STILL ME", 132, Gold, new Vector2(120f, 300f), new Vector2(900f, 150f));
             title.fontStyle = FontStyle.Bold;
-            Label("Tagline", root, "Two halves of one mind. One way out of the tower that split you.", 26, TextDim, new Vector2(124f, 200f), new Vector2(760f, 80f))
-                .horizontalOverflow = HorizontalWrapMode.Wrap;
+            // 440 px wide inside the 820 px shade: two balanced lines ("...out of the / tower that split you."), never
+            // past the shade or the screen edge. At 620 px the last word "you." was left alone on line two.
+            Text tagline = Label("Tagline", root, "Two halves of one mind. One way out of the tower that split you.", 23, TextDim, new Vector2(124f, 200f), new Vector2(440f, 76f));
+            tagline.horizontalOverflow = HorizontalWrapMode.Wrap;
+            tagline.verticalOverflow = VerticalWrapMode.Overflow;
             RectTransform rule = Rect("Rule", root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(124f, 150f), new Vector2(120f, 3f));
             rule.pivot = new Vector2(0f, 0.5f);
             Image(rule.gameObject, Cyan);
@@ -542,7 +545,7 @@ namespace TheBond.Managers
         public static readonly (string key, string action)[] Controls =
         {
             ("WASD", "Move"), ("MOUSE", "Aim"), ("LMB", "Primary Fire"), ("RMB", "Rail Piercer"),
-            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("1 / 2 / 3", "Switch Weapon"), ("E", "Terminal / Memory"), ("ESC", "Pause"),
+            ("SPACE / SHIFT", "Dash"), ("Q", "Bond Sync"), ("1 / 2 / 3", "Switch Weapon"), ("ESC", "Pause"),
         };
 
         Text Cell(RectTransform row, string name, string text, Color color, TextAnchor anchor, float width)

@@ -272,6 +272,15 @@ namespace TheBond.Integration.Tests
                                ?? Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).First().transform;
             var problems = new List<string>();
             Assert.AreEqual(UiFont(), canvas.GetComponentsInChildren<Text>(true).First(t => t.name == "Title").font, "menu uses Electrolize");
+            // The tagline wraps inside the 820 px left shade instead of running off to the right.
+            Text tagline = canvas.GetComponentsInChildren<Text>(true).First(t => t.name == "Tagline");
+            Assert.LessOrEqual(tagline.rectTransform.rect.width, 620f, "inside the 820 px shade");
+            Assert.Greater(tagline.cachedTextGenerator.lines[1].startCharIdx, 30, "no orphan word on line two");
+            Assert.AreEqual(HorizontalWrapMode.Wrap, tagline.horizontalOverflow);
+            Assert.AreEqual(2, tagline.cachedTextGenerator.lineCount, "tagline wraps to two lines");
+            // There is no E interaction: the controls table never lists one.
+            var controls = (System.Array)T("Managers.MainMenu").GetField("Controls").GetValue(null);
+            foreach (object row in controls) Assert.AreNotEqual("E", row.GetType().GetField("Item1").GetValue(row));
             CheckTexts(canvas, "Main menu", problems, "Overlay");
 
             // Armory with every row state: locked, unlocked, equipped, levelled.
@@ -325,6 +334,10 @@ namespace TheBond.Integration.Tests
             Transform canvas = HudCanvas();
             var problems = new List<string>();
             Assert.IsTrue((bool)Prop(hud, "MicroOnboardingVisible"), "S1 onboarding up");
+            string stripText = Find(canvas, "Onboarding Strip").GetComponentInChildren<Text>(true).text;
+            StringAssert.DoesNotContain("TERMINAL", stripText);
+            StringAssert.Contains("RMB SKILL", stripText);
+            StringAssert.DoesNotContain("terminal", (string)Prop(hud, "PauseControlsText") ?? "");
             // Waypoint captions track world targets each frame and may stack at the screen edge by design.
             CheckTexts(canvas, "HUD (sector 01)", problems, "Terminal Picker", "Pause Menu", "Overlay", "Waypoints");
 

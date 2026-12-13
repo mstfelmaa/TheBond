@@ -892,10 +892,11 @@ namespace TheBond.Managers
             commsGroup.SetActive(false);
 
             // Top-right: threats.
-            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(300f, 100f));
+            // Tight 215 px box with 16 px padding: "PHYSICAL  9" / "DIGITAL  7" fill it without dead space.
+            RectTransform threats = Box("Threats", root, new Vector2(1f, 1f), new Vector2(-28f, -28f), new Vector2(215f, 100f));
             Frame(threats, Obsidian, Hairline, Border);
-            physicalText = Crisp(Label("Physical", threats, "", 28, Amber, TextAnchor.MiddleRight, new Vector2(-18f, -10f), new Vector2(270f, 36f), right: true));
-            digitalText = Crisp(Label("Digital", threats, "", 28, Purple, TextAnchor.MiddleRight, new Vector2(-18f, -54f), new Vector2(270f, 36f), right: true));
+            physicalText = Crisp(Label("Physical", threats, "", 28, Amber, TextAnchor.MiddleRight, new Vector2(-16f, -10f), new Vector2(183f, 36f), right: true));
+            digitalText = Crisp(Label("Digital", threats, "", 28, Purple, TextAnchor.MiddleRight, new Vector2(-16f, -54f), new Vector2(183f, 36f), right: true));
 
             // Bottom-centre: ability bar.
             RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(3f * SlotWidth + 2f * SlotGap, SlotHeight));
