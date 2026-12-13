@@ -673,7 +673,9 @@ namespace TheBond.Managers
             if (active && !bossAnnounced && zones.CurrentZone >= zones.ZoneCount)
             {
                 bossAnnounced = true;
-                ShowComms("OPERATIVE  //  CONTACT", CampaignScript.GetComms(CampaignScript.CommsCue.BossEngaged));
+                // Each sector's boss gets its own reaction; the channel follows who says it.
+                NarrativeLine contact = CampaignScript.GetComms(CampaignScript.CommsCue.BossEngaged, flow != null ? flow.SectorNumber : 0);
+                ShowComms(contact.Speaker == NarrativeSpeaker.Operative ? "OPERATIVE  //  CONTACT" : "PARTNER  //  CONTACT", contact);
             }
             if (!active) return;
             Health boss = zones.BossHealth;
