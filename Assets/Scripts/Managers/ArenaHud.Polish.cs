@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using TheBond.Player;
 using TheBond.Shared;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace TheBond.Managers
@@ -27,6 +29,11 @@ namespace TheBond.Managers
         Vector2[] cardBasePos = new Vector2[MaxCards];
         Vector2[] replyBasePos;
         readonly Dictionary<string, Sprite> resourceArt = new Dictionary<string, Sprite>();
+        Volume pickerBlurVolume;
+        VolumeProfile pickerBlurProfile;
+
+        /// <summary>Current URP Gaussian blur volume weight (0 closed → 1 picker open).</summary>
+        public float PickerBlurWeight => pickerBlurVolume != null && pickerBlurVolume.enabled ? pickerBlurVolume.weight : 0f;
 
         // Ability icon cards
         sealed class AbilityCard
@@ -131,6 +138,58 @@ namespace TheBond.Managers
                     replyGroups[i].alpha = e;
                 }
                 overlayCardGroup.interactable = !OverlayInputLocked;
+            }
+            UpdatePickerBlur(TerminalPickerVisible ? EaseOut(PickerReveal01) : 0f);
+        }
+
+        void UpdatePickerBlur(float targetWeight)
+        {
+            if (targetWeight <= 0.001f)
+            {
+                if (pickerBlurVolume != null)
+                {
+                    pickerBlurVolume.weight = 0f;
+                    pickerBlurVolume.enabled = false;
+                }
+                return;
+            }
+            if (pickerBlurVolume == null)
+            {
+                var go = new GameObject("Picker Blur Volume") { hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(transform, false);
+                pickerBlurVolume = go.AddComponent<Volume>();
+                pickerBlurVolume.isGlobal = true;
+                pickerBlurVolume.priority = 100f;
+                pickerBlurVolume.weight = 0f;
+                pickerBlurProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                pickerBlurProfile.hideFlags = HideFlags.DontSave;
+                DepthOfField dof = pickerBlurProfile.Add<DepthOfField>(true);
+                dof.active = true;
+                dof.mode.Override(DepthOfFieldMode.Gaussian);
+                dof.gaussianStart.Override(0f);
+                dof.gaussianEnd.Override(0.5f);
+                dof.gaussianMaxRadius.Override(1.5f);
+                dof.highQualitySampling.Override(true);
+                pickerBlurVolume.sharedProfile = pickerBlurProfile;
+            }
+            pickerBlurVolume.enabled = true;
+            pickerBlurVolume.weight = Mathf.Clamp01(targetWeight);
+        }
+
+        void CleanupPickerBlur()
+        {
+            UpdatePickerBlur(0f);
+            if (pickerBlurVolume != null)
+            {
+                if (Application.isPlaying) Destroy(pickerBlurVolume.gameObject);
+                else DestroyImmediate(pickerBlurVolume.gameObject);
+                pickerBlurVolume = null;
+            }
+            if (pickerBlurProfile != null)
+            {
+                if (Application.isPlaying) Destroy(pickerBlurProfile);
+                else DestroyImmediate(pickerBlurProfile);
+                pickerBlurProfile = null;
             }
         }
 

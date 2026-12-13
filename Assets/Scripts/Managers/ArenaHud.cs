@@ -242,10 +242,12 @@ namespace TheBond.Managers
         {
             NarrativeRun.Bond.Changed -= OnBondChanged;
             ReleasePauses();
+            UpdatePickerBlur(0f);
         }
 
         void OnDestroy()
         {
+            CleanupPickerBlur();
             ReleasePauses();
             StopRunHud();
             StopSoulHud();
@@ -556,6 +558,7 @@ namespace TheBond.Managers
         public void ClosePicker()
         {
             picker.SetActive(false);
+            UpdatePickerBlur(0f);
             openTerminal = null;
             ResumeFromPicker(immediate: false);
         }
@@ -959,7 +962,7 @@ namespace TheBond.Managers
         void BuildPicker(RectTransform root)
         {
             picker = Stretch(new GameObject("Terminal Picker", typeof(RectTransform)).GetComponent<RectTransform>(), root).gameObject;
-            AddImage(picker, new Color(0.01f, 0.012f, 0.02f, 0.8f));
+            AddImage(picker, new Color(0.01f, 0.012f, 0.02f, 0.56f));
             var pickerRect = (RectTransform)picker.transform;
             // Header sits in the free strip between the status block (left) and the threats panel (right).
             Crisp(Label("Header", pickerRect, "BUFF TERMINAL  //  CHOOSE ONE", 28, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -274f), new Vector2(560f, 36f), centre: true));
