@@ -37,6 +37,15 @@ namespace TheBond.Enemies
         public int Phase => stagger != null ? stagger.CurrentPhase : 1;
         public int ProjectilesFired { get; protected set; }
 
+        /// <summary>The boss's current target (see <see cref="Target"/>), for helpers such as <see cref="BossEvade"/>.</summary>
+        public Transform CurrentTarget => Target;
+
+        /// <summary>
+        /// True while the boss is between moves, so <see cref="BossEvade"/> may interrupt it with an evasive dash.
+        /// Scripts return false during telegraphs, dashes and other committed moves.
+        /// </summary>
+        public virtual bool CanEvade => true;
+
         protected virtual void Awake()
         {
             health = GetComponent<Health>();
@@ -159,7 +168,8 @@ namespace TheBond.Enemies
 
         /// <summary>True for a living Health in this boss's domain that is not an enemy (player for physical bosses, partner for digital).</summary>
         protected bool IsOpponent(Health h) =>
-            h != null && h != health && !h.IsDead && h.Domain == health.Domain && h.GetComponent<EnemyPursuer>() == null
+            h != null && h != health && !h.IsDead && h.Domain == health.Domain && h.GetComponentInParent<EnemyPursuer>() == null
+            && h.GetComponentInParent<BossPhaseShield>() == null
             && h.GetComponent<LootCache>() == null && h.GetComponent<ExplosiveNode>() == null;
 
         /// <summary>Damages the target if it stands within <paramref name="halfWidth"/> of the segment (XZ).</summary>

@@ -80,7 +80,8 @@ namespace TheBond.Enemies
             transform.position = origin + _direction * step;
         }
 
-        static bool IsEnemy(Health h) => h.GetComponent<EnemyPursuer>() != null;
+        // GetComponentInParent: also an enemy's child Health, such as a boss Phase Shield.
+        static bool IsEnemy(Health h) => h.GetComponentInParent<EnemyPursuer>() != null;
 
         void End(string reason, Vector3 point)
         {
