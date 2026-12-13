@@ -52,6 +52,8 @@ namespace TheBond.Managers
         const float Border = 2f, SlotWidth = 300f, SlotHeight = 90f, SlotGap = 16f, BadgeRowWidth = 640f;
         /// <summary>Smallest font any HUD label uses at the 1920x1080 reference (secondary labels).</summary>
         public const int MinFontSize = 22;
+        /// <summary>Compact header labels (top-left SECTOR · ZONE, top-centre sector title) sit under MinFontSize.</summary>
+        public const int ZoneFontSize = 18, SectorTitleFontSize = 20;
         const float CardWidth = 940f, CardHeight = 560f;
         // Buff card row (design units; each card is laid out at a uniform scale, see LayoutCards).
         const float PickWidth = 360f, PickHeight = 540f, PickBand = 0.3f;
@@ -330,6 +332,9 @@ namespace TheBond.Managers
             if (stats != null)
                 foreach (ActiveStatus status in stats.ActiveStatuses)
                 {
+                    // Acquired run buffs (and any other permanent buff) live in the Esc briefing's Active Run Buffs list,
+                    // not under the status panel: the row is for timed combat statuses and debuffs only.
+                    if (status.IsRunUpgrade || (float.IsInfinity(status.Remaining) && !status.IsDebuff)) continue;
                     string label = status.Label;
                     if (!float.IsInfinity(status.Remaining)) label += $"  {Mathf.CeilToInt(status.Remaining)}s";
                     Color accent = status.IsDebuff ? (status.AccentColor.maxColorComponent > 0f ? status.AccentColor : DebuffRed) : status.AccentColor;
@@ -836,7 +841,8 @@ namespace TheBond.Managers
             RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(480f, 160f));
             Frame(status, Obsidian, Hairline, Border);
             Corner(status, Cyan);
-            zoneText = Crisp(Label("Zone", status, "", 28, Color.white, TextAnchor.MiddleLeft, new Vector2(18f, -8f), new Vector2(444f, 36f)));
+            zoneText = Crisp(Label("Zone", status, "", ZoneFontSize, Color.white, TextAnchor.MiddleLeft, new Vector2(18f, -12f), new Vector2(444f, 26f)));
+            zoneText.lineSpacing = 1f;
             StatusIcon(status, "HP Icon", HudIconFactory.Icon.Health, new Vector2(18f, -54f), Ivory);
             healthFill = Bar(status, "HP Bar", new Vector2(58f, -66f), 270f, 8f, Ivory, out healthFillImage);
             operativeShieldFill = Bar(status, "Shield Bar", new Vector2(58f, -59f), 270f, 4f, OperativeShieldFill, out _);
@@ -857,8 +863,8 @@ namespace TheBond.Managers
 
             // Top-centre: sector title, then the boss bar (zone 3), then comms.
             // Everything sits in the top 22% of the screen, clear of the player and the combat lane.
-            sectorText = Crisp(Label("Sector", root, "", 30, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -18f), new Vector2(740f, 38f), centre: true));
-            RectTransform boss = Box("Boss Bar", root, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(740f, 82f));
+            sectorText = Crisp(Label("Sector", root, "", SectorTitleFontSize, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -18f), new Vector2(740f, 28f), centre: true));
+            RectTransform boss = Box("Boss Bar", root, new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(740f, 82f));
             Frame(boss, Obsidian, Hairline, Border);
             bossName = Crisp(Label("Boss Name", boss, "", 30, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -6f), new Vector2(720f, 36f), centre: true));
             bossFill = Bar(boss, "Boss Health", new Vector2(20f, -52f), 700f, 18f, Danger, out _);
