@@ -51,6 +51,7 @@ namespace TheBond.Managers
         GameObject pauseMenu;
         bool pausedForMenu;
         Slider volumeSlider;
+        Text pauseDisplayLabel;
         Text volumeValue;
         Text pauseEquipped, pauseKeys, pauseActions, pauseNoBuffs, pauseBuffOverflow;
         sealed class PauseBuffRow
@@ -96,6 +97,8 @@ namespace TheBond.Managers
         public string CpuSavedText => cpuSavedText != null && cpuSavedText.gameObject.activeSelf ? cpuSavedText.text : null;
         public bool PauseMenuVisible => pauseMenu != null && pauseMenu.activeSelf;
         public float MasterVolumeSlider => volumeSlider != null ? volumeSlider.value : -1f;
+        /// <summary>The Esc menu's display toggle label ("DISPLAY: FULLSCREEN" / "DISPLAY: WINDOWED").</summary>
+        public string PauseDisplayButtonLabel => pauseDisplayLabel != null ? pauseDisplayLabel.text : null;
         /// <summary>Texts of the floating cues on screen now (oldest first).</summary>
         public string[] ActiveCues
         {
@@ -121,7 +124,7 @@ namespace TheBond.Managers
         // ------------------------------------------------------------------ Lifecycle hooks (called from ArenaHud.cs)
         void StartRunHud()
         {
-            AudioListener.volume = MasterVolume;
+            GameDisplaySettings.ApplySaved();
             if (flow.Player != null) loadout = flow.Player.GetComponent<PlayerWeaponLoadout>();
             if (loadout != null) loadout.Switched += OnWeaponSwitched;
             RunEconomy.RamChanged += OnRamChanged;
@@ -387,6 +390,7 @@ namespace TheBond.Managers
             pausedForMenu = true;
             volumeSlider.SetValueWithoutNotify(MasterVolume);
             volumeValue.text = $"{Mathf.RoundToInt(MasterVolume * 100f)}%";
+            RefreshPauseDisplayLabel();
             RefreshPauseBriefing();
             pauseMenu.SetActive(true);
             Freeze();
@@ -407,6 +411,18 @@ namespace TheBond.Managers
             MasterVolume = value;
             if (volumeValue != null) volumeValue.text = $"{Mathf.RoundToInt(MasterVolume * 100f)}%";
             if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(MasterVolume);
+        }
+
+        /// <summary>Esc menu DISPLAY button: flips fullscreen / windowed (saved) and relabels at once.</summary>
+        public void TogglePauseFullscreen()
+        {
+            GameDisplaySettings.ToggleFullscreen();
+            RefreshPauseDisplayLabel();
+        }
+
+        void RefreshPauseDisplayLabel()
+        {
+            if (pauseDisplayLabel != null) pauseDisplayLabel.text = "DISPLAY: " + GameDisplaySettings.DisplayModeName;
         }
 
         /// <summary>Weapon skill lines for the briefing (RMB per weapon).</summary>
@@ -430,11 +446,14 @@ namespace TheBond.Managers
             Text title = Label("Title", card, "PAUSED  //  TACTICAL BRIEFING", 44, Cyan, TextAnchor.MiddleCenter, new Vector2(0f, -22f), new Vector2(w, 60f), centre: true);
             title.fontStyle = FontStyle.Bold;
 
-            // Volume row.
-            Crisp(Label("Volume Title", card, "MASTER VOLUME", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(-380f, -96f), new Vector2(240f, 30f), centre: true));
-            volumeSlider = BuildSlider(card, new Vector2(40f, -96f), new Vector2(520f, 20f));
+            // Settings row: master volume slider + readout, then the fullscreen / windowed toggle.
+            Crisp(Label("Volume Title", card, "MASTER VOLUME", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(-460f, -96f), new Vector2(240f, 30f), centre: true));
+            volumeSlider = BuildSlider(card, new Vector2(-100f, -96f), new Vector2(420f, 20f));
             volumeSlider.onValueChanged.AddListener(SetMasterVolume);
-            volumeValue = Crisp(Label("Volume Value", card, "100%", 22, Cyan, TextAnchor.MiddleRight, new Vector2(380f, -96f), new Vector2(120f, 30f), centre: true));
+            volumeValue = Crisp(Label("Volume Value", card, "100%", 22, Cyan, TextAnchor.MiddleRight, new Vector2(170f, -96f), new Vector2(120f, 30f), centre: true));
+            Button display = MakeButton(card, "Pause Display Button", new Vector2(430f, -88f), new Vector2(300f, 44f), 22, top: true, out pauseDisplayLabel);
+            display.onClick.AddListener(TogglePauseFullscreen);
+            RefreshPauseDisplayLabel();
             RectTransform divider = Box("Divider", card, new Vector2(0.5f, 1f), new Vector2(80f, -140f), new Vector2(2f, 520f));
             divider.pivot = new Vector2(0.5f, 1f);
             AddImage(divider.gameObject, new Color(Hairline.r, Hairline.g, Hairline.b, 0.35f)).raycastTarget = false;
