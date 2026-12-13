@@ -159,6 +159,15 @@ namespace TheBond.Integration.Tests
             Assert.IsFalse((bool)Get(Hud(), "MicroOnboardingVisible"));
         }
 
+        static readonly string[] BossComms =
+        {
+            "Tremors under the slab—something buried is surfacing!",
+            "Network sentinel inbound—watch the webbing on the floor!",
+            "Twin Vanguard—they're split just like us, only obedient!",
+            "Heavy warden locking the vault. Break its shield and push through.",
+            "Same stance, zero pulse. It's my own replica.",
+        };
+
         public static readonly string[] LaterArenas = { "SecondArena", "FifthArena" };
 
         // ---------------------------------------------------------------- Boss intro
@@ -174,6 +183,9 @@ namespace TheBond.Integration.Tests
             Assert.IsTrue((bool)Get(hud, "BossIntroVisible"));
             Assert.AreEqual(Titles[Array.IndexOf(Arenas, arena)], Get(hud, "BossIntroText"));
             Assert.AreEqual(1, (int)Get(hud, "BossIntroTriggerCount"));
+            // STILL ME: each sector's boss gets its own contact line on the comms banner.
+            var comms = (System.Collections.Generic.List<string>)Get(hud, "CommsHistory");
+            Assert.Contains(BossComms[Array.IndexOf(Arenas, arena)], comms);
             Transform strip = ((Component)hud).GetComponentsInChildren<Transform>(true).First(t => t.name == "Boss Intro");
             Assert.IsTrue(strip.GetComponentsInChildren<Graphic>(true).All(g => !g.raycastTarget));
 

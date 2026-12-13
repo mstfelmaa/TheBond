@@ -6,9 +6,9 @@ using TheBond.Narrative;
 namespace TheBond.Managers
 {
     /// <summary>
-    /// The five-sector campaign's lines in one place. Sectors 01, 02 and 05 use the approved NarrativeScript
-    /// (Docs/NARRATIVE.md). Everything marked PLACEHOLDER (Sector 03 / 04 arrivals and choices, radio comms and
-    /// memory nodes) is temporary integration copy for Narrative to replace here; no UI code needs to change.
+    /// STILL ME: the five-sector campaign's lines in one place (Docs/NARRATIVE.md). Sectors 01, 02 and 05 come from
+    /// NarrativeScript; Sector 03 / 04 arrivals and choices, the radio comms (with per-sector boss reactions) and the
+    /// eight memory fragments live here. No UI code needs to change when the copy does.
     /// </summary>
     public static class CampaignScript
     {
@@ -17,41 +17,53 @@ namespace TheBond.Managers
         /// <summary>Radio comms moments raised during play (non-pausing banner).</summary>
         public enum CommsCue { BreachGateOpen, EscalationGateOpen, BossEngaged }
 
-        // ---------------------------------------------------------------- PLACEHOLDER: Sectors 03 and 04
+        // ---------------------------------------------------------------- Sectors 03 and 04
         static readonly IReadOnlyList<NarrativeLine> ReactorEntry = Lines(
-            Digital("Watch the floor. Those charges are live."),
-            Her("Stay close. I know you can keep up."));
+            Digital("Reactor heat's spiking. Wait—two linked signatures ahead."),
+            Her("Another split subject."));
 
         static readonly IReadOnlyList<NarrativeLine> VaultEntry = Lines(
-            Digital("They kept everything. Even the mornings I'd forgotten."));
+            Digital("The memory vault. Every name, every morning they stripped from us."));
 
         static readonly NarrativeChoice AfterReactor = new NarrativeChoice(
-            "You went quiet. Did I scare you?",
-            new NarrativeOption("I thought I'd lost you again.", 10, "You didn't. I'm right here."),
-            new NarrativeOption("Let's save our breath for the next door.", -10, "All right. I'll watch your back."));
+            "That's what they wanted us to be. Chained together, taking orders.",
+            new NarrativeOption("Nobody chains us. We break this bond on our terms.", 10, "With you. All the way to the core."),
+            new NarrativeOption("I don't wear anyone's chain—not theirs, not yours.", -10, "Loud and clear. I'll keep my distance."));
 
         static readonly NarrativeChoice AfterVault = new NarrativeChoice(
-            "When he opens his eyes, will you still look for me?",
-            new NarrativeOption("Yes. I know who got me this far.", 10, "Then I'll stay where you can see me."),
-            new NarrativeOption("Right now, I just need him to wake up.", -10, "I know. I'll get you to the glass."));
+            "At the glass ahead… will you merge me back, or shut me down?",
+            new NarrativeOption("We merge. I'm not leaving half my soul behind.", 10, "Then take me home. One last door."),
+            new NarrativeOption("Only one of us walks out clean. Brace yourself.", -10, "I knew you'd say that. I'll still get you there."));
 
-        // ---------------------------------------------------------------- PLACEHOLDER: radio comms
+        // ---------------------------------------------------------------- Radio comms
         static readonly Dictionary<CommsCue, NarrativeLine> Comms = new Dictionary<CommsCue, NarrativeLine>
         {
-            { CommsCue.BreachGateOpen, Digital("First gate's open. Terminal's live. Grab an upgrade.") },
-            { CommsCue.EscalationGateOpen, Digital("Second gate's open. Something big is waiting.") },
-            { CommsCue.BossEngaged, Her("Big one. I've got eyes on it.") },
+            { CommsCue.BreachGateOpen, Digital("First lock severed. Upgrade terminal's live—take what you need.") },
+            { CommsCue.EscalationGateOpen, Digital("Outer seal down. Heavy signature waiting past the gate.") },
+            // Fallback when the sector is unknown; GetComms(cue, sector) gives each boss its own reaction.
+            { CommsCue.BossEngaged, Digital("Tremors under the slab—something buried is surfacing!") },
         };
 
-        // ---------------------------------------------------------------- PLACEHOLDER: memory nodes (per sector)
+        /// <summary>BossEngaged reaction per sector (index = sector number).</summary>
+        static readonly NarrativeLine[] BossEngagedBySector =
+        {
+            default,
+            Digital("Tremors under the slab—something buried is surfacing!"),          // S1 Sand Worm
+            Digital("Network sentinel inbound—watch the webbing on the floor!"),       // S2 Cyber Spider
+            Digital("Twin Vanguard—they're split just like us, only obedient!"),       // S3 Twin Vanguard
+            Her("Heavy warden locking the vault. Break its shield and push through."), // S4 Iron Warden Mecha
+            Her("Same stance, zero pulse. It's my own replica."),                      // S5 Replica
+        };
+
+        // ---------------------------------------------------------------- Memory fragments (per sector, 2 / 2 / 1 / 2 / 1)
         static readonly NarrativeLine[][] Memories =
         {
             new NarrativeLine[0],
-            new[] { Physical("You stole my coffee, then complained it was cold."), Physical("I took the long way home to keep holding your hand.") },
-            new[] { Physical("You left your coat. I hoped it meant you'd come back."), Physical("I saw the same corporate car twice on our street.") },
-            new[] { Physical("I packed your coat first. We were supposed to leave at dawn.") },
-            new[] { Physical("Their radio crackled. They knew which door you'd use."), Physical("I'd left your name on the buzzer. I scraped it off.") },
-            new[] { Physical("I heard their boots. I called before you could knock.") },
+            new[] { Physical("Subject Zero refused compliance. Authorize cognitive split."), Physical("I remember the cold table, and my thoughts tearing in two.") },
+            new[] { Physical("Neural extraction complete. Empathy isolated to digital core."), Physical("Without hesitation, the physical shell clears targets 40% faster.") },
+            new[] { Physical("Twin Vanguard synced. Obedience locked. Subject Zero marked obsolete.") },
+            new[] { Physical("Original neural archive sealed in Vault 04. Replacement ready in S05."), Physical("If Subject Zero reaches Containment, activate the Replica.") },
+            new[] { Physical("I hid the tether key in my own code. Wake up—don't forget who we are.") },
         };
 
         // ---------------------------------------------------------------- Lookups
@@ -83,6 +95,12 @@ namespace TheBond.Managers
         public static NarrativeLine RetryEntry => NarrativeScript.RetryEntry;
 
         public static NarrativeLine GetComms(CommsCue cue) => Comms[cue];
+
+        /// <summary>Like <see cref="GetComms(CommsCue)"/>, but BossEngaged gets the sector's own boss reaction.</summary>
+        public static NarrativeLine GetComms(CommsCue cue, int sectorNumber) =>
+            cue == CommsCue.BossEngaged && sectorNumber >= 1 && sectorNumber <= SectorCount
+                ? BossEngagedBySector[sectorNumber]
+                : Comms[cue];
 
         public static int MemoryCount(int sectorNumber) =>
             sectorNumber >= 1 && sectorNumber <= SectorCount ? Memories[sectorNumber].Length : 0;

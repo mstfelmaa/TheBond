@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace TheBond.Managers
 {
     /// <summary>
-    /// Code-built uGUI title screen: THE BOND, a tagline, PLAY (fresh run, loads Sector 01), ARMORY (spend saved CPU on
+    /// Code-built uGUI title screen: STILL ME, a tagline, PLAY (fresh run, loads Sector 01), ARMORY (spend saved CPU on
     /// permanent weapon unlocks and pick the starting weapon), CONTROLS (overlay) and QUIT. Enter plays, Esc closes an overlay.
     /// </summary>
     public class MainMenu : MonoBehaviour
@@ -267,9 +267,9 @@ namespace TheBond.Managers
             shade.pivot = new Vector2(0f, 0.5f);
             Image(shade.gameObject, new Color(0.02f, 0.012f, 0.008f, 0.55f));
 
-            Text title = Label("Title", root, "THE BOND", 132, Gold, new Vector2(120f, 300f), new Vector2(900f, 150f));
+            Text title = Label("Title", root, "STILL ME", 132, Gold, new Vector2(120f, 300f), new Vector2(900f, 150f));
             title.fontStyle = FontStyle.Bold;
-            Label("Tagline", root, "Her body. His copied mind. One way through the corporation that took him.", 26, TextDim, new Vector2(124f, 200f), new Vector2(760f, 80f))
+            Label("Tagline", root, "Two halves of one mind. One way out of the tower that split you.", 26, TextDim, new Vector2(124f, 200f), new Vector2(760f, 80f))
                 .horizontalOverflow = HorizontalWrapMode.Wrap;
             RectTransform rule = Rect("Rule", root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(124f, 150f), new Vector2(120f, 3f));
             rule.pivot = new Vector2(0f, 0.5f);

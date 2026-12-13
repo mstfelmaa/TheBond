@@ -46,48 +46,53 @@ namespace TheBond.Narrative
 
     public static class NarrativeScript
     {
+        // STILL ME (Split Self): the Operative and the half the corporation carved off her mind (Docs/NARRATIVE.md).
         private static readonly IReadOnlyList<NarrativeLine> Entry = Lines(
-            Digital("Same as last time? I go first."),
-            Her("Last time you said that, you kissed me."));
+            Digital("I can read their grid, not touch it. You cut steel—I'll cut signal."),
+            Her("Then stay in my orbit. Don't let the static take you."));
 
         private static readonly IReadOnlyList<NarrativeLine> ServerCorridor = Lines(
-            Digital("They copied me here. I remember hoping you wouldn’t come where they could get you, too."));
+            Digital("These servers are full of my reflexes. They copied how we fight."));
 
         private static readonly IReadOnlyList<NarrativeLine> Containment = Lines(
-            Digital("That’s my hand on the glass. Why is it bleeding?"),
-            Her("Look at me, love. I’m getting you out."));
+            Digital("That silhouette in the rain… it's wearing our face."),
+            Her("Their replacement. Let's end the copy."));
 
         private static readonly NarrativeChoice AfterEntry = new NarrativeChoice(
-            "Was I wrong to ask you to stay away?",
-            new NarrativeOption("It hurt. I thought you’d given up on us.", 10,
-                "I hadn’t. I was scared you’d get hurt coming after me."),
-            new NarrativeOption("You don’t get to ask me that now.", -10, "Okay. I’m still with you."));
+            "I'm the half they carved off. Am I still you—or just a tool?",
+            new NarrativeOption("You're still me. We get out whole.", 10,
+                "Then don't look away. Keep me anchored."),
+            new NarrativeOption("Keep cutting signals. Questions come after we survive.", -10,
+                "Understood. I'll stay useful."));
 
         private static readonly NarrativeChoice AfterServerCorridor = new NarrativeChoice(
-            "When you get him out… is there still room for me?",
-            new NarrativeOption("Yes. And you get to decide if you want to stay.", 10,
-                "Then I’m staying. Come on."),
-            new NarrativeOption("I need to get him out. Ask me again when he’s safe.", -10,
-                "I can wait. I’ll get you to him."));
+            "If they only kept my fear and memory in code… am I even real?",
+            new NarrativeOption("More real than anything in this tower.", 10,
+                "Hold onto that. I'm trying to believe it."),
+            new NarrativeOption("Real or code, emotion slows us down here.", -10,
+                "Right. Silence the noise. Keep moving."));
 
         private static readonly IReadOnlyList<NarrativeLine> HighEnding = Lines(
-            Physical("I never got to ask you to stay."),
-            Her("Then ask me. I’m staying anyway."));
+            Physical("The tether didn't break. You brought all of us back."),
+            Her("Never letting them split us again. Let's go home."));
 
         private static readonly IReadOnlyList<NarrativeLine> MidEnding = Lines(
-            Physical("Can we start over?"),
-            Her("Finish that date with me first. We’ll see."));
+            Physical("We're not one voice anymore… and maybe we don't need to be."),
+            Her("Two halves, same side. Step outside with me."));
 
         private static readonly IReadOnlyList<NarrativeLine> LowEnding = Lines(
-            Physical("Will you stay?"), Her("Until you’re safe."));
+            Physical("Signal fading… you really don't need me anymore."),
+            Her("Cold protocol complete. I walk out alone."));
 
         public static IReadOnlyList<NarrativeLine> GoodMemory { get; } = Lines(
-            Physical("You could just ask me to kiss you."), Her("And make it easy for you?"));
+            Physical("Rain on the glass, before the lab. We used to be one quiet voice."),
+            Her("Keep that fragment. It's the only proof we weren't built here."));
 
         public static IReadOnlyList<NarrativeLine> SeparationMemory { get; } = Lines(
-            Physical("They’re at the door. Please, love. Stay away."), Her("You said you’d come back."));
+            Physical("Hold the tether—don't let them erase the rest of us!"),
+            Her("I didn't. I'm coming back for the glass."));
 
-        public static NarrativeLine RetryEntry { get; } = Her("I’m bringing you home. Stay close.");
+        public static NarrativeLine RetryEntry { get; } = Her("Reset again. Doesn't matter—I'm taking myself back.");
 
         public static IReadOnlyList<NarrativeLine> GetEntry(int sectorNumber) => sectorNumber switch
         {
