@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using NUnit.Framework;
+using TheBond.Shared;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -72,6 +73,59 @@ namespace TheBond.Integration.Tests
             Call(menu, "ToggleSettings");   // reopening shows the saved values
             Assert.AreEqual(0.4f, ((Slider)Get(menu, "SettingsVolumeSlider")).value, 0.001f);
             Assert.AreEqual("WINDOWED", Get(menu, "SettingsDisplayLabel"));
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_ResetProgressNeedsTwoClicksAndKeepsSettings()
+        {
+            RunEconomy.ResetMetaForTests();
+            try
+            {
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Game/MainMenu.unity", new LoadSceneParameters(LoadSceneMode.Single));
+                yield return null;
+                Component menu = GameObject.Find("Main Menu").GetComponent("MainMenu");
+                RunEconomy.AddCpu(20);
+                Assert.IsTrue(RunEconomy.TryUnlockWeapon(WeaponId.Shotgun));
+                RunEconomy.SetWeaponLevelForTests(WeaponId.Handgun, 2);
+                int cpu = RunEconomy.SavedCpu;
+                Assert.Greater(cpu, 0);
+                PlayerPrefs.SetFloat(VolumeKey, 0.35f);
+                Call(menu, "ToggleSettingsFullscreen");   // windowed, saved as 0
+                Call(menu, "ToggleSettings");
+                Assert.AreEqual("RESET PROGRESS", Get(menu, "SettingsResetLabel"));
+                Assert.AreEqual("", Get(menu, "SettingsNoticeText"));
+
+                // 1st click only arms.
+                Call(menu, "ClickSettingsReset");
+                Assert.AreEqual("CONFIRM RESET?", Get(menu, "SettingsResetLabel"));
+                StringAssert.Contains("Click again", (string)Get(menu, "SettingsNoticeText"));
+                Assert.AreEqual(cpu, RunEconomy.SavedCpu, "nothing wiped yet");
+                Assert.IsTrue(RunEconomy.IsWeaponUnlocked(WeaponId.Shotgun));
+                Assert.AreEqual(2, RunEconomy.GetWeaponLevel(WeaponId.Handgun));
+
+                // Closing and reopening disarms.
+                Call(menu, "ToggleSettings");
+                Call(menu, "ToggleSettings");
+                Assert.AreEqual("RESET PROGRESS", Get(menu, "SettingsResetLabel"));
+                Assert.AreEqual("", Get(menu, "SettingsNoticeText"));
+
+                // Arm + confirm wipes the meta progress only.
+                Call(menu, "ClickSettingsReset");
+                Call(menu, "ClickSettingsReset");
+                Assert.AreEqual("RESET PROGRESS", Get(menu, "SettingsResetLabel"));
+                Assert.AreEqual("PROGRESS RESET.", Get(menu, "SettingsNoticeText"));
+                Assert.AreEqual(0, RunEconomy.SavedCpu);
+                Assert.IsFalse(RunEconomy.IsWeaponUnlocked(WeaponId.Shotgun));
+                Assert.AreEqual(1, RunEconomy.GetWeaponLevel(WeaponId.Handgun));
+                Assert.AreEqual(WeaponId.Handgun, RunEconomy.EquippedWeapon);
+                Assert.AreEqual("SAVED CPU  0", Get(menu, "ArmoryCpuText"), "armory refreshed");
+                Assert.AreEqual("LV.1 / 5", menu.GetType().GetMethod("ArmoryLevelText").Invoke(menu, new object[] { 0 }));
+                StringAssert.StartsWith("LOCKED", (string)menu.GetType().GetMethod("ArmoryStatus").Invoke(menu, new object[] { 1 }));
+                Assert.AreEqual(0.35f, PlayerPrefs.GetFloat(VolumeKey), 0.001f, "volume kept");
+                Assert.AreEqual(0, PlayerPrefs.GetInt(FullscreenKey), "display mode kept");
+                Assert.AreEqual("WINDOWED", Get(menu, "SettingsDisplayLabel"));
+            }
+            finally { RunEconomy.ResetMetaForTests(); }
         }
 
         [UnityTest]
