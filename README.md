@@ -82,7 +82,7 @@ A glowing neural tether still links them. Neither half can clear the tower alone
 
 ---
 
-## Team — Team STILL ME
+## Team — No Knights Yet
 
 | Member | GitHub | Role |
 | :--- | :--- | :--- |
