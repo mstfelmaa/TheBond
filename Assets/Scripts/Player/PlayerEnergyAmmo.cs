@@ -13,6 +13,9 @@ namespace TheBond.Player
     /// <para>Reload: the pool reloads to full over <see cref="ReloadDuration"/> when a shot empties it or is refused for
     /// lack of energy, after <see cref="IdleReloadDelay"/> seconds without spending, or on R. Passive regen pauses while
     /// reloading and every attack with a cost is refused (the free Melee Blade slash still works).</para>
+    /// <para>Perfect Reload: pressing R again while reloading, with ReloadProgress01 inside
+    /// [<see cref="PerfectWindowMin"/>, <see cref="PerfectWindowMax"/>], finishes the reload at once and grants
+    /// <see cref="PlayerStatusPresets.PerfectReload"/>. One attempt per reload; a miss costs nothing.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public class PlayerEnergyAmmo : MonoBehaviour
@@ -47,11 +50,17 @@ namespace TheBond.Player
         /// <summary>Seconds without spending energy after which a partly empty pool reloads by itself.</summary>
         public const float IdleReloadDelay = 3.0f;
         private const float EmptyThreshold = 0.001f;
+        /// <summary>Start of the Perfect Reload sweet spot (ReloadProgress01).</summary>
+        public const float PerfectWindowMin = 0.55f;
+        /// <summary>End of the Perfect Reload sweet spot (ReloadProgress01).</summary>
+        public const float PerfectWindowMax = 0.78f;
 
         private float currentAmmo;
         private bool initialized;
         private float reloadStartAmmo;
         private float timeSinceLastSpend;
+        private bool perfectAttemptUsed;
+        private int reloadStartFrame = -1;
 
         /// <summary>True while the pool reloads; attacks with a cost are refused.</summary>
         public bool IsReloading { get; private set; }
@@ -76,6 +85,12 @@ namespace TheBond.Player
         /// <summary>Regen multiplier from Soul Magnet (+25% / +45% / +70%), 1 without it.</summary>
         public float RegenMultiplier => stats != null ? PlayerUpgradeLevels.SoulMagnetRegen(stats.LevelOf(PlayerUpgradeRun.SoulMagnet)) : 1f;
         public int DryFireCount { get; private set; }
+        /// <summary>True while a Perfect Reload attempt would succeed (reloading, attempt unused, inside the window).</summary>
+        public bool IsInPerfectReloadWindow => IsReloading && !perfectAttemptUsed && ReloadProgress01 >= PerfectWindowMin && ReloadProgress01 <= PerfectWindowMax;
+        /// <summary>True once this reload's single Perfect Reload attempt was spent (resets when a reload starts).</summary>
+        public bool IsPerfectAttemptUsed => perfectAttemptUsed;
+        /// <summary>Successful Perfect Reloads.</summary>
+        public int PerfectReloadCount { get; private set; }
 
         /// <summary>Raised when the ammo value changes (HUD).</summary>
         public event Action<float> AmmoChanged;
@@ -85,6 +100,8 @@ namespace TheBond.Player
         public event Action ReloadStarted;
         /// <summary>Raised when a reload ends: filled to MaxAmmo, or cut short by SetAmmo / Refill.</summary>
         public event Action ReloadFinished;
+        /// <summary>Raised after a successful Perfect Reload (after AmmoChanged and ReloadFinished).</summary>
+        public event Action PerfectReloadTriggered;
 
         private void Awake()
         {
@@ -106,7 +123,13 @@ namespace TheBond.Player
             if (IsDead) return;
             float dt = Time.deltaTime;
 
-            if (!IsReloading && Time.timeScale > 0f && reloadAction.WasPressedThisFrame()) TryStartReload();
+            bool reloadPressed = Time.timeScale > 0f && reloadAction.WasPressedThisFrame();
+            if (!IsReloading)
+            {
+                if (reloadPressed) TryStartReload();
+            }
+            // R again during a reload: one Perfect Reload attempt (not on the frame the reload itself started).
+            else if (reloadPressed && Time.frameCount != reloadStartFrame) TryPerfectReload();
 
             if (IsReloading)
             {
@@ -180,8 +203,33 @@ namespace TheBond.Player
             IsReloading = true;
             ReloadProgress01 = 0f;
             reloadStartAmmo = currentAmmo;
+            perfectAttemptUsed = false;
+            reloadStartFrame = Time.frameCount;
             ReloadCount++;
             ReloadStarted?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// The once-per-reload Perfect Reload attempt. Inside [PerfectWindowMin, PerfectWindowMax] it fills the pool at
+        /// once, grants PlayerStatusPresets.PerfectReload and raises AmmoChanged, ReloadFinished and
+        /// PerfectReloadTriggered (returns true). Outside the window it only spends the attempt: the reload keeps running
+        /// at its normal speed. Returns false when not reloading or the attempt was already used.
+        /// </summary>
+        public bool TryPerfectReload()
+        {
+            EnsureInitialized();
+            if (!IsReloading || perfectAttemptUsed) return false;
+            perfectAttemptUsed = true;
+            if (ReloadProgress01 < PerfectWindowMin || ReloadProgress01 > PerfectWindowMax) return false;
+
+            currentAmmo = maxAmmo;
+            EndReload();
+            PerfectReloadCount++;
+            if (stats != null) stats.AddStatus(PlayerStatusPresets.PerfectReload);
+            AmmoChanged?.Invoke(currentAmmo);
+            ReloadFinished?.Invoke();
+            PerfectReloadTriggered?.Invoke();
             return true;
         }
 

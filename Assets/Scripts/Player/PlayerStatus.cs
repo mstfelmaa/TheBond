@@ -106,6 +106,11 @@ namespace TheBond.Player
         /// <summary>Bond Sync overdrive at Low Bond: the Operative fights alone, harder.</summary>
         public static StatusEffect ColdProtocol => new StatusEffect("cold_protocol", "COLD PROTOCOL", false, Amber, damage: 1.6f, fireRate: 1.3f, moveSpeed: 1.15f, duration: 6f);
 
+        /// <summary>Bright gold of the Perfect Reload reward.</summary>
+        public static readonly Color PerfectGold = new Color(1f, 0.86f, 0.22f);
+        /// <summary>Perfect Reload reward: +30% damage for 3 s (re-triggering refreshes it).</summary>
+        public static StatusEffect PerfectReload => new StatusEffect("perfect_reload", "PERFECT RELOAD", false, PerfectGold, damage: 1.30f, duration: 3.0f);
+
         /// <summary>All fifteen catalog upgrades, in catalog order (offense, mobility/defense, partner/Bond, builds).</summary>
         public static IReadOnlyList<StatusEffect> Catalog => new[]
         {

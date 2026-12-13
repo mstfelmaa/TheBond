@@ -9,7 +9,9 @@ namespace TheBond.Player
     /// (PlayerEnergyAmmo.IsNearPartner) or while Soul Overcharge is on (brighter, cyan-gold), and a quick nozzle spark
     /// flicker at the muzzle on PlayerEnergyAmmo.DryFired, and a small world-space reload bar above the Operative
     /// (VFX_WorldReloadBar) that only shows while PlayerEnergyAmmo.IsReloading, filling amber -> cyan with
-    /// ReloadProgress01 and popping bright cyan for 0.18 s on ReloadFinished. Purely visual; it never changes ammo or damage.
+    /// ReloadProgress01 and popping bright cyan for 0.18 s on ReloadFinished. A thin bright gold marker on the bar shows the
+    /// Perfect Reload window (PerfectWindowMin..Max); on PerfectReloadTriggered the bar flashes gold for 0.28 s with a
+    /// golden ring and spark pop above the Operative. Purely visual; it never changes ammo or damage.
     /// </summary>
     [DisallowMultipleComponent]
     public class PlayerEnergyCue : MonoBehaviour
@@ -48,6 +50,14 @@ namespace TheBond.Player
         [Tooltip("How fast the bar fades/scales in (1/s).")]
         [SerializeField, Min(0.1f)] private float reloadBarAppearSpeed = 12f;
 
+        [Header("Perfect Reload")]
+        [SerializeField] private Color perfectZoneColor = new Color(5.2f, 3.6f, 0.7f, 1f);
+        [Tooltip("Marker brightness while the window is spent (missed attempt).")]
+        [SerializeField, Range(0f, 1f)] private float perfectZoneSpentDim = 0.3f;
+        [SerializeField] private Color perfectFlashColor = new Color(8f, 6f, 1.4f, 1f);
+        [SerializeField, Min(0.01f)] private float perfectFlashDuration = 0.28f;
+        [SerializeField, Min(0.1f)] private float perfectRingRadius = 0.75f;
+
         private const int Segments = 48;
         private GameObject reloadBar;
         private LineRenderer reloadBack;
@@ -56,6 +66,12 @@ namespace TheBond.Player
         private Material reloadFillMaterial;
         private float reloadBarAppear;
         private float reloadFlashRemaining;
+        private float reloadFlashLength = 0.18f;
+        private bool perfectFlash;
+        // A thin quad (not a third LineRenderer) so the bar keeps exactly its backing + fill lines.
+        private MeshRenderer perfectZone;
+        private Mesh perfectZoneMesh;
+        private Material perfectZoneMaterial;
         private bool reloadSubscribed;
         private LineRenderer halo;
         private Material haloMaterial;
@@ -80,6 +96,14 @@ namespace TheBond.Player
         public int ReloadFlashCount { get; private set; }
         public GameObject ReloadBar => reloadBar;
         public bool IsReloadFlashing => reloadFlashRemaining > 0f;
+        /// <summary>The thin gold marker quad over the Perfect Reload window (child of the reload bar).</summary>
+        public MeshRenderer PerfectZoneMarker => perfectZone;
+        /// <summary>True while the gold window marker is drawn (visible bar while reloading).</summary>
+        public bool IsPerfectZoneVisible => IsReloadBarVisible && perfectZone != null && perfectZone.enabled;
+        /// <summary>Gold flashes shown (one per PerfectReloadTriggered while alive).</summary>
+        public int PerfectFlashCount { get; private set; }
+        /// <summary>True during the 0.28 s gold Perfect Reload flash.</summary>
+        public bool IsPerfectFlashing => perfectFlash && reloadFlashRemaining > 0f;
         private bool IsDead => health != null && health.IsDead;
 
         private void Awake()
@@ -98,6 +122,7 @@ namespace TheBond.Player
             {
                 energy.DryFired += HandleDryFire;
                 energy.ReloadFinished += HandleReloadFinished;
+                energy.PerfectReloadTriggered += HandlePerfectReload;
                 reloadSubscribed = true;
             }
         }
@@ -107,7 +132,11 @@ namespace TheBond.Player
             if (energy != null)
             {
                 energy.DryFired -= HandleDryFire;
-                if (reloadSubscribed) energy.ReloadFinished -= HandleReloadFinished;
+                if (reloadSubscribed)
+                {
+                    energy.ReloadFinished -= HandleReloadFinished;
+                    energy.PerfectReloadTriggered -= HandlePerfectReload;
+                }
                 reloadSubscribed = false;
             }
             haloAlpha = 0f;
@@ -120,6 +149,8 @@ namespace TheBond.Player
             if (haloMaterial != null) Destroy(haloMaterial);
             if (reloadBackMaterial != null) Destroy(reloadBackMaterial);
             if (reloadFillMaterial != null) Destroy(reloadFillMaterial);
+            if (perfectZoneMaterial != null) Destroy(perfectZoneMaterial);
+            if (perfectZoneMesh != null) Destroy(perfectZoneMesh);
         }
 
         private void LateUpdate()
@@ -165,13 +196,27 @@ namespace TheBond.Player
         private void HandleReloadFinished()
         {
             if (IsDead || !isActiveAndEnabled) return;
-            reloadFlashRemaining = reloadFlashDuration;
+            reloadFlashRemaining = reloadFlashLength = reloadFlashDuration;
+            perfectFlash = false;
             ReloadFlashCount++;
+        }
+
+        // Raised right after ReloadFinished: upgrades that cyan pop to a longer gold flash, plus a ring/spark burst.
+        private void HandlePerfectReload()
+        {
+            if (IsDead || !isActiveAndEnabled) return;
+            reloadFlashRemaining = reloadFlashLength = perfectFlashDuration;
+            perfectFlash = true;
+            PerfectFlashCount++;
+            Vector3 p = transform.position + Vector3.up * reloadBarHeight;
+            PlayerVfx.Ring("VFX_PerfectReloadRing", cueMaterial, perfectFlashColor, p, perfectRingRadius, 0.06f, perfectFlashDuration + 0.1f);
+            PlayerVfx.Sparks(cueMaterial, perfectFlashColor, p, Vector3.forward, 10, 0.32f, 0.24f, "VFX_PerfectReloadSparks", 0.035f, 2f);
         }
 
         private void HideReloadBar()
         {
             reloadFlashRemaining = 0f;
+            perfectFlash = false;
             reloadBarAppear = 0f;
             if (reloadBar != null && reloadBar.activeSelf) reloadBar.SetActive(false);
         }
@@ -181,7 +226,7 @@ namespace TheBond.Player
             if (reloadBar == null) return;
             bool reloading = energy != null && energy.IsReloading;
             if (IsDead || energy == null) { HideReloadBar(); return; }
-            if (reloading) reloadFlashRemaining = 0f;
+            if (reloading) { reloadFlashRemaining = 0f; perfectFlash = false; }
             else if (reloadFlashRemaining > 0f) reloadFlashRemaining = Mathf.Max(0f, reloadFlashRemaining - Time.deltaTime);
             bool flashing = !reloading && reloadFlashRemaining > 0f;
             if (!reloading && !flashing) { HideReloadBar(); return; }
@@ -211,13 +256,34 @@ namespace TheBond.Player
             // Slightly in front of the backing (towards the camera = local -Z).
             reloadFill.SetPosition(0, new Vector3(left, 0f, -0.01f));
             reloadFill.SetPosition(1, new Vector3(right, 0f, -0.01f));
+
+            // Perfect Reload window: a thin gold strip along the top edge, bright while the attempt is unused.
+            perfectZone.enabled = reloading;
+            if (reloading)
+            {
+                float inner = reloadBarWidth - inset * 2f;
+                float zw = reloadBarThickness * 0.22f;
+                float zy = reloadBarThickness * 0.5f - zw * 0.5f;
+                float z0 = left + inner * PlayerEnergyAmmo.PerfectWindowMin;
+                float z1 = left + inner * PlayerEnergyAmmo.PerfectWindowMax;
+                Transform zt = perfectZone.transform;
+                zt.localPosition = new Vector3((z0 + z1) * 0.5f, zy, -0.02f);
+                zt.localScale = new Vector3(z1 - z0, zw, 1f);
+                Color z = perfectZoneColor;
+                if (energy.IsPerfectAttemptUsed) z *= perfectZoneSpentDim;
+                else if (energy.IsInPerfectReloadWindow) z *= 1.6f;
+                z.a = perfectZoneColor.a * appear;
+                if (perfectZoneMaterial.HasProperty("_BaseColor")) perfectZoneMaterial.SetColor("_BaseColor", z);
+                if (perfectZoneMaterial.HasProperty("_Color")) perfectZoneMaterial.SetColor("_Color", z);
+            }
+
             Color fill;
             float fillWidth = reloadBarThickness * 0.5f;
             if (flashing)
             {
-                float k = reloadFlashRemaining / reloadFlashDuration; // 1 -> 0
-                fill = Color.Lerp(reloadFillEnd, reloadFlashColor, k);
-                fillWidth = reloadBarThickness * Mathf.Lerp(0.5f, 0.95f, k);
+                float k = reloadFlashRemaining / Mathf.Max(0.0001f, reloadFlashLength); // 1 -> 0
+                fill = perfectFlash ? Color.Lerp(perfectZoneColor, perfectFlashColor, k) : Color.Lerp(reloadFillEnd, reloadFlashColor, k);
+                fillWidth = reloadBarThickness * Mathf.Lerp(0.5f, perfectFlash ? 1.15f : 0.95f, k);
             }
             else fill = Color.Lerp(reloadFillStart, reloadFillEnd, p);
             fill.a = appear;
@@ -270,6 +336,27 @@ namespace TheBond.Player
             reloadFill = MakeBarLine("Fill", reloadBar.transform, reloadFillMaterial);
             reloadFill.sortingOrder = 1;
             reloadFill.startWidth = reloadFill.endWidth = reloadBarThickness * 0.5f;
+
+            perfectZoneMaterial = PlayerVfx.MakeMaterial(cueMaterial, perfectZoneColor);
+            perfectZoneMaterial.name = "VFX_WorldReloadBarPerfectZone (runtime)";
+            if (perfectZoneMaterial.HasProperty("_Cull")) perfectZoneMaterial.SetFloat("_Cull", 0f); // visible from both sides
+            perfectZoneMesh = new Mesh { name = "VFX_PerfectZoneQuad (runtime)" };
+            perfectZoneMesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+            };
+            perfectZoneMesh.triangles = new[] { 0, 1, 2, 1, 0, 3 };
+            perfectZoneMesh.RecalculateNormals();
+            perfectZoneMesh.RecalculateBounds();
+            var zoneGo = new GameObject("PerfectZone");
+            zoneGo.transform.SetParent(reloadBar.transform, false);
+            zoneGo.AddComponent<MeshFilter>().sharedMesh = perfectZoneMesh;
+            perfectZone = zoneGo.AddComponent<MeshRenderer>();
+            perfectZone.sharedMaterial = perfectZoneMaterial;
+            perfectZone.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            perfectZone.receiveShadows = false;
+            perfectZone.sortingOrder = 2;
+            perfectZone.enabled = false;
             reloadBar.SetActive(false);
         }
 
