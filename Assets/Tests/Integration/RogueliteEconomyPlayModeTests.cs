@@ -43,6 +43,7 @@ namespace TheBond.Integration.Tests
         static IEnumerator Load(string scene)
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode($"Assets/Scenes/Game/{scene}.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            ReplicaRebirth.Skip();   // before the HUD's first frame
             yield return null;
             yield return null;
         }
@@ -79,18 +80,18 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("FirstArena");
             Assert.IsNotNull(OnFlow("RunLoot"), "the sector banks loot");
-            StringAssert.AreEqualIgnoringCase("RAM  0", (string)Get(Hud(), "RamReadout"));
-            StringAssert.AreEqualIgnoringCase("CPU  0", (string)Get(Hud(), "CpuReadout"));
+            StringAssert.AreEqualIgnoringCase("0", (string)Get(Hud(), "RamReadout"));
+            StringAssert.AreEqualIgnoringCase("0", (string)Get(Hud(), "CpuReadout"));
 
             yield return Collect("LootRamPickup");
             Assert.AreEqual(12, RunEconomy.RunRam, "a RAM chip adds 12 RAM");
-            Assert.AreEqual("RAM  12", Get(Hud(), "RamReadout"));
+            Assert.AreEqual("12", Get(Hud(), "RamReadout"));
             Assert.Contains("+12 RAM", Cues(), "floating +12 RAM");
 
             yield return Collect("LootCpuPickup");
             Assert.AreEqual(1, RunEconomy.SavedCpu, "a CPU chip is saved at once");
             Assert.AreEqual(1, (int)RunLootType.GetProperty("CpuThisRun").GetValue(null));
-            Assert.AreEqual("CPU  1", Get(Hud(), "CpuReadout"));
+            Assert.AreEqual("1", Get(Hud(), "CpuReadout"));
             Assert.Contains("+1 CPU", Cues());
 
             // A fresh run clears RAM but keeps the saved CPU.

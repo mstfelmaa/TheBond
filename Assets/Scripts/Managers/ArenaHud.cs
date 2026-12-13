@@ -160,7 +160,8 @@ namespace TheBond.Managers
         public float BossFill01 => bossFill != null ? bossFill.anchorMax.x : 0f;
         public float RailFill01 => railFill != null ? railFill.anchorMax.x : 0f;
         /// <summary>The bottom RMB slot's key label ("RMB  RAIL" / "RMB  BLAST" / "RMB  SPIN" for the equipped weapon).</summary>
-        public string RmbAbilityLabel => railKey != null ? railKey.text : null;
+        /// <summary>RMB slot as "RMB  RAIL" / "RMB  BLAST" / "RMB  SPIN" (key badge + skill name).</summary>
+        public string RmbAbilityLabel => railKey != null ? railCard.Badge.text + "  " + railKey.text : null;
         /// <summary>True while Soul Energy is under 20% and the RMB slot pulses amber.</summary>
         public bool LowEnergyPulse => lowEnergyPulse;
         /// <summary>The off-screen waypoint arrows on the HUD canvas.</summary>
@@ -211,11 +212,8 @@ namespace TheBond.Managers
             }
         }
 
-        public Sprite SpriteFor(string id)
-        {
-            foreach (CardArt art in cardArt) if (art.id == id) return art.sprite;
-            return null;
-        }
+        /// <summary>Card art for <paramref name="id"/>: serialized art, else Resources/CardArt/Card_{id}, else null.</summary>
+        public Sprite SpriteFor(string id) => ArtFor(id);
 
         // ------------------------------------------------------------------ Lifecycle
         void Awake()
@@ -419,6 +417,7 @@ namespace TheBond.Managers
             pickNotice.text = "";
             ShowCards(terminal.Offer);
             RefreshPickerEconomy();
+            MarkPickerOpened();
             PauseForPicker();
         }
 
@@ -491,6 +490,8 @@ namespace TheBond.Managers
             pickNotice.text = "";
             ShowCards(cards);
             RefreshPickerEconomy();
+            pickerOpenedAt = -10f;   // layout preview: shown settled, no open animation or guard
+            ApplyReveal();
         }
 
         void ShowCards(IReadOnlyList<StatusEffect> offer)
@@ -503,10 +504,8 @@ namespace TheBond.Managers
                 StatusEffect card = offer[i];
                 Color rim = UpgradeCardText.Rim(card.Id);
                 pickRims[i].color = rim;
-                pickArt[i].sprite = SpriteFor(card.Id);
-                pickArt[i].color = pickArt[i].sprite != null ? Color.white : new Color(0.12f, 0.14f, 0.18f, 1f);
                 pickTitles[i].text = card.Label;
-                pickEffects[i].text = UpgradeCardText.Effect(card.Id);
+                PaintCard(i, card, rim);
                 pickCategories[i].text = $"[{i + 1}]  {UpgradeCardText.CategoryLabel(card.Id)}";
                 pickCategories[i].color = rim;
             }
@@ -571,6 +570,7 @@ namespace TheBond.Managers
         void Update()
         {
             if (resumeControlsFrame >= 0 && Time.frameCount >= resumeControlsFrame) RestoreControls();
+            ApplyReveal();
             if (flow == null) return;
             UpdateRunHud();
             UpdateSoulHud();
@@ -620,9 +620,10 @@ namespace TheBond.Managers
             }
             if (TerminalPickerVisible)
             {
-                if (one) PickTerminalCard(0);
-                else if (two) PickTerminalCard(1);
-                else if (three) PickTerminalCard(2);
+                if (PickerInputLocked) { if (keyboard.escapeKey.wasPressedThisFrame) ClosePicker(); return; }
+                if (one) SubmitCardInput(0);
+                else if (two) SubmitCardInput(1);
+                else if (three) SubmitCardInput(2);
                 else if (keyboard.rKey.wasPressedThisFrame) RerollTerminal();
                 else if (keyboard.escapeKey.wasPressedThisFrame) ClosePicker();
                 return;
@@ -632,10 +633,11 @@ namespace TheBond.Managers
                 if (keyboard.escapeKey.wasPressedThisFrame) OpenPauseMenu();
                 return;
             }
+            if (OverlayInputLocked) return;   // missclick guard: no reply / Enter / R / M in the first 0.35 s
             if (flow.IsClear && !flow.ChoiceResolved)
             {
-                if (one) ChooseReply(0);
-                else if (two) ChooseReply(1);
+                if (one) SubmitReplyInput(0);
+                else if (two) SubmitReplyInput(1);
             }
             if (keyboard.mKey.wasPressedThisFrame && ArmoryButtonVisible)
                 flow.LoadMainMenu(openArmory: true);
@@ -671,7 +673,7 @@ namespace TheBond.Managers
             dashFill.anchorMax = new Vector2(dash, 1f);
             syncFill.anchorMax = new Vector2(sync, 1f);
             railState.text = rail >= 1f ? "READY" : "";
-            string key = RmbLabelFor(RunEconomy.EquippedWeapon);
+            string key = RmbLabelFor(RunEconomy.EquippedWeapon).Replace("RMB  ", "");
             if (railKey.text != key) railKey.text = key;
             // Low Soul Energy: the RMB slot (the skill that spends it) pulses amber under 20%.
             lowEnergyPulse = energyAmmo != null && energyAmmo.AmmoNormalized < 0.2f;
@@ -684,11 +686,13 @@ namespace TheBond.Managers
             float glow = ready ? 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f) : 0f;
             syncFrame.color = ready ? new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f + 0.45f * glow) : Hairline;
             syncState.color = ready ? Cyan : IvoryDim;
+            UpdateAbilityIcons(rail, dash, sync, ready);
         }
 
         void ShowOverlay()
         {
             overlay.SetActive(true);
+            MarkOverlayOpened();
             subtitleStrip.SetActive(false);
             bool clear = flow.IsClear;
             bool final = clear && flow.IsFinalSector;
@@ -817,26 +821,25 @@ namespace TheBond.Managers
             // PR #72's screen-edge arrows for off-screen terminals, caches, open gates and bosses.
             Waypoints = canvasObject.AddComponent<OffscreenWaypoints>();
 
-            // Top-left: operative status (91% obsidian, 2 px pearl-ivory border, 22-32 px bold outlined type).
-            RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(560f, 222f));
+            // Top-left: a lean operative status block: SECTOR · ZONE, then an HP row and a Bond row, each an icon, a thin
+            // bar and a crisp number (the Bond tier sits under its bar). 91% obsidian, 2 px pearl-ivory border.
+            RectTransform status = Box("Operative Status", root, new Vector2(0f, 1f), new Vector2(28f, -28f), new Vector2(480f, 160f));
             Frame(status, Obsidian, Hairline, Border);
             Corner(status, Cyan);
-            zoneText = Crisp(Label("Zone", status, "", 28, Color.white, TextAnchor.MiddleLeft, new Vector2(20f, -10f), new Vector2(520f, 36f)));
-            Crisp(Label("HP Title", status, "OPERATIVE", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(20f, -54f), new Vector2(220f, 28f)));
-            healthText = Crisp(Label("HP Value", status, "", 30, Color.white, TextAnchor.MiddleRight, new Vector2(-20f, -50f), new Vector2(240f, 36f), right: true));
-            healthFill = Bar(status, "HP Bar", new Vector2(20f, -92f), 520f, 14f, Ivory, out healthFillImage);
-            Crisp(Label("Bond Title", status, "BOND", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(20f, -116f), new Vector2(90f, 28f)));
-            tierText = Crisp(Label("Bond Tier", status, "BALANCED", 22, Color.white, TextAnchor.MiddleLeft, new Vector2(104f, -116f), new Vector2(300f, 28f)));
-            bondText = Crisp(Label("Bond Value", status, NarrativeRun.Bond.Value.ToString(), 32, Cyan, TextAnchor.MiddleRight, new Vector2(-20f, -110f), new Vector2(120f, 38f), right: true));
-            bondFill = Bar(status, "Bond Bar", new Vector2(20f, -154f), 520f, 12f, Cyan, out bondFillImage);
+            zoneText = Crisp(Label("Zone", status, "", 28, Color.white, TextAnchor.MiddleLeft, new Vector2(18f, -8f), new Vector2(444f, 36f)));
+            StatusIcon(status, "HP Icon", HudIconFactory.Icon.Health, new Vector2(18f, -54f), Ivory);
+            healthFill = Bar(status, "HP Bar", new Vector2(58f, -66f), 270f, 8f, Ivory, out healthFillImage);
+            healthText = Crisp(Label("HP Value", status, "", 28, Color.white, TextAnchor.MiddleRight, new Vector2(-18f, -50f), new Vector2(130f, 36f), right: true));
+            StatusIcon(status, "Bond Icon", HudIconFactory.Icon.Bond, new Vector2(18f, -100f), Cyan);
+            bondFill = Bar(status, "Bond Bar", new Vector2(58f, -112f), 270f, 8f, Cyan, out bondFillImage);
             foreach (float tick in new[] { 0.35f, 0.65f })
             {
-                RectTransform t = Box("Tier Tick", status, new Vector2(0f, 1f), new Vector2(20f + 520f * tick, -149f), new Vector2(2f, 22f));
-                AddImage(t.gameObject, Ivory).raycastTarget = false;
+                RectTransform t = Box("Tier Tick", status, new Vector2(0f, 1f), new Vector2(58f + 270f * tick, -108f), new Vector2(2f, 16f));
+                AddImage(t.gameObject, new Color(Ivory.r, Ivory.g, Ivory.b, 0.7f)).raycastTarget = false;
             }
-            Crisp(Label("Bond Low", status, "COLD", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(20f, -176f), new Vector2(100f, 28f)));
-            Crisp(Label("Bond High", status, "SYNC", 22, IvoryDim, TextAnchor.MiddleRight, new Vector2(-20f, -176f), new Vector2(100f, 28f), right: true));
-            badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(28f, -262f), new Vector2(BadgeRowWidth, 34f));
+            bondText = Crisp(Label("Bond Value", status, NarrativeRun.Bond.Value.ToString(), 30, Cyan, TextAnchor.MiddleRight, new Vector2(-18f, -96f), new Vector2(130f, 36f), right: true));
+            tierText = Crisp(Label("Bond Tier", status, "BALANCED", 22, IvoryDim, TextAnchor.MiddleLeft, new Vector2(58f, -124f), new Vector2(300f, 28f)));
+            badgeRow = Box("Status Badges", root, new Vector2(0f, 1f), new Vector2(28f, -200f), new Vector2(BadgeRowWidth, 34f));
 
             // Top-centre: sector title, then the boss bar (zone 3), then comms.
             // Everything sits in the top 22% of the screen, clear of the player and the combat lane.
@@ -870,10 +873,9 @@ namespace TheBond.Managers
             // Bottom-centre: ability bar.
             RectTransform abilities = Box("Ability Bar", root, new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(3f * SlotWidth + 2f * SlotGap, SlotHeight));
             abilities.pivot = new Vector2(0.5f, 0f);
-            railFill = AbilitySlot(abilities, "RMB  RAIL", 0, Amber, out railState, out railFrame);
-            railKey = abilities.Find("RMB  RAIL/Key").GetComponent<Text>();
-            dashFill = AbilitySlot(abilities, "SPACE / SHIFT  DASH", 1, Ivory, out dashState, out _);
-            syncFill = AbilitySlot(abilities, "Q  BOND SYNC", 2, Cyan, out syncState, out syncFrame);
+            railFill = IconAbilitySlot(abilities, "RMB", "RAIL", HudIconFactory.Icon.Rail, 0, Amber, out railKey, out railState, out railFrame, out railCard);
+            dashFill = IconAbilitySlot(abilities, "SHIFT", "DASH", HudIconFactory.Icon.Dash, 1, Ivory, out _, out dashState, out _, out dashCard);
+            syncFill = IconAbilitySlot(abilities, "Q", "BOND SYNC", HudIconFactory.Icon.Sync, 2, Cyan, out _, out syncState, out syncFrame, out syncCard);
 
             // Bottom-centre (above the abilities): arrival dialogue strip and the memory node prompt.
             RectTransform strip = Box("Dialogue Strip", root, new Vector2(0.5f, 0f), new Vector2(0f, 124f), new Vector2(1160f, 64f));
@@ -902,13 +904,13 @@ namespace TheBond.Managers
             BuildPauseMenu(root);
         }
 
-        RectTransform AbilitySlot(RectTransform parent, string title, int index, Color accent, out Text state, out FrameLines frame)
+        void StatusIcon(RectTransform parent, string name, HudIconFactory.Icon icon, Vector2 position, Color color)
         {
-            RectTransform slot = Box(title, parent, new Vector2(0f, 1f), new Vector2(index * (SlotWidth + SlotGap), 0f), new Vector2(SlotWidth, SlotHeight));
-            frame = Frame(slot, Obsidian, Hairline, Border);
-            Crisp(Label("Key", slot, title, 24, Color.white, TextAnchor.MiddleLeft, new Vector2(14f, -8f), new Vector2(SlotWidth - 28f, 30f)));
-            state = Crisp(Label("State", slot, "", 22, Ivory, TextAnchor.MiddleLeft, new Vector2(14f, -40f), new Vector2(SlotWidth - 28f, 26f)));
-            return Bar(slot, "Charge", new Vector2(14f, -72f), SlotWidth - 28f, 10f, accent, out _);
+            RectTransform rect = Box(name, parent, new Vector2(0f, 1f), position, new Vector2(30f, 30f));
+            Image image = AddImage(rect.gameObject, color);
+            image.sprite = HudIconFactory.Get(icon);
+            image.preserveAspect = true;
+            image.raycastTarget = false;
         }
 
         /// <summary>Bold type with a dark outline and drop shadow so it reads over any floor or light.</summary>
@@ -937,6 +939,10 @@ namespace TheBond.Managers
             pickTitles = new Text[MaxCards];
             pickEffects = new Text[MaxCards];
             pickCategories = new Text[MaxCards];
+            pickGroups = new CanvasGroup[MaxCards];
+            pickTiers = new Text[MaxCards];
+            pickTierBacks = new Image[MaxCards];
+            pickerGroup = picker.AddComponent<CanvasGroup>();
             for (int i = 0; i < pickButtons.Length; i++)
             {
                 int index = i;
@@ -952,7 +958,7 @@ namespace TheBond.Managers
                 colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
                 button.colors = colors;
                 button.transition = Selectable.Transition.ColorTint;
-                button.onClick.AddListener(() => PickTerminalCard(index));
+                button.onClick.AddListener(() => SubmitCardInput(index));
                 pickButtons[i] = button;
 
                 // Face: the card inside the 2 px rim, on a near-black backing.
@@ -970,6 +976,7 @@ namespace TheBond.Managers
                 pickArt[i] = AddImage(art.gameObject, Color.white);
                 pickArt[i].preserveAspect = true;
                 pickArt[i].raycastTarget = false;
+                BuildCardPolish(i, rim, face);
 
                 // Bottom 30% obsidian band with category, title and one-line effect, over the plain lower part of the art.
                 RectTransform band = new GameObject("Band", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -1029,9 +1036,12 @@ namespace TheBond.Managers
             for (int i = 0; i < count && i < pickButtons.Length; i++)
             {
                 var rect = (RectTransform)pickButtons[i].transform;
-                rect.localScale = new Vector3(scale, scale, 1f);
-                rect.anchoredPosition = new Vector2((i - (count - 1) / 2f) * step, centreY);
+                cardBaseScale[i] = new Vector3(scale, scale, 1f);
+                cardBasePos[i] = new Vector2((i - (count - 1) / 2f) * step, centreY);
+                rect.localScale = cardBaseScale[i];
+                rect.anchoredPosition = cardBasePos[i];
             }
+            ApplyReveal();
             cardLayoutSize = canvas.size;
             cardLayoutCount = count;
             pickHint.text = count == 4 ? "[1] [2] [3] [4] INSTALL      [ESC] CLOSE" : "[1] [2] [3] INSTALL      [R] REROLL      [ESC] CLOSE";
@@ -1057,12 +1067,17 @@ namespace TheBond.Managers
             promptText.horizontalOverflow = HorizontalWrapMode.Wrap;
             replyButtons = new Button[2];
             replyLabels = new Text[2];
+            replyGroups = new CanvasGroup[2];
+            replyBasePos = new Vector2[2];
+            overlayCardGroup = card.gameObject.AddComponent<CanvasGroup>();
             for (int i = 0; i < 2; i++)
             {
                 int index = i;
-                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", new Vector2(0f, -200f - i * 58f), new Vector2(820f, 48f), MinFontSize, top: true, out replyLabels[i]);
+                replyBasePos[i] = new Vector2(0f, -200f - i * 58f);
+                replyButtons[i] = MakeButton(card, $"Reply {i + 1}", replyBasePos[i], new Vector2(820f, 48f), MinFontSize, top: true, out replyLabels[i]);
                 replyLabels[i].fontStyle = FontStyle.Normal;
-                replyButtons[i].onClick.AddListener(() => ChooseReply(index));
+                replyGroups[i] = replyButtons[i].gameObject.AddComponent<CanvasGroup>();
+                replyButtons[i].onClick.AddListener(() => SubmitReplyInput(index));
             }
             reactionText = Label("Reaction", card, "", MinFontSize, Cyan, TextAnchor.UpperCenter, new Vector2(0f, -324f), new Vector2(820f, 30f), centre: true);
             reactionText.horizontalOverflow = HorizontalWrapMode.Wrap;

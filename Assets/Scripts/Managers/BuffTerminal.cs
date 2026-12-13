@@ -9,7 +9,8 @@ namespace TheBond.Managers
 {
     /// <summary>
     /// A mid-corridor buff terminal (ENV_BuffTerminal_1x2). Dark until its zone is cleared; then it lights up and
-    /// offers three random catalog upgrades the run does not own yet. Walking up to it, or pressing E nearby,
+    /// offers three random catalog upgrades below their max tier (new cards at Lv.1, owned ones as the next Lv.2 / Lv.3
+    /// upgrade; Lv.3 cards leave the pool). Walking up to it, or pressing E nearby,
     /// raises OpenRequested (ArenaHud shows the card picker). One pick per terminal: the run's first pick is free, every
     /// later one costs <see cref="PickCost"/> RAM, and <see cref="Reroll"/> swaps the offer for three fresh unowned cards
     /// for <see cref="RerollCost"/> RAM.
@@ -80,7 +81,7 @@ namespace TheBond.Managers
             var repeat = new List<StatusEffect>();
             foreach (StatusEffect e in PlayerStatusPresets.Catalog)
             {
-                if (PlayerUpgradeRun.Contains(e.Id)) continue;
+                if (!Offerable(e.Id)) continue;
                 if (previous.Exists(p => p.Id == e.Id)) repeat.Add(e);
                 else fresh.Add(e);
             }
@@ -94,7 +95,12 @@ namespace TheBond.Managers
                 }
         }
 
-        /// <summary>True when a reroll can run now: ready, enough RAM, and unowned cards beyond the current offer.</summary>
+        /// <summary>A card can be offered while it is below the max tier (unowned → Lv.1, Lv.1 → Lv.2, Lv.2 → Lv.3).
+        /// Before CORE's tiers exist a second pick could not level anything, so owned cards stay out of the pool then.</summary>
+        public static bool Offerable(string id) =>
+            UpgradeLevels.UsingCoreLevels ? UpgradeLevels.LevelOf(id) < UpgradeLevels.MaxLevel : !PlayerUpgradeRun.Contains(id);
+
+        /// <summary>True when a reroll can run now: ready, enough RAM, and offerable cards beyond the current offer.</summary>
         public bool CanReroll => IsReady && RunEconomy.RunRam >= RerollCost && FreshCardCount > 0;
 
         int FreshCardCount
@@ -103,7 +109,7 @@ namespace TheBond.Managers
             {
                 int n = 0;
                 foreach (StatusEffect e in PlayerStatusPresets.Catalog)
-                    if (!PlayerUpgradeRun.Contains(e.Id) && !offer.Exists(p => p.Id == e.Id)) n++;
+                    if (Offerable(e.Id) && !offer.Exists(p => p.Id == e.Id)) n++;
                 return n;
             }
         }

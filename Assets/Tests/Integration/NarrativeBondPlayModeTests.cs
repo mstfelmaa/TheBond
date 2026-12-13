@@ -29,6 +29,7 @@ namespace TheBond.Integration.Tests
         static IEnumerator Load(string arena)
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode($"Assets/Scenes/Game/{arena}.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            ReplicaRebirth.Skip();   // before the HUD's first frame
             yield return null;
         }
 
@@ -65,6 +66,7 @@ namespace TheBond.Integration.Tests
 
         static IEnumerator ClearSector()
         {
+            ReplicaRebirth.Skip();
             foreach (Health enemy in Enemies())
                 Assert.IsTrue(enemy.TryDamage(10000f, enemy.Domain));
             yield return null;

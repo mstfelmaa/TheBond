@@ -159,7 +159,7 @@ namespace TheBond.Integration.Tests
         {
             yield return Load("SecondArena");
             Transform canvas = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).First(c => c.name.Contains("HUD")).transform;
-            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Comms Banner", "Threats", "Run Economy", "Weapon Slots", "Onboarding Strip", "Dialogue Strip", "Memory Prompt", "RMB  RAIL" })
+            foreach (string panel in new[] { "Operative Status", "Boss Bar", "Comms Banner", "Threats", "Run Economy", "Weapon Slots", "Onboarding Strip", "Dialogue Strip", "Memory Prompt", "RMB Slot" })
             {
                 Transform t = canvas.GetComponentsInChildren<Transform>(true).First(x => x.name == panel);
                 Image fill = t.GetComponent<Image>();
@@ -200,7 +200,7 @@ namespace TheBond.Integration.Tests
                 Assert.IsNotNull(outline, $"'{value}' has an outline");
                 Assert.GreaterOrEqual(Mathf.Abs(outline.effectDistance.x), 2f, "outline distance ~2");
             }
-            foreach (string label in new[] { "RMB", "SPACE / SHIFT", "Q" })
+            foreach (string label in new[] { "RMB", "SHIFT", "Q" })
             {
                 Text key = texts.First(t => t.name == "Key" && t.text.StartsWith(label));
                 Assert.IsTrue(key.GetComponents<Shadow>().Length >= 2, $"ability key {label} has an outline and a drop shadow");
