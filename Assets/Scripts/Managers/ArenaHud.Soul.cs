@@ -42,6 +42,22 @@ namespace TheBond.Managers
         public bool StaggerBarVisible => staggerBack != null && staggerBack.gameObject.activeInHierarchy;
         public float StaggerFill01 => staggerFill != null ? staggerFill.anchorMax.x : 0f;
         public bool TwinBarsVisible => twinBack0 != null && twinBack0.gameObject.activeInHierarchy;
+        // ---------------------------------------------------------- Boss shield / rebirth (COMBAT, resolved by reflection)
+        public const string ShieldText = "DIGITAL SHIELD — BREAK TO STOP REGEN!";
+        public const string RebirthText = "PHASE 2 — REPLICA REBIRTH!";
+        public const float RebirthFlashSeconds = 3.5f;
+        static readonly Color ShieldCyan = new Color(0.3f, 0.95f, 1f);
+        RectTransform shieldBack, shieldFill;
+        Health shieldOwner;
+        Component shieldSource, rebirthSource;
+        System.Reflection.PropertyInfo shieldActiveProp, shieldFractionProp, shieldCurProp, shieldMaxProp, rebirthProp;
+        bool rebirthSeen;
+        float rebirthUntil = -1f, nextShieldScan;
+
+        public bool ShieldBarVisible => shieldBack != null && shieldBack.gameObject.activeInHierarchy;
+        public float ShieldFill01 => shieldFill != null ? shieldFill.anchorMax.x : 0f;
+        public bool RebirthFlashing => Time.unscaledTime < rebirthUntil;
+
         public float TwinFill01(int index) => index == 0 ? (twinFill0 != null ? twinFill0.anchorMax.x : 0f) : (twinFill1 != null ? twinFill1.anchorMax.x : 0f);
 
         void StartSoulHud()
@@ -80,8 +96,19 @@ namespace TheBond.Managers
 
         void OnBondComboFired(Health target, Vector3 point) => ShowCue("BOND COMBO!", OverchargeGold, point + Vector3.up * 1.4f, 32);
 
+        public const string RecoveryText = "+28 HP RECOVERY";
+        /// <summary>Times the carried-HP recovery toast was shown this sector (tests).</summary>
+        public int RecoveryToasts { get; private set; }
+
         void UpdateSoulHud()
         {
+            // Carried HP from the last sector (+28 recovery, never a full heal): a brief green toast over the operative.
+            if (flow != null && flow.RecoveryToastPending && flow.Player != null)
+            {
+                flow.RecoveryToastPending = false;
+                RecoveryToasts++;
+                ShowCue(RecoveryText, HealthGreen, flow.Player.transform.position + Vector3.up * 2.4f, 32);
+            }
             if (energyAmmo != null && energyFill != null)
             {
                 float ammo = energyAmmo.AmmoNormalized;
@@ -166,6 +193,85 @@ namespace TheBond.Managers
             else bossName.color = Color.white;
         }
 
+        /// <summary>COMBAT's phase shield (any boss component with a bool IsShieldActive, e.g. BossPhaseShield) shows a cyan
+        /// bar and the shield call-out; a boss component reporting HasRebirthed (BossReplica) flashes the phase 2 banner.
+        /// Both are found by reflection so the HUD compiles before COMBAT ships them.</summary>
+        void UpdateBossShield()
+        {
+            Health boss = zones.BossHealth;
+            // Re-scan when the boss changes, and twice a second while nothing was found (COMBAT may add the parts late).
+            if (boss != shieldOwner || ((shieldSource == null || rebirthSource == null) && Time.unscaledTime >= nextShieldScan))
+            {
+                if (boss != shieldOwner) rebirthSeen = false;
+                shieldOwner = boss;
+                nextShieldScan = Time.unscaledTime + 0.5f;
+                shieldSource = rebirthSource = null;
+                if (boss != null)
+                    foreach (Component c in boss.GetComponents<MonoBehaviour>())
+                    {
+                        if (c == null) continue;
+                        System.Type t = c.GetType();
+                        var active = t.GetProperty("IsShieldActive");
+                        if (shieldSource == null && active != null && active.PropertyType == typeof(bool))
+                        {
+                            shieldSource = c;
+                            shieldActiveProp = active;
+                            shieldFractionProp = FloatProp(t, "ShieldNormalized", "Shield01", "ShieldFraction", "ShieldPercent");
+                            shieldCurProp = FloatProp(t, "CurrentShield", "ShieldHealth", "Shield");
+                            shieldMaxProp = FloatProp(t, "MaxShield", "MaxShieldHealth", "ShieldMax");
+                        }
+                        var rebirth = t.GetProperty("HasRebirthed");
+                        if (rebirthSource == null && rebirth != null && rebirth.PropertyType == typeof(bool))
+                        {
+                            rebirthSource = c;
+                            rebirthProp = rebirth;
+                        }
+                    }
+            }
+
+            bool shielded = shieldSource != null && boss != null && !boss.IsDead && (bool)shieldActiveProp.GetValue(shieldSource);
+            if (shieldBack.gameObject.activeSelf != shielded) shieldBack.gameObject.SetActive(shielded);
+            if (shielded)
+            {
+                float fill = 1f;
+                if (shieldFractionProp != null) fill = System.Convert.ToSingle(shieldFractionProp.GetValue(shieldSource));
+                else if (shieldCurProp != null && shieldMaxProp != null)
+                {
+                    float max = System.Convert.ToSingle(shieldMaxProp.GetValue(shieldSource));
+                    fill = max > 0f ? System.Convert.ToSingle(shieldCurProp.GetValue(shieldSource)) / max : 1f;
+                }
+                shieldFill.anchorMax = new Vector2(Mathf.Clamp01(fill), 1f);
+                bool staggeredNow = bossStagger != null && bossStagger.IsStaggered;
+                if (!staggeredNow)
+                {
+                    bossName.text = ShieldText;
+                    bossName.color = ShieldCyan;
+                }
+            }
+
+            if (rebirthSource != null && !rebirthSeen && (bool)rebirthProp.GetValue(rebirthSource))
+            {
+                rebirthSeen = true;
+                rebirthUntil = Time.unscaledTime + RebirthFlashSeconds;
+            }
+            if (RebirthFlashing)
+            {
+                bool flash = Mathf.Repeat(Time.unscaledTime, 0.4f) < 0.25f;
+                bossName.text = RebirthText;
+                bossName.color = flash ? Danger : Color.white;
+            }
+        }
+
+        static System.Reflection.PropertyInfo FloatProp(System.Type t, params string[] names)
+        {
+            foreach (string n in names)
+            {
+                var p = t.GetProperty(n);
+                if (p != null && (p.PropertyType == typeof(float) || p.PropertyType == typeof(int))) return p;
+            }
+            return null;
+        }
+
         static float Fraction(Health h) => h == null || h.IsDead || h.MaxHealth <= 0f ? 0f : Mathf.Clamp01(h.CurrentHealth / h.MaxHealth);
 
         static BossStagger Pick(BossStagger a, Health ha, BossStagger b, Health hb)
@@ -217,6 +323,9 @@ namespace TheBond.Managers
             twinBack1 = (RectTransform)twinFill1.parent;
             twinBack0.gameObject.SetActive(false);
             twinBack1.gameObject.SetActive(false);
+            shieldFill = Bar(boss, "Boss Shield", new Vector2(20f, -83f), 700f, 6f, ShieldCyan, out _);
+            shieldBack = (RectTransform)shieldFill.parent;
+            shieldBack.gameObject.SetActive(false);
         }
     }
 }

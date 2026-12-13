@@ -23,6 +23,10 @@ namespace TheBond.Managers
         /// <summary>True when the next Sector 01 arrival should add NarrativeScript.RetryEntry.</summary>
         public static bool RetryPending { get; private set; }
 
+        /// <summary>The operative's HP carried into the next sector (her HP at the exit plus the sector recovery,
+        /// capped at max). Null on a fresh run: the first sector, a full-run retry and the title screen start at full HP.</summary>
+        public static float? SavedOperativeHealth { get; set; }
+
         /// <summary>Fresh run: Bond back to 50, no replies picked, no run upgrades, no RAM, no retry line.</summary>
         public static void ResetRun()
         {
@@ -33,6 +37,7 @@ namespace TheBond.Managers
             RunEconomy.ResetRun();
             RunLoot.ResetRunTotals();
             BuffTerminal.ResetRunPicks();
+            SavedOperativeHealth = null;
         }
 
         /// <summary>Full-run retry: a fresh run whose Sector 01 arrival adds the retry line.</summary>

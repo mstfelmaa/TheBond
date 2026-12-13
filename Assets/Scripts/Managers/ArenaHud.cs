@@ -18,7 +18,7 @@ namespace TheBond.Managers
     /// health bar while the sector boss is awake, the Sector 01 onboarding strip and the non-pausing radio comms
     /// banner. Top-right: remaining threats, then run RAM and saved CPU. Bottom-left: weapon slots. Bottom-centre: ability
     /// bar (RMB rail, dash, Q Bond Sync) and the arrival dialogue strip. In the world: floating "+12 RAM" / "+1 CPU" and
-    /// "DIGITAL — PARTNER ONLY" cues (ArenaHud.Run.cs). Overlays: the buff-terminal card picker (three 2:3 sprite cards,
+    /// "IMMUNE" cues (ArenaHud.Run.cs). Overlays: the buff-terminal card picker (three 2:3 sprite cards,
     /// pick cost, REROLL), the Esc pause menu (ArenaHud.Run.cs) and the end-of-sector card (ARENA CLEAR + reply,
     /// SIGNAL LOST, BODY SECURED, with CPU saved and ARMORY / MAIN MENU).
     /// Keys: 1 / 2 reply, 1 / 2 / 3 install a terminal card, R rerolls it, Esc closes the picker or toggles pause,
@@ -659,6 +659,7 @@ namespace TheBond.Managers
             bossName.text = zones.BossDisplayName;
             bossFill.anchorMax = new Vector2(boss.MaxHealth > 0f ? Mathf.Clamp01(boss.CurrentHealth / boss.MaxHealth) : 0f, 1f);
             UpdateBossSoul();
+            UpdateBossShield();
         }
 
         void UpdateAbilities()

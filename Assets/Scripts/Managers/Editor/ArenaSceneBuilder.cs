@@ -361,6 +361,9 @@ namespace TheBond.Managers.EditorTools
             // A timed laser fence cuts across both lanes (dash through it); cover plugs the boss hall's middle shortcut.
             arena.AddHazard(Laser, 19f, -5.6f, length: 11.2f, timed: true);
             arena.AddHazard(Cover, 81f, -1f, 90f).AddHazard(Cover, 81f, 1f, 90f);
+            // Electric floor gauntlet across both lanes, the zigzag and the boss hall entry (staggered phases).
+            arena.AddHazard(FloorPad, 19f, 3.5f).AddHazard(FloorPad, 24f, -3.5f, startDelay: 0.8f)
+                .AddHazard(FloorPad, 42f, -4f, startDelay: 1.6f).AddHazard(FloorPad, 68f, 5f, startDelay: 2.4f);
             arena.Finish("SecondArena", 2, "ARACHNE-02", "BossCyberSpider", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(4f, -3f), D(3f, 3f), R(8.5f, 1.8f)),
@@ -442,7 +445,10 @@ namespace TheBond.Managers.EditorTools
             arena.AddMemory(38f, -10.4f);
             // Crusher barriers sweep both reactor bridges; shock pads sit between the chamber's canisters.
             arena.AddHazard(Slider, 6f, -1f, 90f).AddHazard(Slider, 49f, 1f, 90f);
-            arena.AddHazard(FloorPad, 32f, -4f).AddHazard(FloorPad, 40f, 2f, startDelay: 1.6f);
+            arena.AddHazard(FloorPad, 32f, -4f).AddHazard(FloorPad, 40f, 2f, startDelay: 1.6f)
+                .AddHazard(FloorPad, 14f, -1f, startDelay: 0.8f)    // reactor bridge 1, past the crusher
+                .AddHazard(FloorPad, 28f, -3f, startDelay: 2.4f)    // reactor plaza entry
+                .AddHazard(FloorPad, 37f, -1f, startDelay: 3.2f);   // plaza centre
             arena.Finish("ThirdArena", 3, "TWIN VANGUARD", "BossDuoPhysical", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), P(0f, 3f), D(-1f, 0f), R(6f, -1f)),
@@ -529,6 +535,9 @@ namespace TheBond.Managers.EditorTools
             // A sweeping laser fans across the hub from the south wall; a crusher patrols the east arm.
             arena.AddHazard(Laser, 40f, -9f, length: 10f);
             arena.AddHazard(Slider, 55f, 0f, 90f);
+            // Hub and north wing throat pads (the south throat is the sweeping laser's), plus the vault hall entry.
+            arena.AddHazard(FloorPad, 30f, 4f).AddHazard(FloorPad, 42f, 1f, startDelay: 0.8f).AddHazard(FloorPad, 34f, -6f, startDelay: 1.6f)
+                .AddHazard(FloorPad, 40f, 9f, startDelay: 2.4f).AddHazard(FloorPad, 68f, 3f, startDelay: 1.2f);
             arena.Finish("FourthArena", 4, "TITAN-MECH", "BossMecha", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, D(2f, 3f), D(3f, -2.5f), F(5f, 1f), P(7f, -3.5f)),
@@ -613,7 +622,8 @@ namespace TheBond.Managers.EditorTools
             arena.AddMemory(32f, -6.4f);
             // A timed laser fence on the rainy bridge, shock pads at the hall's mouth; the replica guards the capsule.
             arena.AddHazard(Laser, 12f, -1.8f, length: 3.6f, timed: true);
-            arena.AddHazard(FloorPad, 66f, -5f).AddHazard(FloorPad, 66f, 5f, startDelay: 1.4f);
+            arena.AddHazard(FloorPad, 66f, -5f).AddHazard(FloorPad, 66f, 5f, startDelay: 1.4f)
+                .AddHazard(FloorPad, 71f, -2.5f, startDelay: 0.7f).AddHazard(FloorPad, 71f, 2.5f, startDelay: 2.1f);   // around the capsule
             arena.Finish("FifthArena", 5, "MIRROR OPERATIVE", "BossReplica", new[]
             {
                 new PocketSpec("Breach A", float.NegativeInfinity, 0, P(-2f, -3f), D(0f, 3f), F(2f, 0f)),

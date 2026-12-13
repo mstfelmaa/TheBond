@@ -106,14 +106,14 @@ namespace TheBond.Integration.Tests
             Component loot = OnFlow("RunLoot");
             Call(loot, "ReportPartnerOnly", new Vector3(2f, 0f, 3f));
             yield return null;
-            Assert.AreEqual(1, Cues().Count(c => c == "DIGITAL — PARTNER ONLY"));
+            Assert.AreEqual(1, Cues().Count(c => c == "IMMUNE"));
             Call(loot, "ReportPartnerOnly", new Vector3(2f, 0f, 3f));
             yield return null;
-            Assert.AreEqual(1, Cues().Count(c => c == "DIGITAL — PARTNER ONLY"), "one cue per burst, not one per pellet");
+            Assert.AreEqual(1, Cues().Count(c => c == "IMMUNE"), "one cue per burst, not one per pellet");
 
             // The cue fades out.
             yield return new WaitForSecondsRealtime(1.8f);
-            Assert.IsFalse(Cues().Contains("DIGITAL — PARTNER ONLY"));
+            Assert.IsFalse(Cues().Contains("IMMUNE"));
 
             // A real Physical bolt passing a Digital enemy raises it too.
             Health digital = GameObject.Find("Enemies").GetComponentsInChildren<Health>().First(h => h.Domain == DamageDomain.Digital);
@@ -124,8 +124,8 @@ namespace TheBond.Integration.Tests
             bolt.Launch(Player().transform, Vector3.right, DamageDomain.Physical, 1f);
             var fired = typeof(PlayerShooter).GetField("Fired", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             ((Action<PlayerProjectile>)fired.GetValue(shooter))?.Invoke(bolt);
-            for (int i = 0; i < 20 && !Cues().Contains("DIGITAL — PARTNER ONLY"); i++) yield return null;
-            Assert.Contains("DIGITAL — PARTNER ONLY", Cues(), "a physical bolt through a digital enemy shows the cue");
+            for (int i = 0; i < 20 && !Cues().Contains("IMMUNE"); i++) yield return null;
+            Assert.Contains("IMMUNE", Cues(), "a physical bolt through a digital enemy shows the cue");
         }
 
         // ---------------------------------------------------------------- Terminal cost and reroll
