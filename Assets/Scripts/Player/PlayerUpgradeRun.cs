@@ -37,6 +37,11 @@ namespace TheBond.Player
         private static readonly List<StatusEffect> upgrades = new List<StatusEffect>();
         private static readonly Dictionary<string, int> levels = new Dictionary<string, int>();
 
+        // Sector checkpoint: a deep copy of upgrades + levels taken on sector entry, restored on death in that sector.
+        private static readonly List<StatusEffect> checkpointUpgrades = new List<StatusEffect>();
+        private static readonly Dictionary<string, int> checkpointLevels = new Dictionary<string, int>();
+        private static bool hasCheckpoint;
+
         /// <summary>Raised after any change to the run's upgrade list.</summary>
         public static event Action Changed;
 
@@ -105,12 +110,63 @@ namespace TheBond.Player
 
         public static bool Contains(string id) => upgrades.Exists(u => u.Id == id);
 
-        /// <summary>Starts a fresh run with no upgrades.</summary>
+        /// <summary>True after <see cref="SaveSectorCheckpoint"/> until <see cref="Reset"/> or Play Mode start.</summary>
+        public static bool HasSectorCheckpoint => hasCheckpoint;
+
+        /// <summary>
+        /// Snapshots the owned upgrades and their exact levels (call on sector entry). Replaces any earlier checkpoint.
+        /// </summary>
+        public static void SaveSectorCheckpoint()
+        {
+            checkpointUpgrades.Clear();
+            checkpointUpgrades.AddRange(upgrades); // StatusEffect is a struct: values are copied.
+            checkpointLevels.Clear();
+            foreach (var u in upgrades) checkpointLevels[u.Id] = GetLevel(u.Id);
+            hasCheckpoint = true;
+        }
+
+        /// <summary>
+        /// Rolls upgrades and levels back to the last <see cref="SaveSectorCheckpoint"/>: upgrades gained since are
+        /// removed and level-ups since are undone. The checkpoint is kept, so repeated deaths in the same sector restore
+        /// the same state. Does nothing without a checkpoint. Raises Changed only when the state actually changed.
+        /// </summary>
+        public static void RestoreSectorCheckpoint()
+        {
+            if (!hasCheckpoint) return;
+            bool differs = !MatchesCheckpoint();
+            upgrades.Clear();
+            upgrades.AddRange(checkpointUpgrades);
+            levels.Clear();
+            foreach (var kv in checkpointLevels) levels[kv.Key] = kv.Value;
+            if (differs) Changed?.Invoke();
+        }
+
+        private static bool MatchesCheckpoint()
+        {
+            if (upgrades.Count != checkpointUpgrades.Count) return false;
+            for (int i = 0; i < upgrades.Count; i++)
+            {
+                if (!EqualityComparer<StatusEffect>.Default.Equals(upgrades[i], checkpointUpgrades[i])) return false;
+                string id = upgrades[i].Id;
+                if (!checkpointLevels.TryGetValue(id, out int saved) || GetLevel(id) != saved) return false;
+            }
+            return true;
+        }
+
+        private static void ClearCheckpoint()
+        {
+            checkpointUpgrades.Clear();
+            checkpointLevels.Clear();
+            hasCheckpoint = false;
+        }
+
+        /// <summary>Starts a fresh run with no upgrades and no sector checkpoint.</summary>
         public static void Reset()
         {
             bool had = upgrades.Count > 0;
             upgrades.Clear();
             levels.Clear();
+            ClearCheckpoint();
             if (had) Changed?.Invoke();
         }
 
@@ -119,6 +175,7 @@ namespace TheBond.Player
         {
             upgrades.Clear();
             levels.Clear();
+            ClearCheckpoint();
             Changed = null;
         }
     }
