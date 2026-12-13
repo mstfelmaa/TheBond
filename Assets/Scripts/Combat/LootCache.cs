@@ -6,7 +6,8 @@ namespace TheBond.Combat
 {
     /// <summary>
     /// Side-room loot cache: a glowing cyber-vault crate with a small Physical Health. When it breaks
-    /// it plays a spark burst and a break-open sound, then sprays RAM chips and a guaranteed CPU core.
+    /// it plays a spark burst and a break-open sound, then sprays RAM chips, a guaranteed CPU core and a
+    /// med-cell (<see cref="LootKind.Health"/>, +25 HP).
     ///
     /// Same reach setup as <see cref="ExplosiveNode"/>: the root box collider matches the crate and
     /// blocks movement, and a taller child <c>HitVolume</c> on the built-in Ignore Raycast layer (2)
@@ -27,6 +28,11 @@ namespace TheBond.Combat
         [SerializeField, Range(1, 8)] int ramChips = 4;
         [SerializeField] LootPickup cpuPickup;
         [SerializeField, Min(0)] int cpuCount = 1;
+        [Tooltip("Med-cell pickup (LootKind.Health).")]
+        [SerializeField] LootPickup healthPickup;
+        [SerializeField, Min(0)] int healthCount = 1;
+        [Tooltip("HP each med-cell restores.")]
+        [SerializeField, Min(1)] int healthAmount = 25;
         [SerializeField, Min(0f)] float sprayRadius = 1.6f;
 
         [Header("Feedback")]
@@ -47,6 +53,9 @@ namespace TheBond.Combat
         public Collider HitVolume => hitVolume;
         public int RamAmount => ramAmount;
         public int CpuCount => cpuCount;
+        public int HealthCount => healthCount;
+        public int HealthAmount => healthAmount;
+        public LootPickup HealthPickupPrefab => healthPickup;
 
         void Awake()
         {
@@ -95,6 +104,11 @@ namespace TheBond.Combat
             {
                 float angle = (i * 137f + UnityEngine.Random.Range(0f, 360f)) * Mathf.Deg2Rad;
                 LootPickup.Spawn(cpuPickup, at, at + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * sprayRadius * 0.5f, 1);
+            }
+            for (int i = 0; i < healthCount && healthPickup != null; i++)
+            {
+                float angle = (i * 151f + UnityEngine.Random.Range(0f, 360f)) * Mathf.Deg2Rad;
+                LootPickup.Spawn(healthPickup, at, at + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * sprayRadius * 0.7f, healthAmount);
             }
 
             if (visualRoot != null) visualRoot.SetActive(false);

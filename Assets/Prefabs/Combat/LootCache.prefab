@@ -1107,6 +1107,9 @@ MonoBehaviour:
   ramChips: 4
   cpuPickup: {fileID: 4187298252245883698, guid: 6f680b7cf8ac001428e559e76d7cc678, type: 3}
   cpuCount: 1
+  healthPickup: {fileID: 6218235185433040855, guid: c95475f0cc6d8b7439e913f61cf362e3, type: 3}
+  healthCount: 1
+  healthAmount: 25
   sprayRadius: 1.6
   sparkBurst: {fileID: 5042461559111461043, guid: f0a06f3aad928cd42952b84ebc6be0a2, type: 3}
   burstOffset: {x: 0, y: 0.6, z: 0}

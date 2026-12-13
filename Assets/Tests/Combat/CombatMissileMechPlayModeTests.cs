@@ -316,6 +316,9 @@ namespace TheBond.Combat.Tests
             Assert.IsTrue(salvo.Any(m => m != null && Vector3.Distance(m.transform.position, podL.position) < 1.2f) ||
                           salvo.Any(m => m != null && Vector3.Distance(m.transform.position, podR.position) < 1.2f), "missiles leave from the pods");
             foreach (var m in salvo) Assert.AreEqual(player.transform, Get(m, "Target"), "homing on the player");
+            var live = salvo.FirstOrDefault(m => m != null);
+            if (live != null)
+                Assert.Greater((float)Get(live, "FuseRadius"), 0.32f, "the actor fuse reaches past the solid hit collider (no depenetration miss)");
 
             yield return WaitUntil(() => salvo.All(m => m == null || (bool)Get(m, "IsDone")), 5f, "missiles land");
             Assert.Less(ph.CurrentHealth, before, "homing missiles hit a standing player");
