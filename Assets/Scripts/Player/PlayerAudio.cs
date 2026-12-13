@@ -38,6 +38,10 @@ namespace TheBond.Player
         [SerializeField] private AudioClip dryFireClip;
         [SerializeField] private AudioClip concussionClip;
         [SerializeField] private AudioClip whirlwindClip;
+        [Tooltip("Optional; leave empty to synthesize the energy-cell vent + click + rising charge hum.")]
+        [SerializeField] private AudioClip reloadStartClip;
+        [Tooltip("Optional; leave empty to synthesize the lock-in click + cyan ready chime.")]
+        [SerializeField] private AudioClip reloadFinishClip;
 
         [Header("Mix")]
         [SerializeField, Range(0f, 1f)] private float shotVolume = 0.55f;
@@ -53,6 +57,8 @@ namespace TheBond.Player
         [SerializeField, Range(0f, 1f)] private float dryFireVolume = 0.5f;
         [SerializeField, Range(0f, 1f)] private float concussionVolume = 0.95f;
         [SerializeField, Range(0f, 1f)] private float whirlwindVolume = 0.75f;
+        [SerializeField, Range(0f, 1f)] private float reloadStartVolume = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float reloadFinishVolume = 0.65f;
         [Tooltip("Minimum real seconds between dry-fire clicks while the trigger is held on an empty pool.")]
         [SerializeField, Min(0f)] private float dryFireRepeat = 0.16f;
         [SerializeField, Range(0f, 0.3f)] private float pitchJitter = 0.06f;
@@ -78,6 +84,10 @@ namespace TheBond.Player
         public AudioClip WhirlwindClip => whirlwindClip;
         public int ConcussionPlays { get; private set; }
         public int WhirlwindPlays { get; private set; }
+        public AudioClip ReloadStartClip => reloadStartClip;
+        public AudioClip ReloadFinishClip => reloadFinishClip;
+        public int ReloadStartPlays { get; private set; }
+        public int ReloadFinishPlays { get; private set; }
         private float nextDryFireTime = float.NegativeInfinity;
         public int ShotgunPlays { get; private set; }
         public int SlashPlays { get; private set; }
@@ -119,12 +129,14 @@ namespace TheBond.Player
             if (dryFireClip == null) dryFireClip = Cached("SynthDryFire", SynthDryFire);
             if (concussionClip == null) concussionClip = Cached("SynthConcussion", SynthConcussion);
             if (whirlwindClip == null) whirlwindClip = Cached("SynthWhirlwind", SynthWhirlwind);
+            if (reloadStartClip == null) reloadStartClip = Cached("SynthReloadStart", SynthReloadStart);
+            if (reloadFinishClip == null) reloadFinishClip = Cached("SynthReloadFinish", SynthReloadFinish);
         }
 
         private void OnEnable()
         {
             if (shooter != null) { shooter.Fired += HandleShot; shooter.Slashed += HandleSlash; shooter.StaggerStruck += HandleStagger; }
-            if (energy != null) energy.DryFired += HandleDryFire;
+            if (energy != null) { energy.DryFired += HandleDryFire; energy.ReloadStarted += HandleReloadStart; energy.ReloadFinished += HandleReloadFinish; }
             if (motor != null) motor.DashStarted += HandleDash;
             if (hitFlash != null) hitFlash.Damaged += HandleHit;
             if (altFire != null) { altFire.Fired += HandleRail; altFire.Concussed += HandleConcussion; altFire.Whirled += HandleWhirlwind; }
@@ -136,7 +148,7 @@ namespace TheBond.Player
         private void OnDisable()
         {
             if (shooter != null) { shooter.Fired -= HandleShot; shooter.Slashed -= HandleSlash; shooter.StaggerStruck -= HandleStagger; }
-            if (energy != null) energy.DryFired -= HandleDryFire;
+            if (energy != null) { energy.DryFired -= HandleDryFire; energy.ReloadStarted -= HandleReloadStart; energy.ReloadFinished -= HandleReloadFinish; }
             if (motor != null) motor.DashStarted -= HandleDash;
             if (hitFlash != null) hitFlash.Damaged -= HandleHit;
             if (altFire != null) { altFire.Fired -= HandleRail; altFire.Concussed -= HandleConcussion; altFire.Whirled -= HandleWhirlwind; }
@@ -171,6 +183,8 @@ namespace TheBond.Player
             DryFirePlays++;
             Play(dryFireClip, dryFireVolume, pitchJitter);
         }
+        private void HandleReloadStart() { ReloadStartPlays++; Play(reloadStartClip, reloadStartVolume, pitchJitter * 0.3f); }
+        private void HandleReloadFinish() { ReloadFinishPlays++; Play(reloadFinishClip, reloadFinishVolume, 0f); }
         private void HandleCombo(TheBond.Shared.Health _, Vector3 __) { ComboPlays++; Play(comboClip, comboVolume, 0f); }
         private void HandleRicochet(Vector3 _) { RicochetPlays++; Play(ricochetClip, ricochetVolume, pitchJitter * 2f); }
 
@@ -532,6 +546,65 @@ namespace TheBond.Player
                 return v * 0.7f + diff * 0.3f;
             });
             return Finish("SFX_PlayerDryFire_Synth", d, 0.6f, 1.1f);
+        }
+
+        /// <summary>
+        /// Reload start (~0.18 s): a soft filtered vent hiss as the energy cell opens, a magnetic click at ~25 ms and a
+        /// low charge hum that rises in pitch and swells toward the end.
+        /// </summary>
+        public static AudioClip SynthReloadStart()
+        {
+            float lp = 0f, hp = 0f, hum = 0f, hum2 = 0f, tick = 0f;
+            float aLp = Lp(3200f), aHp = Lp(600f);
+            float[] d = Render("SFX_PlayerReloadStart", 0.18f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                lp += (n - lp) * aLp;
+                hp += (lp - hp) * aHp;
+                float vent = (lp - hp) * Mathf.Exp(-t * 28f) * Mathf.Clamp01(t / 0.006f) * 0.55f;
+                float ct = t - 0.025f;
+                float click = 0f;
+                if (ct >= 0f)
+                {
+                    tick += 2100f / SampleRate;
+                    click = (Noise(r) * 0.6f + Sin(tick) * 0.7f) * Mathf.Exp(-ct * 520f);
+                }
+                float f = Mathf.Lerp(180f, 420f, u * u);
+                hum += f / SampleRate;
+                hum2 += f * 2.01f / SampleRate;
+                float swell = Mathf.Clamp01((t - 0.02f) / 0.1f) * (0.6f + 0.4f * u);
+                float charge = (Sin(hum) + Sin(hum2) * 0.25f) * swell * 0.32f;
+                return vent + click * 0.75f + charge;
+            });
+            return Finish("SFX_PlayerReloadStart_Synth", d, 0.7f, 1.15f);
+        }
+
+        /// <summary>
+        /// Reload finish (~0.20 s): a crisp metallic lock-in click (two partials) and a bright cyan harmonic ready chime
+        /// (E6 over B5 with a soft octave shimmer), with a tiny room.
+        /// </summary>
+        public static AudioClip SynthReloadFinish()
+        {
+            float hp = 0f, m1 = 0f, m2 = 0f, c1 = 0f, c2 = 0f, c3 = 0f;
+            float aHp = Lp(3000f);
+            float[] d = Render("SFX_PlayerReloadFinish", 0.2f, (t, u, r) =>
+            {
+                float n = Noise(r);
+                hp += (n - hp) * aHp;
+                m1 += 3150f / SampleRate;
+                m2 += 4870f / SampleRate;
+                float clickEnv = Mathf.Exp(-t * 380f);
+                float click = ((n - hp) * 0.8f + Sin(m1) * 0.6f + Sin(m2) * 0.35f) * clickEnv;
+                float ct = Mathf.Max(0f, t - 0.012f);
+                c1 += 1318.5f / SampleRate;
+                c2 += 987.8f / SampleRate;
+                c3 += 2637f / SampleRate;
+                float env = Mathf.Clamp01(ct / 0.004f) * Mathf.Exp(-ct * 17f) * (t >= 0.012f ? 1f : 0f);
+                float chime = (Sin(c1) * 0.55f + Sin(c2) * 0.35f + Sin(c3) * 0.18f * Mathf.Exp(-ct * 30f)) * env;
+                return click * 0.9f + chime * 0.6f;
+            });
+            Room(d, 0.15f, 0.35f, 0.4f, 13f, 19f);
+            return Finish("SFX_PlayerReloadFinish_Synth", d, 0.8f, 1.05f);
         }
 
         /// <summary>
